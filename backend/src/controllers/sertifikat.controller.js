@@ -1,12 +1,19 @@
-// Controller validasi sertifikat publik (Issue #41).
+// Controller sertifikat: validasi publik (Issue #41) & cetak sertifikat peserta (Issue #37).
 import {
   STATUS_VALIDASI,
+  getDaftarSertifikatPeserta,
+  getDetailSertifikatPeserta,
   normalisasiInputValidasi,
   validasiSertifikatPublik,
 } from '../services/sertifikat.service.js';
 
 const MIN_INPUT_LEN = 3;
 const MAX_RAW_LEN = 512;
+
+const parseId = (raw) => {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
 
 /**
  * Validasi sertifikat publik melalui nomor sertifikat atau kode verifikasi QR.
@@ -87,5 +94,61 @@ export const validasiSertifikat = async (req, res) => {
       message: 'Terjadi kesalahan saat memvalidasi sertifikat',
       data: null,
     });
+  }
+};
+
+/**
+ * GET /api/sertifikat/saya
+ * Mengambil seluruh daftar sertifikat milik peserta yang sedang login.
+ */
+export const getSertifikatSaya = async (req, res) => {
+  try {
+    const idPengguna = parseId(req.user?.id);
+    if (!idPengguna) {
+      return res.status(401).json({ message: 'Identitas pengguna tidak valid' });
+    }
+
+    const data = await getDaftarSertifikatPeserta(idPengguna);
+    return res.json({
+      message: 'Daftar sertifikat peserta berhasil diambil',
+      data,
+    });
+  } catch (error) {
+    console.error('[getSertifikatSaya] Internal Error:', error);
+    return res.status(500).json({ message: 'Gagal mengambil daftar sertifikat Anda' });
+  }
+};
+
+/**
+ * GET /api/sertifikat/saya/:id
+ * Mengambil detail satu sertifikat milik peserta untuk kebutuhan preview dan pencetakan.
+ */
+export const getDetailSertifikatSaya = async (req, res) => {
+  try {
+    const idPengguna = parseId(req.user?.id);
+    if (!idPengguna) {
+      return res.status(401).json({ message: 'Identitas pengguna tidak valid' });
+    }
+
+    const idSertifikat = parseId(req.params?.id);
+    if (!idSertifikat) {
+      return res.status(400).json({ message: 'ID sertifikat tidak valid' });
+    }
+
+    const hasil = await getDetailSertifikatPeserta(idSertifikat, idPengguna);
+    if (!hasil.ok) {
+      return res.status(hasil.statusCode).json({
+        message: hasil.message,
+        ...(hasil.meta || {}),
+      });
+    }
+
+    return res.json({
+      message: 'Detail sertifikat berhasil diambil',
+      data: hasil.data,
+    });
+  } catch (error) {
+    console.error('[getDetailSertifikatSaya] Internal Error:', error);
+    return res.status(500).json({ message: 'Gagal mengambil detail sertifikat' });
   }
 };

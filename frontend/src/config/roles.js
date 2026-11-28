@@ -66,7 +66,7 @@ export const DASHBOARDS = {
       { label: 'Presensi & EWS', icon: 'qr', path: '/dashboard/mahasiswa/presensi-ews' },
       { label: 'Penerjemahan saya', icon: 'languages', path: '/dashboard/mahasiswa/terjemahan' },
       { label: 'Tagihan', icon: 'wallet', path: '/dashboard/mahasiswa/tagihan' },
-      { label: 'Sertifikat', icon: 'award' },
+      { label: 'Sertifikat', icon: 'award', path: '/dashboard/mahasiswa/sertifikat' },
     ],
   },
 };
