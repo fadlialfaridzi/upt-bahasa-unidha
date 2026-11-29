@@ -23,22 +23,30 @@ import DosenDashboard from './pages/dashboard/DosenDashboard.jsx';
 import MahasiswaDashboard from './pages/dashboard/MahasiswaDashboard.jsx';
 import MahasiswaPelatihanPage from './pages/dashboard/mahasiswa/MahasiswaPelatihanPage.jsx';
 import MahasiswaPresensiEwsPage from './pages/dashboard/mahasiswa/MahasiswaPresensiEwsPage.jsx';
+import MahasiswaTerjemahanPage from './pages/dashboard/mahasiswa/MahasiswaTerjemahanPage.jsx';
+import TagihanToeflPage from './pages/dashboard/mahasiswa/TagihanToeflPage.jsx';
 import MahasiswaAbsensiToeflPage from './pages/dashboard/mahasiswa/MahasiswaAbsensiToeflPage.jsx';
 import MahasiswaSertifikatPage from './pages/dashboard/mahasiswa/MahasiswaSertifikatPage.jsx';
-import MahasiswaTerjemahanPage from './pages/dashboard/mahasiswa/MahasiswaTerjemahanPage.jsx';
 import TagihanSayaPage from './pages/dashboard/mahasiswa/TagihanSayaPage.jsx';
 import MahasiswaKelasSayaPage from './pages/dashboard/mahasiswa/MahasiswaKelasSayaPage.jsx';
 import ToeflDaftarPage from './pages/toefl/ToeflDaftarPage.jsx';
 import KelasAdminPage from './pages/dashboard/admin/KelasAdminPage.jsx';
+import KuesionerAdminPage from './pages/dashboard/admin/KuesionerAdminPage.jsx';
 import JadwalKelasPage from './pages/dashboard/admin/JadwalKelasPage.jsx';
 import ToeflSesiPage from './pages/dashboard/admin/ToeflSesiPage.jsx';
 import ToeflSesiFormPage from './pages/dashboard/admin/ToeflSesiFormPage.jsx';
 import ToeflAbsensiQrPage from './pages/dashboard/admin/ToeflAbsensiQrPage.jsx';
+import ToeflNilaiListPage from './pages/dashboard/toefl/ToeflNilaiListPage.jsx';
+import ToeflNilaiSesiPage from './pages/dashboard/toefl/ToeflNilaiSesiPage.jsx';
+import AdminSertifikatListPage from './pages/dashboard/admin/AdminSertifikatListPage.jsx';
+import AdminSertifikatSesiPage from './pages/dashboard/admin/AdminSertifikatSesiPage.jsx';
 import VerifikasiPembayaranPage from './pages/dashboard/admin/VerifikasiPembayaranPage.jsx';
 import AdminHasilTerjemahanPage from './pages/dashboard/admin/AdminHasilTerjemahanPage.jsx';
+import ManajemenTerjemahanPage from './pages/dashboard/admin/ManajemenTerjemahanPage.jsx';
 import ToeflKuotaPage from './pages/dashboard/admin/ToeflKuotaPage.jsx';
 import KegiatanDosenPage from './pages/dashboard/dosen/KegiatanDosenPage.jsx';
 import KelasSayaPage from './pages/dashboard/dosen/KelasSayaPage.jsx';
+import KuesionerDosenPage from './pages/dashboard/dosen/KuesionerDosenPage.jsx';
 import JobOrderTerjemahanPage from './pages/dashboard/penerjemah/JobOrderTerjemahanPage.jsx';
 import PresensiPertemuanPage from './pages/dashboard/dosen/PresensiPertemuanPage.jsx';
 import RuangKelasPage from './pages/dashboard/kelas/RuangKelasPage.jsx';
@@ -63,6 +71,7 @@ function App() {
             <Route path="super-admin/override-toefl" element={<RoleRoute dashboard="superadmin"><SuperAdminOverrideToeflPage /></RoleRoute>} />
             <Route path="admin"       element={<RoleRoute dashboard="admin"><AdminDashboard /></RoleRoute>} />
             <Route path="admin/kelas" element={<RoleRoute dashboard="admin"><KelasAdminPage /></RoleRoute>} />
+            <Route path="admin/kuesioner" element={<RoleRoute dashboard="admin"><KuesionerAdminPage /></RoleRoute>} />
             <Route path="admin/kelas/:id/jadwal" element={<RoleRoute dashboard="admin"><JadwalKelasPage /></RoleRoute>} />
             <Route path="admin/toefl/kuota" element={<RoleRoute dashboard="admin"><ToeflKuotaPage /></RoleRoute>} />
             <Route path="admin/toefl/pembayaran" element={<RoleRoute dashboard="admin"><VerifikasiPembayaranPage jenisLayanan="toefl" /></RoleRoute>} />
@@ -70,16 +79,26 @@ function App() {
             <Route path="admin/toefl/sesi/tambah" element={<RoleRoute dashboard="admin"><ToeflSesiFormPage /></RoleRoute>} />
             <Route path="admin/toefl/sesi/:id/edit" element={<RoleRoute dashboard="admin"><ToeflSesiFormPage /></RoleRoute>} />
             <Route path="admin/toefl/sesi/:id/absensi" element={<RoleRoute dashboard="admin"><ToeflAbsensiQrPage /></RoleRoute>} />
+            <Route path="admin/toefl/nilai" element={<RoleRoute dashboard="admin"><ToeflNilaiListPage /></RoleRoute>} />
+            <Route path="admin/toefl/sesi/:id/nilai" element={<RoleRoute dashboard="admin"><ToeflNilaiSesiPage /></RoleRoute>} />
+            <Route path="admin/sertifikat" element={<RoleRoute dashboard="admin"><AdminSertifikatListPage /></RoleRoute>} />
+            <Route path="admin/sertifikat/toefl/:id" element={<RoleRoute dashboard="admin"><AdminSertifikatSesiPage /></RoleRoute>} />
             <Route path="admin/pembayaran" element={<RoleRoute dashboard="admin"><VerifikasiPembayaranPage /></RoleRoute>} />
             <Route path="admin/terjemahan/hasil" element={<RoleRoute dashboard="admin"><AdminHasilTerjemahanPage /></RoleRoute>} />
+            <Route path="admin/terjemahan" element={<RoleRoute dashboard="admin"><ManajemenTerjemahanPage /></RoleRoute>} />
             <Route path="dosen"       element={<RoleRoute dashboard="dosen"><DosenDashboard /></RoleRoute>} />
             <Route path="dosen/jadwal" element={<RoleRoute dashboard="dosen"><KegiatanDosenPage /></RoleRoute>} />
             <Route path="dosen/kelas" element={<RoleRoute dashboard="dosen"><KelasSayaPage /></RoleRoute>} />
+            <Route path="dosen/kuesioner" element={<RoleRoute dashboard="dosen"><KuesionerDosenPage /></RoleRoute>} />
+            <Route path="dosen/kuesioner/:idKelas" element={<RoleRoute dashboard="dosen"><KuesionerDosenPage /></RoleRoute>} />
+            <Route path="dosen/toefl/nilai" element={<RoleRoute dashboard="dosen"><ToeflNilaiListPage /></RoleRoute>} />
+            <Route path="dosen/toefl/sesi/:id/nilai" element={<RoleRoute dashboard="dosen"><ToeflNilaiSesiPage /></RoleRoute>} />
             <Route path="penerjemah" element={<RoleRoute dashboard="penerjemah"><JobOrderTerjemahanPage /></RoleRoute>} />
-            <Route path="dosen/penerjemahan" element={<Navigate to="/dashboard/penerjemah" replace />} />
+            <Route path="dosen/penerjemahan" element={<RoleRoute dashboard="dosen"><JobOrderTerjemahanPage /></RoleRoute>} />
             <Route path="dosen/kelas/:idKelas/presensi/:idPertemuan" element={<RoleRoute dashboard="dosen"><PresensiPertemuanPage /></RoleRoute>} />
             <Route path="dosen/kelas/:idKelas" element={<RoleRoute dashboard="dosen"><RuangKelasPage /></RoleRoute>} />
             <Route path="dosen/kelas/:idKelas/materi" element={<RoleRoute dashboard="dosen"><RuangKelasPage tabAwal="materi" /></RoleRoute>} />
+            <Route path="dosen/kelas/:idKelas/nilai" element={<RoleRoute dashboard="dosen"><RuangKelasPage tabAwal="nilai" /></RoleRoute>} />
             <Route path="mahasiswa"   element={<RoleRoute dashboard="mahasiswa"><MahasiswaDashboard /></RoleRoute>} />
             <Route path="mahasiswa/pelatihan" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPelatihanPage /></RoleRoute>} />
             <Route path="mahasiswa/kelas" element={<RoleRoute dashboard="mahasiswa"><MahasiswaKelasSayaPage /></RoleRoute>} />
@@ -87,6 +106,7 @@ function App() {
             <Route path="mahasiswa/tagihan" element={<RoleRoute dashboard="mahasiswa"><TagihanSayaPage /></RoleRoute>} />
             <Route path="mahasiswa/presensi-ews" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPresensiEwsPage /></RoleRoute>} />
             <Route path="mahasiswa/terjemahan" element={<RoleRoute dashboard="mahasiswa"><MahasiswaTerjemahanPage /></RoleRoute>} />
+            <Route path="mahasiswa/terjemahan/ajukan" element={<RoleRoute dashboard="mahasiswa"><TerjemahanPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl/tagihan" element={<Navigate to="/dashboard/mahasiswa/tagihan?layanan=toefl" replace />} />
             <Route path="mahasiswa/toefl" element={<RoleRoute dashboard="mahasiswa"><ToeflDaftarPage /></RoleRoute>} />
             <Route path="mahasiswa/absensi-toefl" element={<RoleRoute dashboard="mahasiswa"><MahasiswaAbsensiToeflPage /></RoleRoute>} />

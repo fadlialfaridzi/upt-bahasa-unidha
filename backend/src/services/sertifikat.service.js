@@ -1,8 +1,10 @@
-// Layanan validasi sertifikat publik UPT Bahasa UNIDHA (Issue #41).
-// Mendukung pencarian berdasarkan no_sertifikat atau kode_verifikasi (QR Code)
-// tanpa pernah mengekspos kode_verifikasi maupun data pribadi sensitif pemilik.
+// Layanan sertifikat UPT Bahasa UNIDHA:
+//   - Validasi sertifikat publik (Issue #41)
+//   - Daftar & cetak sertifikat peserta (Issue #37)
+//   - Helper penerbitan sertifikat TOEFL oleh Admin (Issue #123)
+import crypto from 'node:crypto';
 import prisma from '../lib/prisma.js';
-import { fmtTanggal, sekarangWIB } from '../utils/waktu.js';
+import { fmtTanggal, sekarangWIB, tanggalWIB } from '../utils/waktu.js';
 
 export const STATUS_VALIDASI = {
   VALID: 'valid',
@@ -249,6 +251,12 @@ const SERTIFIKAT_PESERTA_SELECT = {
     select: {
       id_pendaftaran: true,
       id_pengguna: true,
+      raw_listening: true,
+      raw_structure: true,
+      raw_reading: true,
+      nilai_listening: true,
+      nilai_structure: true,
+      nilai_reading: true,
       skor_toefl: true,
       status_kelulusan: true,
       pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true } },
@@ -366,8 +374,22 @@ function bentukSertifikatPeserta(sertifikat, { includeQr = false, nowWib = sekar
     tanggal_kegiatan: tanggalKegiatan,
     skor_atau_nilai: skorAtauNilai,
     status_kelulusan: statusKelulusan,
+    tersedia_pdf: Boolean(sertifikat.pendaftaran_toefl),
     ...statusInfo,
   };
+
+  if (sertifikat.pendaftaran_toefl) {
+    const p = sertifikat.pendaftaran_toefl;
+    hasil.nilai_toefl = {
+      raw_listening: p.raw_listening != null ? Number(p.raw_listening) : null,
+      raw_structure: p.raw_structure != null ? Number(p.raw_structure) : null,
+      raw_reading: p.raw_reading != null ? Number(p.raw_reading) : null,
+      nilai_listening: p.nilai_listening != null ? Number(p.nilai_listening) : null,
+      nilai_structure: p.nilai_structure != null ? Number(p.nilai_structure) : null,
+      nilai_reading: p.nilai_reading != null ? Number(p.nilai_reading) : null,
+      skor_toefl: p.skor_toefl != null ? Number(p.skor_toefl) : null,
+    };
+  }
 
   if (includeQr && statusInfo.bisa_dicetak && sertifikat.kode_verifikasi) {
     const kodeBersih = String(sertifikat.kode_verifikasi).trim();
@@ -449,5 +471,233 @@ export async function getDetailSertifikatPeserta(idSertifikat, idPengguna, optio
     ok: true,
     statusCode: 200,
     data: bentukSertifikatPeserta(sertifikat, { includeQr: true, nowWib }),
+  };
+}
+
+/**
+ * Ambil data sertifikat TOEFL milik peserta untuk generator PDF resmi (sertifikat-pdf.service.js).
+ * Memvalidasi keberadaan, kepemilikan peserta, status bukan dicabut, dan hanya membaca data terbitan Admin.
+ */
+export async function getDataPdfSertifikatToeflPeserta(idSertifikat, idPengguna, options = {}) {
+  const sertifikat = await prisma.sertifikat.findUnique({
+    where: { id_sertifikat: idSertifikat },
+    select: SERTIFIKAT_CETAK_SELECT,
+  });
+
+  if (!sertifikat) {
+    return {
+      ok: false,
+      statusCode: 404,
+      message: 'Sertifikat tidak ditemukan atau belum diterbitkan',
+    };
+  }
+
+  const pemilikIds = [
+    sertifikat.pendaftaran_toefl?.id_pengguna,
+    sertifikat.pendaftaran_pelatihan?.id_pengguna,
+  ].filter((id) => id !== undefined && id !== null);
+
+  if (!pemilikIds.includes(idPengguna)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      message: 'Akses ditolak. Sertifikat ini bukan milik Anda',
+    };
+  }
+
+  if (!sertifikat.pendaftaran_toefl) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: 'PDF sertifikat resmi hanya tersedia untuk sertifikat TOEFL',
+    };
+  }
+
+  const nowWib = options.nowWib ?? sekarangWIB();
+  const statusInfo = evaluasiStatusSertifikat(sertifikat, nowWib);
+
+  if (!statusInfo.bisa_dicetak) {
+    return {
+      ok: false,
+      statusCode: 403,
+      message: statusInfo.alasan_tidak_bisa_cetak,
+      meta: {
+        status: statusInfo.status_efektif,
+        bisa_dicetak: false,
+      },
+    };
+  }
+
+  const p = sertifikat.pendaftaran_toefl;
+  return {
+    ok: true,
+    statusCode: 200,
+    data: {
+      no_sertifikat: sertifikat.no_sertifikat,
+      kode_verifikasi: sertifikat.kode_verifikasi,
+      nama_peserta: p.pengguna?.nama_lengkap ?? '',
+      nama_sesi: p.sesi_toefl?.nama_sesi ?? null,
+      tanggal_ujian: p.sesi_toefl?.tanggal ?? null,
+      tanggal_terbit: sertifikat.tanggal_terbit,
+      berlaku_sampai: sertifikat.berlaku_sampai,
+      raw_listening: p.raw_listening != null ? Number(p.raw_listening) : null,
+      raw_structure: p.raw_structure != null ? Number(p.raw_structure) : null,
+      raw_reading: p.raw_reading != null ? Number(p.raw_reading) : null,
+      nilai_listening: p.nilai_listening != null ? Number(p.nilai_listening) : null,
+      nilai_structure: p.nilai_structure != null ? Number(p.nilai_structure) : null,
+      nilai_reading: p.nilai_reading != null ? Number(p.nilai_reading) : null,
+      skor_toefl: p.skor_toefl != null ? Number(p.skor_toefl) : null,
+      status: sertifikat.status,
+    },
+  };
+}
+
+// ============================================================================
+// PENERBITAN SERTIFIKAT TOEFL (ADMIN - ISSUE #123)
+// ============================================================================
+
+const BULAN_ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const MAX_NO_SERTIFIKAT_LEN = 40;
+const SEGMEN_RESMI_TOEFL = 'SPTFT/MB/UPT-BAHASA/UNIDHA';
+const SEGMEN_RINGKAS_TOEFL = 'SPTFT/UPT-BAHASA/UNIDHA';
+
+/**
+ * Buat kode verifikasi QR kriptografis 64 karakter heksadesimal (sesuai @db.Char(64)).
+ */
+export function buatKodeVerifikasi() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+/**
+ * Hitung tanggal berlaku_sampai = 2 tahun dari tanggal penerbitan (berbasis tanggal kalender WIB).
+ * Disimpan sebagai Date UTC midnight agar konsisten dengan @db.Date dan cekKedaluwarsaWIB (Issue #41).
+ */
+export function hitungBerlakuSampaiDuaTahun(tanggalTerbit = new Date()) {
+  const tglWib = tanggalWIB(tanggalTerbit instanceof Date ? tanggalTerbit : new Date(tanggalTerbit));
+  const tahunBaru = tglWib.getUTCFullYear() + 2;
+  const bulan = tglWib.getUTCMonth();
+  const hari = tglWib.getUTCDate();
+  const hariMaks = new Date(Date.UTC(tahunBaru, bulan + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(tahunBaru, bulan, Math.min(hari, hariMaks)));
+}
+
+/**
+ * Format nomor sertifikat TOEFL mengikuti template resmi:
+ *   001/SPTFT/MB/UPT-BAHASA/UNIDHA/XII/2025
+ * Menjamin panjang akhir <= 40 karakter (@db.VarChar(40)) termasuk pada bulan 4 huruf (VIII)
+ * maupun nomor urut >= 1000.
+ */
+export function formatNomorSertifikatToefl(urutan, tanggalTerbit = new Date()) {
+  const seq = Number(urutan);
+  if (!Number.isInteger(seq) || seq < 1) {
+    throw new Error('Nomor urut sertifikat harus bilangan bulat positif');
+  }
+
+  const tglWib = tanggalWIB(tanggalTerbit instanceof Date ? tanggalTerbit : new Date(tanggalTerbit));
+  const bulanRomawi = BULAN_ROMAWI[tglWib.getUTCMonth()];
+  const tahun = tglWib.getUTCFullYear();
+  const nomorUrut = String(seq).padStart(3, '0');
+
+  const kandidatUtama = `${nomorUrut}/${SEGMEN_RESMI_TOEFL}/${bulanRomawi}/${tahun}`;
+  if (kandidatUtama.length <= MAX_NO_SERTIFIKAT_LEN) {
+    return kandidatUtama;
+  }
+
+  const kandidatRingkas = `${nomorUrut}/${SEGMEN_RINGKAS_TOEFL}/${bulanRomawi}/${tahun}`;
+  if (kandidatRingkas.length <= MAX_NO_SERTIFIKAT_LEN) {
+    return kandidatRingkas;
+  }
+
+  return `${nomorUrut}/SPTFT/UNIDHA/${bulanRomawi}/${tahun}`.slice(0, MAX_NO_SERTIFIKAT_LEN);
+}
+
+/**
+ * Ekstrak nomor urut awal (sebelum '/' pertama) dari nomor sertifikat yang sudah ada.
+ */
+export function ekstrakUrutanNomorSertifikat(noSertifikat) {
+  if (typeof noSertifikat !== 'string') return 0;
+  const match = noSertifikat.trim().match(/^(\d+)\//);
+  if (!match) return 0;
+  const angka = Number.parseInt(match[1], 10);
+  return Number.isInteger(angka) && angka > 0 ? angka : 0;
+}
+
+/**
+ * Format hasil_ringkas langsung dari skor_toefl tersimpan (Issue #122) tanpa menghitung ulang formula.
+ */
+export function buatHasilRingkasToefl(skorToefl) {
+  const angka = Number(skorToefl);
+  if (!Number.isFinite(angka)) {
+    throw new Error('Skor TOEFL tidak valid untuk ringkasan sertifikat');
+  }
+  const teksSkor = Number.isInteger(angka) ? String(angka) : String(Math.round(angka * 100) / 100);
+  return `Skor TOEFL: ${teksSkor}`;
+}
+
+/**
+ * Path virtual konsisten untuk kolom file_path (NOT NULL) sampai fitur cetak/PDF di Issue #37.
+ */
+export function buatVirtualFilePathToefl(idSesi, idPendaftaran) {
+  return `virtual://sertifikat/toefl/sesi-${idSesi}/pendaftaran-${idPendaftaran}`;
+}
+
+/**
+ * Evaluasi kelayakan penerbitan sertifikat TOEFL untuk satu pendaftaran peserta.
+ * Seluruh 6 kriteria wajib terpenuhi:
+ *   1. Sesi TOEFL berstatus 'selesai'
+ *   2. Pendaftaran berstatus 'terverifikasi'
+ *   3. Status kehadiran 'hadir'
+ *   4. Nilai raw & converted Listening, Structure, Reading seluruhnya tersedia
+ *   5. Final Score (skor_toefl) tersedia
+ *   6. Peserta belum memiliki sertifikat (id_sertifikat === null)
+ */
+export function evaluasiKelayakanSertifikatToefl(sesi, pendaftaran) {
+  const sudahTerbit = pendaftaran?.id_sertifikat !== null && pendaftaran?.id_sertifikat !== undefined;
+  if (sudahTerbit) {
+    return {
+      eligible: false,
+      sudah_terbit: true,
+      alasan_tidak_eligible: 'Sertifikat sudah diterbitkan',
+      daftar_alasan: ['Sertifikat sudah diterbitkan'],
+    };
+  }
+
+  const alasan = [];
+
+  if (!sesi || sesi.status !== 'selesai') {
+    alasan.push(`Sesi TOEFL belum berstatus selesai (status saat ini: "${sesi?.status ?? '-'}")`);
+  }
+
+  if (pendaftaran?.status !== 'terverifikasi') {
+    alasan.push('Pendaftaran belum terverifikasi');
+  }
+
+  if (pendaftaran?.status_kehadiran !== 'hadir') {
+    alasan.push('Peserta tidak berstatus hadir');
+  }
+
+  const adaNilaiNull = (v) => v === null || v === undefined;
+  const komponenLengkap = (
+    !adaNilaiNull(pendaftaran?.raw_listening)
+    && !adaNilaiNull(pendaftaran?.raw_structure)
+    && !adaNilaiNull(pendaftaran?.raw_reading)
+    && !adaNilaiNull(pendaftaran?.nilai_listening)
+    && !adaNilaiNull(pendaftaran?.nilai_structure)
+    && !adaNilaiNull(pendaftaran?.nilai_reading)
+  );
+  if (!komponenLengkap) {
+    alasan.push('Nilai komponen Listening, Structure, dan Reading (raw & converted) belum lengkap');
+  }
+
+  if (adaNilaiNull(pendaftaran?.skor_toefl)) {
+    alasan.push('Final Score TOEFL belum tersedia');
+  }
+
+  const eligible = alasan.length === 0;
+  return {
+    eligible,
+    sudah_terbit: false,
+    alasan_tidak_eligible: eligible ? null : alasan.join('; '),
+    daftar_alasan: alasan,
   };
 }
