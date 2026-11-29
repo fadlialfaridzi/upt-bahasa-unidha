@@ -9,7 +9,8 @@ import {
   scanPresensiMahasiswa,
   getMyPresensiEws,
 } from '../controllers/pelatihan.controller.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { getMonitoringPelatihan } from '../controllers/pelatihan.monitoring.controller.js';
+import { authenticate, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { uploadBukti } from '../middlewares/upload.middleware.js';
 
 const router = Router();
@@ -26,6 +27,10 @@ router.get('/', optionalAuth, getAllPelatihan);
 router.get('/my-pendaftaran', authenticate, getMyPelatihan);
 router.get('/my-kelas-materi', authenticate, getMyKelasMateri);
 router.get('/my-presensi-ews', authenticate, getMyPresensiEws);
+// Super Admin only - monitoring pelatihan read-only (Issue #78).
+// Didaftarkan SEBELUM route dinamis '/:id' agar '/monitoring' tidak tertangkap sebagai ':id'.
+router.get('/monitoring', authenticate, authorizeSuperAdmin, getMonitoringPelatihan);
+
 router.get('/:id', optionalAuth, getPelatihanById);
 
 // Pendaftaran, Pembayaran & Presensi Pelatihan
