@@ -37,6 +37,8 @@ import ToeflSesiFormPage from './pages/dashboard/admin/ToeflSesiFormPage.jsx';
 import ToeflAbsensiQrPage from './pages/dashboard/admin/ToeflAbsensiQrPage.jsx';
 import ToeflNilaiListPage from './pages/dashboard/toefl/ToeflNilaiListPage.jsx';
 import ToeflNilaiSesiPage from './pages/dashboard/toefl/ToeflNilaiSesiPage.jsx';
+import AdminSertifikatListPage from './pages/dashboard/admin/AdminSertifikatListPage.jsx';
+import AdminSertifikatSesiPage from './pages/dashboard/admin/AdminSertifikatSesiPage.jsx';
 import VerifikasiPembayaranPage from './pages/dashboard/admin/VerifikasiPembayaranPage.jsx';
 import AdminHasilTerjemahanPage from './pages/dashboard/admin/AdminHasilTerjemahanPage.jsx';
 import ManajemenTerjemahanPage from './pages/dashboard/admin/ManajemenTerjemahanPage.jsx';
@@ -78,6 +80,8 @@ function App() {
             <Route path="admin/toefl/sesi/:id/absensi" element={<RoleRoute dashboard="admin"><ToeflAbsensiQrPage /></RoleRoute>} />
             <Route path="admin/toefl/nilai" element={<RoleRoute dashboard="admin"><ToeflNilaiListPage /></RoleRoute>} />
             <Route path="admin/toefl/sesi/:id/nilai" element={<RoleRoute dashboard="admin"><ToeflNilaiSesiPage /></RoleRoute>} />
+            <Route path="admin/sertifikat" element={<RoleRoute dashboard="admin"><AdminSertifikatListPage /></RoleRoute>} />
+            <Route path="admin/sertifikat/toefl/:id" element={<RoleRoute dashboard="admin"><AdminSertifikatSesiPage /></RoleRoute>} />
             <Route path="admin/pembayaran" element={<RoleRoute dashboard="admin"><VerifikasiPembayaranPage /></RoleRoute>} />
             <Route path="admin/terjemahan/hasil" element={<RoleRoute dashboard="admin"><AdminHasilTerjemahanPage /></RoleRoute>} />
             <Route path="admin/terjemahan" element={<RoleRoute dashboard="admin"><ManajemenTerjemahanPage /></RoleRoute>} />

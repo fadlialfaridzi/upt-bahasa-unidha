@@ -36,7 +36,7 @@ export const DASHBOARDS = {
       { label: 'Hasil terjemahan', icon: 'file', path: '/dashboard/admin/terjemahan/hasil' },
       { label: 'Kuesioner pelatihan', icon: 'clipboard', path: '/dashboard/admin/kuesioner' },
       { label: 'Tagihan & pembayaran', icon: 'wallet', path: '/dashboard/admin/pembayaran' },
-      { label: 'Sertifikat', icon: 'award' },
+      { label: 'Sertifikat', icon: 'award', path: '/dashboard/admin/sertifikat' },
       { label: 'Analitik', icon: 'chart' },
     ],
   },
