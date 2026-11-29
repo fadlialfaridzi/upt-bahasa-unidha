@@ -15,6 +15,7 @@ import {
 import {
   listSesiNilaiToefl, getNilaiSesiToefl, simpanNilaiSesiToefl,
 } from '../controllers/toefl-nilai.controller.js';
+import { getMonitoringToefl } from '../controllers/toefl.monitoring.controller.js';
 import { authenticate, authorizeAdmin, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
 import { uploadBukti } from '../middlewares/upload.middleware.js';
@@ -43,6 +44,7 @@ router.post('/sesi/:id/rilis-kuota', authenticate, authorizeAdmin, rilisSesiDari
 router.post('/override', authenticate, authorizeRole('staf_upt'), ajukanOverrideToefl);
 
 // Super Admin only
+router.get('/monitoring', authenticate, authorizeSuperAdmin, getMonitoringToefl);
 router.get('/override', authenticate, authorizeSuperAdmin, getDaftarOverrideToefl);
 router.patch('/override/:id/putusan', authenticate, authorizeSuperAdmin, putusanOverrideToefl);
 

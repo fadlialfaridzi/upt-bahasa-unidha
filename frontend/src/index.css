@@ -7007,3 +7007,138 @@ input {
     align-content: space-between;
   }
 }
+
+/* ==========================================================================
+   MONITORING TOEFL SUPER ADMIN (Issue #77)
+   Styling scoped khusus halaman Monitoring TOEFL agar tidak memengaruhi
+   komponen global halaman lain.
+   ========================================================================== */
+.monitoring-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.monitoring-filter-panel {
+  margin-bottom: 20px;
+  padding: 18px 20px;
+}
+.monitoring-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) repeat(2, minmax(150px, 1fr)) minmax(175px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.monitoring-filter-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.monitoring-filter-field .input {
+  height: 40px;
+}
+.monitoring-filter-reset {
+  display: flex;
+  align-items: flex-end;
+}
+.monitoring-filter-reset .btn {
+  height: 40px;
+}
+.monitoring-filter-error {
+  margin-top: 10px;
+}
+.monitoring-chart-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.monitoring-chart-summary strong {
+  color: var(--ink);
+}
+.monitoring-occupancy-list {
+  gap: 16px;
+}
+.monitoring-occupancy-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.monitoring-occupancy-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.monitoring-occupancy-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+.monitoring-occupancy-sub strong {
+  color: var(--ink-2);
+}
+.monitoring-occupancy-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.monitoring-okupansi-cell {
+  min-width: 150px;
+}
+.monitoring-okupansi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.monitoring-okupansi-cell .cell-sub {
+  margin-top: 5px;
+}
+.monitoring-empty-wrap {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.monitoring-empty-wrap .empty {
+  width: 100%;
+}
+
+@media (max-width: 1120px) {
+  .monitoring-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .monitoring-filter-search {
+    grid-column: 1 / -1;
+  }
+  .monitoring-filter-reset {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 600px) {
+  .monitoring-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .monitoring-filter-reset {
+    justify-content: stretch;
+  }
+  .monitoring-filter-reset .btn {
+    width: 100%;
+  }
+  .monitoring-header-actions {
+    justify-content: flex-start;
+  }
+}
