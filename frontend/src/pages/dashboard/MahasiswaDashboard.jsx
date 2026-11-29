@@ -84,6 +84,14 @@ function MahasiswaDashboard() {
       badge: 'Pesanan saya',
       badgeClass: 'badge-accent',
     },
+    {
+      icon: 'award',
+      title: 'Sertifikat Saya',
+      text: 'Lihat pratinjau, cetak, dan simpan sertifikat resmi TOEFL & Pelatihan',
+      path: '/dashboard/mahasiswa/sertifikat',
+      badge: 'Cetak PDF',
+      badgeClass: 'badge-accent',
+    },
   ];
 
   return (

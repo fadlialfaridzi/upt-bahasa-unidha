@@ -26,6 +26,7 @@ import MahasiswaPresensiEwsPage from './pages/dashboard/mahasiswa/MahasiswaPrese
 import MahasiswaTerjemahanPage from './pages/dashboard/mahasiswa/MahasiswaTerjemahanPage.jsx';
 import TagihanToeflPage from './pages/dashboard/mahasiswa/TagihanToeflPage.jsx';
 import MahasiswaAbsensiToeflPage from './pages/dashboard/mahasiswa/MahasiswaAbsensiToeflPage.jsx';
+import MahasiswaSertifikatPage from './pages/dashboard/mahasiswa/MahasiswaSertifikatPage.jsx';
 import TagihanSayaPage from './pages/dashboard/mahasiswa/TagihanSayaPage.jsx';
 import MahasiswaKelasSayaPage from './pages/dashboard/mahasiswa/MahasiswaKelasSayaPage.jsx';
 import ToeflDaftarPage from './pages/toefl/ToeflDaftarPage.jsx';
@@ -109,6 +110,7 @@ function App() {
             <Route path="mahasiswa/toefl/tagihan" element={<Navigate to="/dashboard/mahasiswa/tagihan?layanan=toefl" replace />} />
             <Route path="mahasiswa/toefl" element={<RoleRoute dashboard="mahasiswa"><ToeflDaftarPage /></RoleRoute>} />
             <Route path="mahasiswa/absensi-toefl" element={<RoleRoute dashboard="mahasiswa"><MahasiswaAbsensiToeflPage /></RoleRoute>} />
+            <Route path="mahasiswa/sertifikat" element={<RoleRoute dashboard="mahasiswa"><MahasiswaSertifikatPage /></RoleRoute>} />
           </Route>
         </Route>
 

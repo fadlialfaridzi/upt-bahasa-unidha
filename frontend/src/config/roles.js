@@ -72,7 +72,7 @@ export const DASHBOARDS = {
       { label: 'Ajukan terjemahan', icon: 'plus', path: '/dashboard/mahasiswa/terjemahan/ajukan' },
       { label: 'Penerjemahan saya', icon: 'languages', path: '/dashboard/mahasiswa/terjemahan', exact: true },
       { label: 'Tagihan', icon: 'wallet', path: '/dashboard/mahasiswa/tagihan' },
-      { label: 'Sertifikat', icon: 'award' },
+      { label: 'Sertifikat', icon: 'award', path: '/dashboard/mahasiswa/sertifikat' },
     ],
   },
 };

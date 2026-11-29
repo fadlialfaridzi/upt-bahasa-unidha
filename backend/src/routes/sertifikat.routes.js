@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { validasiSertifikat } from '../controllers/sertifikat.controller.js';
+import {
+  getDetailSertifikatSaya,
+  getPdfSertifikatSaya,
+  getSertifikatSaya,
+  validasiSertifikat,
+} from '../controllers/sertifikat.controller.js';
 import {
   listSesiSertifikatToefl,
   getDetailSesiSertifikatToefl,
@@ -7,6 +12,7 @@ import {
   getPdfSertifikatAdmin,
 } from '../controllers/sertifikat-admin.controller.js';
 import { authenticate, authorizeAdmin } from '../middlewares/auth.middleware.js';
+import { authorizeRole } from '../middlewares/role.middleware.js';
 
 const router = Router();
 
@@ -14,6 +20,11 @@ const router = Router();
 router.get('/validasi', validasiSertifikat);
 router.post('/validasi', validasiSertifikat);
 router.get('/validasi/:kode', validasiSertifikat);
+
+// Route khusus peserta terautentikasi untuk daftar, detail, & PDF resmi sertifikat miliknya (Issue #37).
+router.get('/saya', authenticate, authorizeRole('peserta'), getSertifikatSaya);
+router.get('/saya/:id', authenticate, authorizeRole('peserta'), getDetailSertifikatSaya);
+router.get('/saya/:id/pdf', authenticate, authorizeRole('peserta'), getPdfSertifikatSaya);
 
 // Route Admin UPT & Super Admin untuk penerbitan & PDF sertifikat TOEFL (Issue #123).
 router.get('/admin/toefl/sesi', authenticate, authorizeAdmin, listSesiSertifikatToefl);
