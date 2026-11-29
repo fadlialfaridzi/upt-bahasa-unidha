@@ -84,6 +84,48 @@ const ambilKegiatan = (db, tanggal, extraWhere = {}) => {
   });
 };
 
+const ambilSesiToefl = (db, tanggal) =>
+  db.sesi_toefl.findMany({
+    where: {
+      tanggal: { in: tanggal },
+      status: { not: 'dibatalkan' },
+      jam_mulai: { not: null },
+      jam_selesai: { not: null },
+      ruang: { not: null },
+    },
+    select: {
+      nama_sesi: true,
+      tanggal: true,
+      jam_mulai: true,
+      jam_selesai: true,
+      ruang: true,
+    },
+  });
+
+const RUANG_STANDAR = [
+  'Lab Bahasa 1',
+  'Lab Bahasa 2',
+  'Ruang UPT Bahasa 1',
+  'Ruang UPT Bahasa 2',
+  'Ruang UPT Bahasa Lantai 2',
+];
+
+/** Daftar saran ruang standar + ruang yang sudah pernah dipakai di pelatihan & TOEFL. */
+export async function daftarRuang(db) {
+  const [ruangKelas, ruangToefl] = await Promise.all([
+    db.pertemuan_kelas.findMany({ where: { ruang: { not: null } }, select: { ruang: true }, distinct: ['ruang'] }),
+    db.sesi_toefl.findMany({ where: { ruang: { not: null } }, select: { ruang: true }, distinct: ['ruang'] }),
+  ]);
+  const map = new Map();
+  for (const r of [...RUANG_STANDAR, ...ruangKelas.map((x) => x.ruang), ...ruangToefl.map((x) => x.ruang)]) {
+    const bersih = (r ?? '').trim();
+    if (!bersih) continue;
+    const key = bersih.toLowerCase();
+    if (!map.has(key)) map.set(key, bersih);
+  }
+  return [...map.values()].sort((a, b) => a.localeCompare(b, 'id'));
+}
+
 const tanggalUnik = (slots) => [...new Set(slots.map((s) => s.tanggal.getTime()))].map((t) => new Date(t));
 
 /**
@@ -100,8 +142,9 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
 
   const tanggal = tanggalUnik(kandidat);
   const idPengajar = [...new Set(kandidat.map((k) => k.id_pengajar))];
-  const [jadwalAda, kegiatan, namaPengajar] = await Promise.all([
+  const [jadwalAda, sesiToefl, kegiatan, namaPengajar] = await Promise.all([
     ambilPertemuan(db, tanggal, abaikanId),
+    ambilSesiToefl(db, tanggal),
     ambilKegiatan(db, tanggal, { id_pengajar: { in: idPengajar } }),
     db.pengguna.findMany({ where: { id_pengguna: { in: idPengajar } }, select: { id_pengguna: true, nama_lengkap: true } }),
   ]);
@@ -117,6 +160,13 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
       if (e.id_pengajar === k.id_pengajar) hasil.push({ jenis: 'pengajar', pesan: `${e.pengajar.nama_lengkap} sudah mengajar ${ket}` });
       if (normRuang(k.ruang) && normRuang(k.ruang) === normRuang(e.ruang)) {
         hasil.push({ jenis: 'ruang', pesan: `${e.ruang} sudah dipakai ${ket}` });
+      }
+    }
+
+    for (const s of sesiToefl) {
+      if (!tumpangTindih(k, s)) continue;
+      if (normRuang(k.ruang) && normRuang(k.ruang) === normRuang(s.ruang)) {
+        hasil.push({ jenis: 'ruang', pesan: `${s.ruang} sudah dipakai Tes TOEFL "${s.nama_sesi}" (${rentangJam(s)})` });
       }
     }
 
@@ -150,13 +200,32 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
  * @returns [{ id_pengguna, nama_lengkap, email, tersedia, jumlah_bentrok, alasan: string[], sudah_isi_jadwal }]
  */
 export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
-  const pengajar = await db.pengguna.findMany({
-    where: wherePengajar,
-    select: { id_pengguna: true, nama_lengkap: true, email: true, _count: { select: { kegiatan_dosen: true } } },
-    orderBy: { nama_lengkap: 'asc' },
-  });
+  const [pengajar, bebanAktif] = await Promise.all([
+    db.pengguna.findMany({
+      where: wherePengajar,
+      select: { id_pengguna: true, nama_lengkap: true, email: true, _count: { select: { kegiatan_dosen: true } } },
+      orderBy: { nama_lengkap: 'asc' },
+    }),
+    db.pertemuan_kelas.findMany({
+      where: { kelas_pelatihan: { status: { in: ['dibuka', 'berjalan'] } } },
+      select: { id_pengajar: true, id_kelas: true },
+      distinct: ['id_pengajar', 'id_kelas'],
+    }),
+  ]);
+  const kelasAktifMap = new Map();
+  for (const b of bebanAktif) {
+    kelasAktifMap.set(b.id_pengajar, (kelasAktifMap.get(b.id_pengajar) ?? 0) + 1);
+  }
+
   if (!slots.length) {
-    return pengajar.map(({ _count, ...p }) => ({ ...p, tersedia: true, jumlah_bentrok: 0, alasan: [], sudah_isi_jadwal: _count.kegiatan_dosen > 0 }));
+    return pengajar.map(({ _count, ...p }) => ({
+      ...p,
+      tersedia: true,
+      jumlah_bentrok: 0,
+      alasan: [],
+      sudah_isi_jadwal: _count.kegiatan_dosen > 0,
+      jumlah_kelas_aktif: kelasAktifMap.get(p.id_pengguna) ?? 0,
+    }));
   }
 
   const tanggal = tanggalUnik(slots);
@@ -183,6 +252,7 @@ export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
       jumlah_bentrok: jumlah,
       alasan: alasan.slice(0, 6),
       sudah_isi_jadwal: _count.kegiatan_dosen > 0,
+      jumlah_kelas_aktif: kelasAktifMap.get(p.id_pengguna) ?? 0,
     };
   });
 }

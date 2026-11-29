@@ -1,6 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
-import { cekBatasMingguan, cekBentrok, ketersediaanPengajar, tanggalDariPola, wherePengajar } from '../services/jadwal.service.js';
+import { cekBatasMingguan, cekBentrok, daftarRuang, ketersediaanPengajar, tanggalDariPola, wherePengajar } from '../services/jadwal.service.js';
 import { aturanTipe } from '../config/pelatihan.js';
 import { fmtJam, fmtTanggal, menit, namaHari, parseJam, parseTanggal } from '../utils/waktu.js';
 
@@ -130,37 +130,66 @@ export const getPengajar = async (req, res) => {
   }
 };
 
+// GET /api/kelas/ruang - saran nama ruang standar & ruang yang pernah dipakai
+export const getRuang = async (req, res) => {
+  try {
+    const list = await daftarRuang(prisma);
+    res.json({ data: list });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengambil daftar ruang', error: error.message });
+  }
+};
+
 // POST /api/kelas/:id/pertemuan/pengajar-tersedia (admin)
 // Body satu pertemuan : { tanggal, jam_mulai, jam_selesai, abaikan_id? }
 // Body pola mingguan  : { tanggal_mulai, hari: [1,3], jumlah, jam_mulai, jam_selesai }
+// Body daftar slot    : { slots: [{ tanggal, jam_mulai, jam_selesai }], abaikan_ids?: number[] }
 // -> daftar pengajar + status tersedia (berdasarkan kegiatan dosen & jadwal mengajar lain)
 export const pengajarTersedia = async (req, res) => {
   try {
     const { kelas, status, message } = await ambilKelas(req.params.id);
     if (!kelas) return res.status(status).json({ message });
 
-    const jam_mulai = parseJam(req.body.jam_mulai);
-    const jam_selesai = parseJam(req.body.jam_selesai);
-    if (!jam_mulai || !jam_selesai || menit(jam_mulai) >= menit(jam_selesai)) {
-      return res.status(400).json({ message: 'Jam tidak valid' });
-    }
-
-    let tanggal = [];
-    if (req.body.tanggal_mulai !== undefined) {
-      const mulai = parseTanggal(req.body.tanggal_mulai);
-      const hari = Array.isArray(req.body.hari) ? req.body.hari.map(Number).filter((h) => h >= 0 && h <= 6) : [];
-      const jumlah = Math.min(Number(req.body.jumlah) || 0, kelas.jumlah_pertemuan);
-      if (!mulai || !hari.length || jumlah < 1) return res.status(400).json({ message: 'Pola jadwal tidak lengkap' });
-      tanggal = tanggalDariPola(mulai, hari, jumlah);
+    let slots = [];
+    if (Array.isArray(req.body.slots) && req.body.slots.length > 0) {
+      for (const s of req.body.slots) {
+        const tgl = parseTanggal(s.tanggal);
+        const jm = parseJam(s.jam_mulai);
+        const js = parseJam(s.jam_selesai);
+        if (!tgl || !jm || !js || menit(jm) >= menit(js)) {
+          return res.status(400).json({ message: 'Slot jadwal tidak valid' });
+        }
+        slots.push({ tanggal: tgl, jam_mulai: jm, jam_selesai: js });
+      }
     } else {
-      const tgl = parseTanggal(req.body.tanggal);
-      if (!tgl) return res.status(400).json({ message: 'Tanggal tidak valid' });
-      tanggal = [tgl];
+      const jam_mulai = parseJam(req.body.jam_mulai);
+      const jam_selesai = parseJam(req.body.jam_selesai);
+      if (!jam_mulai || !jam_selesai || menit(jam_mulai) >= menit(jam_selesai)) {
+        return res.status(400).json({ message: 'Jam tidak valid' });
+      }
+
+      let tanggal = [];
+      if (req.body.tanggal_mulai !== undefined) {
+        const mulai = parseTanggal(req.body.tanggal_mulai);
+        const hari = Array.isArray(req.body.hari) ? req.body.hari.map(Number).filter((h) => h >= 0 && h <= 6) : [];
+        const jumlah = Math.min(Number(req.body.jumlah) || 0, kelas.jumlah_pertemuan);
+        if (!mulai || !hari.length || jumlah < 1) return res.status(400).json({ message: 'Pola jadwal tidak lengkap' });
+        tanggal = tanggalDariPola(mulai, hari, jumlah);
+      } else {
+        const tgl = parseTanggal(req.body.tanggal);
+        if (!tgl) return res.status(400).json({ message: 'Tanggal tidak valid' });
+        tanggal = [tgl];
+      }
+      slots = tanggal.map((t) => ({ tanggal: t, jam_mulai, jam_selesai }));
     }
 
-    const abaikanId = parseId(req.body.abaikan_id) ? [parseId(req.body.abaikan_id)] : [];
-    const list = await ketersediaanPengajar(prisma, tanggal.map((t) => ({ tanggal: t, jam_mulai, jam_selesai })), { abaikanId });
-    res.json({ data: list, jumlah_tanggal: tanggal.length });
+    const abaikanIds = Array.isArray(req.body.abaikan_ids)
+      ? req.body.abaikan_ids.map(parseId).filter(Boolean)
+      : parseId(req.body.abaikan_id)
+        ? [parseId(req.body.abaikan_id)]
+        : [];
+    const list = await ketersediaanPengajar(prisma, slots, { abaikanId: abaikanIds });
+    res.json({ data: list, jumlah_tanggal: slots.length });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memeriksa ketersediaan pengajar', error: error.message });
   }
@@ -179,7 +208,7 @@ export const getPertemuan = async (req, res) => {
 };
 
 // POST /api/kelas/:id/pertemuan/preview (admin)
-// Body: { tanggal_mulai, hari: [1,3], jam_mulai, jam_selesai, ruang, id_pengajar, jumlah }
+// Body: { tanggal_mulai, hari: [1,3], jam_mulai, jam_selesai, ruang, id_pengajar?, pengajar_per_hari?, jumlah }
 export const previewJadwal = async (req, res) => {
   try {
     const { kelas, status, message } = await ambilKelas(req.params.id, { untukUbah: true });
@@ -201,14 +230,47 @@ export const previewJadwal = async (req, res) => {
     if (sisa <= 0) errors.push(`Semua ${kelas.jumlah_pertemuan} pertemuan sudah dijadwalkan`);
     else if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > sisa) errors.push(`Jumlah pertemuan harus 1–${sisa}`);
 
-    const { data: template, errors: itemErrors } = parseItem({ ...req.body, tanggal: req.body.tanggal_mulai });
-    errors.push(...itemErrors.filter((e) => !e.startsWith('Tanggal')));
+    const rawPerHari = req.body.pengajar_per_hari && typeof req.body.pengajar_per_hari === 'object'
+      ? req.body.pengajar_per_hari
+      : null;
+
+    const mapPerHari = new Map();
+    if (rawPerHari) {
+      for (const h of hari) {
+        const idPg = Number(rawPerHari[String(h)]);
+        if (!Number.isInteger(idPg) || idPg <= 0) {
+          errors.push('Pilih dosen pengajar untuk setiap hari yang dijadwalkan');
+          break;
+        }
+        mapPerHari.set(h, idPg);
+      }
+    }
+
+    const samplePengajar = rawPerHari ? ([...mapPerHari.values()][0] ?? 1) : req.body.id_pengajar;
+    const { data: template, errors: itemErrors } = parseItem({
+      ...req.body,
+      tanggal: req.body.tanggal_mulai,
+      id_pengajar: samplePengajar,
+    });
+    errors.push(...itemErrors.filter((e) => !e.startsWith('Tanggal') && (!rawPerHari || !e.includes('Pengajar'))));
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
-    const salahPengajar = await pengajarValid([template.id_pengajar]);
+    const semuaIdPengajar = rawPerHari ? [...new Set(mapPerHari.values())] : [template.id_pengajar];
+    const salahPengajar = await pengajarValid(semuaIdPengajar);
     if (salahPengajar.length) return res.status(400).json({ message: 'Pengajar tidak ditemukan atau tidak aktif' });
 
-    const kandidat = tanggalDariPola(mulai, hari, jumlah).map((tgl) => ({ ...template, tanggal: tgl, id_kelas: kelas.id_kelas }));
+    const pengajarRows = await prisma.pengguna.findMany({
+      where: { id_pengguna: { in: semuaIdPengajar } },
+      select: { id_pengguna: true, nama_lengkap: true },
+    });
+    const namaMap = new Map(pengajarRows.map((p) => [p.id_pengguna, p.nama_lengkap]));
+
+    const kandidat = tanggalDariPola(mulai, hari, jumlah).map((tgl) => ({
+      ...template,
+      tanggal: tgl,
+      id_kelas: kelas.id_kelas,
+      id_pengajar: rawPerHari ? mapPerHari.get(tgl.getUTCDay()) : template.id_pengajar,
+    }));
 
     const bentrok = await cekBentrok(prisma, kandidat);
     res.json({
@@ -220,6 +282,7 @@ export const previewJadwal = async (req, res) => {
         ruang: k.ruang,
         topik: k.topik,
         id_pengajar: k.id_pengajar,
+        nama_pengajar: namaMap.get(k.id_pengajar) ?? '',
         bentrok: bentrok[i],
       })),
       sisa,
@@ -269,6 +332,21 @@ export const tambahPertemuan = async (req, res) => {
         data: items.map(({ id_kelas, ...it }, i) => ({ ...it, id_kelas, pertemuan_ke: 1000 + i })),
       });
       await urutkanUlang(tx, kelas.id_kelas);
+
+      // Kirim notifikasi ke dosen yang baru dijadwalkan
+      const perPengajar = new Map();
+      for (const it of items) {
+        perPengajar.set(it.id_pengajar, (perPengajar.get(it.id_pengajar) ?? 0) + 1);
+      }
+      await tx.notifikasi.createMany({
+        data: [...perPengajar.entries()].map(([id_pengguna, jml]) => ({
+          id_pengguna,
+          jenis: `kelas:${kelas.id_kelas}:jadwal`,
+          judul: `Jadwal Mengajar · ${kelas.nama_kelas}`.slice(0, 100),
+          pesan: `Anda dijadwalkan mengajar ${jml} pertemuan baru pada kelas ${kelas.nama_kelas}.`.slice(0, 255),
+        })),
+      });
+
       await catatAudit(tx, req, {
         aksi: 'tambah_jadwal',
         entitas: 'kelas_pelatihan',
@@ -332,6 +410,32 @@ export const ubahPertemuan = async (req, res) => {
     const list = await prisma.$transaction(async (tx) => {
       await tx.pertemuan_kelas.update({ where: { id_pertemuan: idp }, data });
       if (waktuBerubah) await urutkanUlang(tx, kelas.id_kelas);
+
+      // Notifikasi perubahan pengajar atau jadwal ke dosen terkait
+      const notif = [];
+      if (data.id_pengajar !== lama.id_pengajar) {
+        notif.push({
+          id_pengguna: data.id_pengajar,
+          jenis: `kelas:${kelas.id_kelas}:jadwal`,
+          judul: `Penugasan Pengajar · ${kelas.nama_kelas}`.slice(0, 100),
+          pesan: `Anda ditugaskan mengajar ${kelas.nama_kelas} pada ${fmtTanggal(data.tanggal)} (${fmtJam(data.jam_mulai)}–${fmtJam(data.jam_selesai)}).`.slice(0, 255),
+        });
+        notif.push({
+          id_pengguna: lama.id_pengajar,
+          jenis: `kelas:${kelas.id_kelas}:jadwal`,
+          judul: `Perubahan Pengajar · ${kelas.nama_kelas}`.slice(0, 100),
+          pesan: `Penugasan Anda pada ${kelas.nama_kelas} tanggal ${fmtTanggal(lama.tanggal)} telah dialihkan oleh admin.`.slice(0, 255),
+        });
+      } else if (waktuBerubah || data.ruang !== lama.ruang) {
+        notif.push({
+          id_pengguna: data.id_pengajar,
+          jenis: `kelas:${kelas.id_kelas}:jadwal`,
+          judul: `Jadwal Diperbarui · ${kelas.nama_kelas}`.slice(0, 100),
+          pesan: `Jadwal ${kelas.nama_kelas} diperbarui ke ${fmtTanggal(data.tanggal)} (${fmtJam(data.jam_mulai)}–${fmtJam(data.jam_selesai)})${data.ruang ? ` di ${data.ruang}` : ''}.`.slice(0, 255),
+        });
+      }
+      if (notif.length) await tx.notifikasi.createMany({ data: notif });
+
       await catatAudit(tx, req, {
         aksi: 'ubah_jadwal',
         entitas: 'pertemuan_kelas',
@@ -349,6 +453,124 @@ export const ubahPertemuan = async (req, res) => {
     res.json({ message: 'Pertemuan berhasil diperbarui', data: list.map(toResponse) });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memperbarui pertemuan', error: error.message });
+  }
+};
+
+// PUT /api/kelas/:id/pertemuan/massal (admin) - ganti pengajar dan/atau ruang secara massal
+// Body: { ids: number[], id_pengajar?: number, ruang?: string }
+export const ubahPertemuanMassal = async (req, res) => {
+  try {
+    const { kelas, status, message } = await ambilKelas(req.params.id, { untukUbah: true });
+    if (!kelas) return res.status(status).json({ message });
+
+    const ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids.map(Number))] : [];
+    if (!ids.length || ids.some((i) => !Number.isInteger(i) || i <= 0)) {
+      return res.status(400).json({ message: 'Pilih minimal satu pertemuan' });
+    }
+
+    const ubahPengajar = req.body.id_pengajar !== undefined && req.body.id_pengajar !== '' && req.body.id_pengajar !== null;
+    const ubahRuang = req.body.ruang !== undefined;
+    if (!ubahPengajar && !ubahRuang) {
+      return res.status(400).json({ message: 'Pilih pengajar baru atau isi ruang baru yang ingin diterapkan' });
+    }
+
+    const idPengajarBaru = ubahPengajar ? Number(req.body.id_pengajar) : null;
+    if (ubahPengajar) {
+      if (!Number.isInteger(idPengajarBaru) || idPengajarBaru <= 0) {
+        return res.status(400).json({ message: 'Pengajar tidak valid' });
+      }
+      if ((await pengajarValid([idPengajarBaru])).length) {
+        return res.status(400).json({ message: 'Pengajar tidak ditemukan atau tidak aktif' });
+      }
+    }
+
+    const ruangBaru = ubahRuang ? (String(req.body.ruang ?? '').trim() || null) : undefined;
+    if (ruangBaru && ruangBaru.length > 50) {
+      return res.status(400).json({ message: 'Ruang maksimal 50 karakter' });
+    }
+
+    const target = await prisma.pertemuan_kelas.findMany({
+      where: { id_pertemuan: { in: ids }, id_kelas: kelas.id_kelas },
+      include: includePertemuan,
+    });
+    if (target.length !== ids.length) {
+      return res.status(404).json({ message: 'Sebagian pertemuan tidak ditemukan di kelas ini. Muat ulang halaman.' });
+    }
+
+    const kandidat = target.map((p) => ({
+      id_kelas: kelas.id_kelas,
+      tanggal: p.tanggal,
+      jam_mulai: p.jam_mulai,
+      jam_selesai: p.jam_selesai,
+      id_pengajar: ubahPengajar ? idPengajarBaru : p.id_pengajar,
+      ruang: ubahRuang ? ruangBaru : p.ruang,
+    }));
+
+    const bentrok = ringkasBentrok(await cekBentrok(prisma, kandidat, { abaikanId: ids }));
+    if (bentrok.length) {
+      return res.status(409).json({
+        message: `Terdapat ${bentrok.length} bentrok jadwal: ${bentrok[0].pesan}`,
+        bentrok,
+      });
+    }
+
+    const dataUpdate = {
+      ...(ubahPengajar ? { id_pengajar: idPengajarBaru } : {}),
+      ...(ubahRuang ? { ruang: ruangBaru } : {}),
+    };
+
+    const list = await prisma.$transaction(async (tx) => {
+      await tx.pertemuan_kelas.updateMany({
+        where: { id_pertemuan: { in: ids }, id_kelas: kelas.id_kelas },
+        data: dataUpdate,
+      });
+
+      const notif = [];
+      if (ubahPengajar) {
+        const berubahDariLama = target.filter((p) => p.id_pengajar !== idPengajarBaru);
+        if (berubahDariLama.length > 0) {
+          notif.push({
+            id_pengguna: idPengajarBaru,
+            jenis: `kelas:${kelas.id_kelas}:jadwal`,
+            judul: `Penugasan Pengajar · ${kelas.nama_kelas}`.slice(0, 100),
+            pesan: `Anda ditugaskan mengajar ${berubahDariLama.length} pertemuan pada kelas ${kelas.nama_kelas}.`.slice(0, 255),
+          });
+          const pengajarLamaUnik = [...new Set(berubahDariLama.map((p) => p.id_pengajar))];
+          for (const idLama of pengajarLamaUnik) {
+            const jmlLama = berubahDariLama.filter((p) => p.id_pengajar === idLama).length;
+            notif.push({
+              id_pengguna: idLama,
+              jenis: `kelas:${kelas.id_kelas}:jadwal`,
+              judul: `Perubahan Pengajar · ${kelas.nama_kelas}`.slice(0, 100),
+              pesan: `${jmlLama} pertemuan Anda pada kelas ${kelas.nama_kelas} telah dialihkan ke pengajar lain oleh admin.`.slice(0, 255),
+            });
+          }
+        }
+      } else if (ubahRuang) {
+        const pengajarTerdampak = [...new Set(target.map((p) => p.id_pengajar))];
+        for (const idPg of pengajarTerdampak) {
+          notif.push({
+            id_pengguna: idPg,
+            jenis: `kelas:${kelas.id_kelas}:jadwal`,
+            judul: `Perubahan Ruang · ${kelas.nama_kelas}`.slice(0, 100),
+            pesan: `Ruang untuk ${ids.length} pertemuan kelas ${kelas.nama_kelas} diperbarui menjadi ${ruangBaru || 'belum ditentukan'}.`.slice(0, 255),
+          });
+        }
+      }
+      if (notif.length) await tx.notifikasi.createMany({ data: notif });
+
+      await catatAudit(tx, req, {
+        aksi: 'ubah_jadwal_massal',
+        entitas: 'kelas_pelatihan',
+        idEntitas: kelas.id_kelas,
+        detail: { jumlah: ids.length, ...dataUpdate },
+      });
+      return daftarPertemuan(kelas.id_kelas, tx);
+    });
+
+    res.json({ message: `${ids.length} pertemuan berhasil diperbarui`, data: list.map(toResponse) });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memperbarui pertemuan secara massal', error: error.message });
   }
 };
 

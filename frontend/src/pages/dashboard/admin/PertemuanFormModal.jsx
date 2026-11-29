@@ -6,7 +6,7 @@ import Icon from '../../../components/ui/Icon.jsx';
 import { PRESET_SESI, todayInput } from '../../../config/pelatihan.js';
 import PengajarSelect from './PengajarSelect.jsx';
 
-function PertemuanFormModal({ kelas, pertemuan, onClose, onSaved }) {
+function PertemuanFormModal({ kelas, pertemuan, daftarRuang = [], onClose, onSaved }) {
   const isEdit = Boolean(pertemuan);
   const waktuTerkunci = isEdit && (pertemuan.status_presensi || pertemuan.jumlah_presensi > 0);
   const [form, setForm] = useState(
@@ -138,7 +138,19 @@ function PertemuanFormModal({ kelas, pertemuan, onClose, onSaved }) {
 
         <div className="field">
           <span className="field-label">Ruang</span>
-          <input className="input input-plain" value={form.ruang} onChange={set('ruang')} placeholder="Ruang Bahasa 1" maxLength={50} />
+          <input
+            className="input input-plain"
+            list="daftar-ruang-upt-form"
+            value={form.ruang}
+            onChange={set('ruang')}
+            placeholder="Lab Bahasa 1"
+            maxLength={50}
+          />
+          {daftarRuang.length > 0 && (
+            <datalist id="daftar-ruang-upt-form">
+              {daftarRuang.map((r) => <option key={r} value={r} />)}
+            </datalist>
+          )}
         </div>
         <div className="field field-span-2">
           <span className="field-label">Dosen Pengajar (Bebas Bentrok)</span>

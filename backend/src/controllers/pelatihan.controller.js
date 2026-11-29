@@ -1,5 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import { sinkronStatusKelas } from '../services/pelatihan.service.js';
 
 // Helper membuat kode tagihan unik: TAG-PLT-YYYYMMDD-XXXX
 const generateKodeTagihan = () => {
@@ -11,6 +12,7 @@ const generateKodeTagihan = () => {
 // GET /api/pelatihan - Daftar kelas pelatihan yang dibuka untuk pendaftaran
 export const getAllPelatihan = async (req, res) => {
   try {
+    await sinkronStatusKelas(prisma);
     const listKelas = await prisma.kelas_pelatihan.findMany({
       where: { status: 'dibuka' },
       include: {
@@ -86,6 +88,7 @@ export const getAllPelatihan = async (req, res) => {
 // GET /api/pelatihan/:id - Detail satu kelas pelatihan
 export const getPelatihanById = async (req, res) => {
   try {
+    await sinkronStatusKelas(prisma);
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'ID kelas tidak valid' });
 
@@ -137,7 +140,8 @@ export const daftarPelatihan = async (req, res) => {
       return res.status(400).json({ message: 'Skema cicilan maksimal 3 kali (pilih 2 atau 3 kali)' });
     }
 
-    // 1. Cek ketersediaan kelas & kuota
+    // 1. Sinkronkan status kelas berdasarkan tanggal_mulai lalu cek ketersediaan kelas & kuota
+    await sinkronStatusKelas(prisma);
     const kelas = await prisma.kelas_pelatihan.findUnique({
       where: { id_kelas: kelasId },
       include: {
@@ -296,6 +300,7 @@ export const getMyPelatihan = async (req, res) => {
     const list = await prisma.pendaftaran_pelatihan.findMany({
       where: { id_pengguna: idPengguna },
       include: {
+        kuesioner_pengajar: { select: { id_pengajar: true } },
         kelas_pelatihan: {
           include: {
             pertemuan_kelas: {
@@ -308,6 +313,7 @@ export const getMyPelatihan = async (req, res) => {
                 jam_selesai: true,
                 ruang: true,
                 topik: true,
+                id_pengajar: true,
                 pengajar: { select: { nama_lengkap: true } },
               },
             },
@@ -338,13 +344,21 @@ export const getMyPelatihan = async (req, res) => {
       const tagihan = item.tagihan;
       const skema = tagihan?.skema_angsuran?.[0] ?? null;
       const isCicilan = Boolean(skema);
+      const pengajarIds = [...new Set(item.kelas_pelatihan.pertemuan_kelas.map((pt) => pt.id_pengajar).filter(Boolean))];
+      const terisiSet = new Set((item.kuesioner_pengajar || []).map((q) => q.id_pengajar));
+      const kuesionerLengkap = pengajarIds.length === 0 || pengajarIds.every((pid) => terisiSet.has(pid));
+      const adaNilaiAkhir = item.nilai_akhir !== null;
+      const perluKuesioner = adaNilaiAkhir && !kuesionerLengkap;
 
       return {
         id_pendaftaran: item.id_pendaftaran,
         status_pendaftaran: item.status,
         tanggal_daftar: item.tanggal_daftar,
         nilai_pretest: item.nilai_pretest !== null ? Number(item.nilai_pretest) : null,
-        nilai_akhir: item.nilai_akhir !== null ? Number(item.nilai_akhir) : null,
+        nilai_akhir: perluKuesioner ? null : (adaNilaiAkhir ? Number(item.nilai_akhir) : null),
+        ada_nilai_akhir: adaNilaiAkhir,
+        perlu_kuesioner: perluKuesioner,
+        kuesioner_lengkap: kuesionerLengkap,
         kelas: {
           id_kelas: item.kelas_pelatihan.id_kelas,
           nama_kelas: item.kelas_pelatihan.nama_kelas,
@@ -548,6 +562,7 @@ export const getMyKelasMateri = async (req, res) => {
         status: 'terverifikasi',
       },
       include: {
+        kuesioner_pengajar: { select: { id_pengajar: true } },
         kelas_pelatihan: {
           include: {
             materi: {
@@ -563,6 +578,7 @@ export const getMyKelasMateri = async (req, res) => {
                 jam_selesai: true,
                 ruang: true,
                 topik: true,
+                id_pengajar: true,
                 pengajar: { select: { nama_lengkap: true } },
               },
             },
@@ -575,13 +591,21 @@ export const getMyKelasMateri = async (req, res) => {
     const data = pendaftaran.map((p) => {
       const k = p.kelas_pelatihan;
       const pengajarList = [...new Set(k.pertemuan_kelas.map((pt) => pt.pengajar?.nama_lengkap).filter(Boolean))];
+      const pengajarIds = [...new Set(k.pertemuan_kelas.map((pt) => pt.id_pengajar).filter(Boolean))];
+      const terisiSet = new Set((p.kuesioner_pengajar || []).map((q) => q.id_pengajar));
+      const kuesionerLengkap = pengajarIds.length === 0 || pengajarIds.every((pid) => terisiSet.has(pid));
+      const adaNilaiAkhir = p.nilai_akhir !== null;
+      const perluKuesioner = adaNilaiAkhir && !kuesionerLengkap;
 
       return {
         id_pendaftaran: p.id_pendaftaran,
         tanggal_daftar: p.tanggal_daftar,
         status: p.status,
         nilai_pretest: p.nilai_pretest !== null ? Number(p.nilai_pretest) : null,
-        nilai_akhir: p.nilai_akhir !== null ? Number(p.nilai_akhir) : null,
+        nilai_akhir: perluKuesioner ? null : (adaNilaiAkhir ? Number(p.nilai_akhir) : null),
+        ada_nilai_akhir: adaNilaiAkhir,
+        perlu_kuesioner: perluKuesioner,
+        kuesioner_lengkap: kuesionerLengkap,
         kelas: {
           id_kelas: k.id_kelas,
           nama_kelas: k.nama_kelas,

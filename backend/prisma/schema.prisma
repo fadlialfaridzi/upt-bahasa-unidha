@@ -59,6 +59,7 @@ enum tipe_kelas {
 
 enum status_kelas {
   dibuka
+  ditutup
   berjalan
   selesai
   dibatalkan
@@ -344,11 +345,9 @@ model kelas_pelatihan {
   tipe_kelas        tipe_kelas      @default(kelas)
   kuota_maks        Int             @default(12) @db.SmallInt
   jumlah_pertemuan  Int             @default(20) @db.SmallInt
-  tanggal_mulai     DateTime?       @db.Date
-  tarif             Decimal         @db.Decimal(12, 2)
-  kuesioner_mulai   DateTime?       @db.Date
-  kuesioner_selesai DateTime?       @db.Date
-  status            status_kelas    @default(dibuka)
+  tanggal_mulai    DateTime?    @db.Date
+  tarif            Decimal      @db.Decimal(12, 2)
+  status           status_kelas @default(dibuka)
 
   pendaftaran_pelatihan pendaftaran_pelatihan[]
   pertemuan_kelas       pertemuan_kelas[]

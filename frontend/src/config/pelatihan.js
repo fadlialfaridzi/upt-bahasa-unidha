@@ -30,6 +30,7 @@ export const ATURAN_TIPE_KELAS = {
 
 export const STATUS_KELAS = {
   dibuka: { label: 'Dibuka', badge: 'badge-success' },
+  ditutup: { label: 'Pendaftaran ditutup', badge: 'badge-warning' },
   berjalan: { label: 'Berjalan', badge: 'badge-accent' },
   selesai: { label: 'Selesai', badge: 'badge-muted' },
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },

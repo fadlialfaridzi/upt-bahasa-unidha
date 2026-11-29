@@ -1,5 +1,5 @@
 // Helper bersama untuk dashboard pelatihan (dosen & peserta).
-import { fmtJam, fmtTanggal, namaHari, statusWaktu } from '../utils/waktu.js';
+import { fmtJam, fmtTanggal, namaHari, sekarangWIB, statusWaktu } from '../utils/waktu.js';
 
 const AMBANG_EWS_DEFAULT = 75;
 
@@ -11,6 +11,21 @@ const bacaParamAngka = async (db, kunci, fallback) => {
 
 /** Ambang kehadiran EWS (%) dari parameter_sistem, default 75. */
 export const ambangEws = (db) => bacaParamAngka(db, 'ambang_ews_persen', AMBANG_EWS_DEFAULT);
+
+/**
+ * Otomatis ubah status kelas `dibuka` -> `berjalan` jika `tanggal_mulai` sudah tiba (<= hari ini WIB).
+ * Kelas berstatus `berjalan` otomatis keluar dari katalog pendaftaran & tidak bisa didaftar lagi.
+ */
+export async function sinkronStatusKelas(db) {
+  const { tanggal } = sekarangWIB();
+  await db.kelas_pelatihan.updateMany({
+    where: {
+      status: 'dibuka',
+      tanggal_mulai: { not: null, lte: tanggal },
+    },
+    data: { status: 'berjalan' },
+  });
+}
 
 /** Bentuk respons satu pertemuan untuk dashboard. */
 export const pertemuanRingkas = (p, now) => ({

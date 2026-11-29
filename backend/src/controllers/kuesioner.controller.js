@@ -36,29 +36,20 @@ export function predikatSkor(skor) {
 }
 
 /**
- * Status periode pengisian kuesioner pada suatu kelas berdasarkan tanggal hari ini (WIB).
- * Bila admin tidak mengisi kuesioner_mulai & kuesioner_selesai, kuesioner dianggap terbuka selama kelas tidak dibatalkan.
+ * Status pengisian kuesioner pada suatu kelas.
+ * Kuesioner wajib diisi peserta sebelum dapat melihat hasil post-test, sehingga selalu terbuka
+ * selama kelas tidak dibatalkan (tanpa pengaturan tanggal buka/tutup).
  */
-export function statusPeriodeKuesioner(kelas, now = sekarangWIB()) {
+export function statusPeriodeKuesioner(kelas) {
   if (kelas.status === 'dibatalkan') {
     return { status: 'ditutup', bisa_isi: false, keterangan: 'Kelas dibatalkan', mulai: null, selesai: null };
-  }
-  const hariIni = fmtTanggal(now.tanggal);
-  const mulai = kelas.kuesioner_mulai ? fmtTanggal(kelas.kuesioner_mulai) : null;
-  const selesai = kelas.kuesioner_selesai ? fmtTanggal(kelas.kuesioner_selesai) : null;
-
-  if (mulai && hariIni < mulai) {
-    return { status: 'belum_dibuka', bisa_isi: false, keterangan: `Dibuka mulai ${mulai}`, mulai, selesai };
-  }
-  if (selesai && hariIni > selesai) {
-    return { status: 'ditutup', bisa_isi: false, keterangan: `Berakhir pada ${selesai}`, mulai, selesai };
   }
   return {
     status: 'dibuka',
     bisa_isi: true,
-    keterangan: selesai ? `Terbuka s.d. ${selesai}` : 'Terbuka untuk diisi peserta',
-    mulai,
-    selesai,
+    keterangan: 'Wajib diisi untuk melihat hasil post-test',
+    mulai: null,
+    selesai: null,
   };
 }
 
@@ -181,8 +172,6 @@ export const getKuesionerDosen = async (req, res, next) => {
           tipe_kelas: true,
           status: true,
           jumlah_pertemuan: true,
-          kuesioner_mulai: true,
-          kuesioner_selesai: true,
           _count: {
             select: {
               pendaftaran_pelatihan: { where: { status: 'terverifikasi' } },
@@ -307,8 +296,6 @@ export const getKuesionerRuangKelas = async (req, res, next) => {
           id_kelas: true,
           nama_kelas: true,
           status: true,
-          kuesioner_mulai: true,
-          kuesioner_selesai: true,
           _count: { select: { pendaftaran_pelatihan: { where: { status: 'terverifikasi' } } } },
         },
       }),
@@ -448,7 +435,7 @@ export const simpanKuesionerPeserta = async (req, res, next) => {
     const [kelas, pendaftaran, mengajarDiKelas, pertanyaanAktif] = await Promise.all([
       prisma.kelas_pelatihan.findUnique({
         where: { id_kelas: idKelas },
-        select: { id_kelas: true, nama_kelas: true, status: true, kuesioner_mulai: true, kuesioner_selesai: true },
+        select: { id_kelas: true, nama_kelas: true, status: true },
       }),
       prisma.pendaftaran_pelatihan.findFirst({
         where: { id_kelas: idKelas, id_pengguna: req.user.id, status: 'terverifikasi' },
@@ -624,8 +611,6 @@ export const getAdminKuesioner = async (req, res, next) => {
           jenis_pelatihan: true,
           tipe_kelas: true,
           status: true,
-          kuesioner_mulai: true,
-          kuesioner_selesai: true,
           _count: { select: { pendaftaran_pelatihan: { where: { status: 'terverifikasi' } } } },
           pertemuan_kelas: {
             select: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } } },
