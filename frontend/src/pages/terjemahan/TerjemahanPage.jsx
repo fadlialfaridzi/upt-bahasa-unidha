@@ -6,7 +6,8 @@
  *       Status awal setelah submit: "menunggu_pengecekan" (tagihan BELUM terbit otomatis)
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../services/api.js';
 
@@ -26,18 +27,17 @@ const MULTIPLIER = {
   'Indonesia → Jerman':   1.3,
 };
 const DURASI_PER_HAL = { Biasa: 0.6, Tersumpah: 1.0, Legalisir: 0.8 };
-const JENIS_OPTIONS   = Object.keys(TARIF);
+const JENIS_OPTIONS = Object.keys(TARIF);
 const PASANGAN_OPTIONS = Object.keys(MULTIPLIER);
-const BAHASA = ['Indonesia', 'Inggris', 'Arab', 'Mandarin', 'Jepang', 'Prancis', 'Jerman'];
 
-const rupiah = (n) => n == null ? '—'
-  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n));
+const rupiah = (n) => (n == null ? '—'
+  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n)));
 
 function hitungEstimasi(halaman, jenis, pasangan) {
   if (!halaman || !jenis || !pasangan || !TARIF[jenis]) return null;
-  const h    = Math.max(1, parseInt(halaman, 10));
+  const h = Math.max(1, parseInt(halaman, 10));
   const mult = MULTIPLIER[pasangan] ?? 1;
-  const min  = Math.ceil((TARIF[jenis].base + TARIF[jenis].perHal * h) * mult);
+  const min = Math.ceil((TARIF[jenis].base + TARIF[jenis].perHal * h) * mult);
   return { min, max: Math.ceil(min * 1.15), durasi: Math.max(1, Math.ceil(h * DURASI_PER_HAL[jenis])) };
 }
 
@@ -48,7 +48,7 @@ const inp = {
 };
 const lbl = { display: 'block', marginBottom: 5, fontWeight: 600, fontSize: '0.83rem', color: '#374151' };
 
-/* ─── KOMPONEN: AI ESTIMATOR ─────────────────────────────────────────────── */
+/* ─── KOMPONEN: AI ESTIMATOR (#23) ───────────────────────────────────────── */
 function AIEstimator({ halaman, jenis, pasangan, onLanjut }) {
   const est = useMemo(() => hitungEstimasi(halaman, jenis, pasangan), [halaman, jenis, pasangan]);
 
@@ -106,12 +106,14 @@ const STEPS = [
   { key: 'menunggu_pembayaran', label: 'Tagihan Terbit' },
   { key: 'menunggu_verifikasi', label: 'Bayar' },
   { key: 'terverifikasi',       label: 'Diverifikasi' },
+  { key: 'dialokasikan',        label: 'Dialokasikan' },
   { key: 'dikerjakan',          label: 'Diterjemahkan' },
   { key: 'selesai',             label: 'Selesai' },
 ];
 
 function StatusTracker({ status }) {
-  const idx = STEPS.findIndex((s) => s.key === status);
+  const normalized = status === 'revisi' ? 'dikerjakan' : status;
+  const idx = STEPS.findIndex((s) => s.key === normalized);
   return (
     <div style={{ display: 'flex', alignItems: 'center', overflowX: 'auto', paddingBottom: 4 }}>
       {STEPS.map((s, i) => (
@@ -135,16 +137,6 @@ function StatusTracker({ status }) {
   );
 }
 
-/* ─── MOCK RIWAYAT ───────────────────────────────────────────────────────── */
-const MOCK_RIWAYAT = [
-  {
-    id_pesanan: 'TRJ-000', judul_dokumen: 'Surat Keterangan Aktif',
-    tarif_penerjemahan: { bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', jenis_dokumen: 'Biasa' },
-    tanggal_ajuan: '2026-11-10T08:00:00Z', status: 'menunggu_pengecekan',
-    biaya_estimasi: 160000, biaya_final: null,
-  },
-];
-
 const STATUS_LABEL = {
   menunggu_pengecekan: { label: 'Menunggu Pengecekan Staf', cls: 'badge-warning' },
   menunggu_pembayaran: { label: 'Tagihan Terbit', cls: 'badge-accent' },
@@ -152,75 +144,110 @@ const STATUS_LABEL = {
   terverifikasi:       { label: 'Pembayaran Terverifikasi', cls: 'badge-success' },
   dialokasikan:        { label: 'Penerjemah Ditugaskan', cls: 'badge-accent' },
   dikerjakan:          { label: 'Sedang Diterjemahkan', cls: 'badge-accent' },
+  revisi:              { label: 'Revisi Diajukan', cls: 'badge-warning' },
   selesai:             { label: 'Selesai', cls: 'badge-success' },
   dibatalkan:          { label: 'Dibatalkan', cls: 'badge-danger' },
 };
 
-const tglFmt = (iso) => iso
+const tglFmt = (iso) => (iso
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
-  : '—';
+  : '—');
 
 /* ─── MAIN PAGE ──────────────────────────────────────────────────────────── */
 function TerjemahanPage() {
-  /* Estimator state — bisa dishare ke form */
-  const [halaman,  setHalaman]  = useState('');
-  const [jenis,    setJenis]    = useState('');
+  const navigate = useNavigate();
+
+  /* Estimator state (#23) */
+  const [halaman, setHalaman] = useState('');
+  const [jenis, setJenis] = useState('');
   const [pasangan, setPasangan] = useState('');
+
+  /* Data tarif & riwayat dari API real */
+  const [tarifList, setTarifList] = useState([]);
+  const [loadingTarif, setLoadingTarif] = useState(true);
+  const [riwayat, setRiwayat] = useState([]);
+  const [loadingRiwayat, setLoadingRiwayat] = useState(true);
 
   /* Form state */
   const [form, setForm] = useState({
-    judulDokumen: '', bahasaAsal: '', bahasaTujuan: '', jenis: '', halaman: '', catatan: '',
+    judulDokumen: '', idTarif: '', halaman: '', catatan: '',
   });
-  const [file,      setFile]      = useState(null);
-  const [loading,   setLoading]   = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [riwayat,   setRiwayat]   = useState(MOCK_RIWAYAT);
-  const [tab,       setTab]       = useState('estimator');
+  const [file, setFile] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState('estimator');
+
+  const loadData = useCallback(async () => {
+    setLoadingTarif(true);
+    setLoadingRiwayat(true);
+    const [tarifRes, orderRes] = await Promise.allSettled([
+      api.get('/terjemahan/tarif'),
+      api.get('/terjemahan/my-orders'),
+    ]);
+    if (tarifRes.status === 'fulfilled') {
+      setTarifList(Array.isArray(tarifRes.value.data?.data) ? tarifRes.value.data.data : []);
+    } else {
+      toast.error(tarifRes.reason?.response?.data?.message || 'Gagal memuat daftar tarif penerjemahan.');
+    }
+    if (orderRes.status === 'fulfilled') {
+      setRiwayat(Array.isArray(orderRes.value.data?.data) ? orderRes.value.data.data : []);
+    }
+    setLoadingTarif(false);
+    setLoadingRiwayat(false);
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
-  /* Sync estimator → form & pindah ke tab form */
   const lanjutKeForm = () => {
-    setForm((p) => ({ ...p, jenis: jenis || p.jenis, halaman: halaman || p.halaman }));
+    setForm((p) => ({ ...p, halaman: halaman || p.halaman }));
     setTab('daftar');
   };
 
-  /* Pasangan untuk estimator dalam tab form */
-  const pasanganForm = form.bahasaAsal && form.bahasaTujuan
-    ? `${form.bahasaAsal} → ${form.bahasaTujuan}` : pasangan;
+  const selectedTarif = useMemo(
+    () => tarifList.find((t) => String(t.id_tarif) === String(form.idTarif)) || null,
+    [tarifList, form.idTarif],
+  );
+
+  const estimasiForm = useMemo(() => {
+    const h = parseInt(form.halaman, 10);
+    if (!selectedTarif || !Number.isInteger(h) || h < 1) return null;
+    const biaya = Number(selectedTarif.tarif_per_halaman) * h;
+    const durasi = Math.max(1, Math.ceil(Number(selectedTarif.estimasi_hari_per_halaman) * h));
+    return { biaya, durasi };
+  }, [selectedTarif, form.halaman]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.idTarif) {
+      toast.error('Pilih jenis dokumen dan pasangan bahasa terlebih dahulu.');
+      return;
+    }
+    if (!file) {
+      toast.error('Unggah dokumen yang akan diterjemahkan terlebih dahulu.');
+      return;
+    }
+
     setLoading(true);
     try {
       const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => fd.append(k, v));
-      if (file) fd.append('dokumen', file);
-      const res = await api.post('/terjemahan/ajukan', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      const baru = res.data?.data;
-      if (baru) setRiwayat((p) => [baru, ...p]);
-      toast.success('Pengajuan berhasil! Staf UPT akan memeriksa dokumen Anda.');
-      setSubmitted(true);
-      setForm({ judulDokumen: '', bahasaAsal: '', bahasaTujuan: '', jenis: '', halaman: '', catatan: '' });
+      fd.append('id_tarif', form.idTarif);
+      fd.append('jumlah_halaman', form.halaman);
+      if (form.judulDokumen.trim()) fd.append('judul_dokumen', form.judulDokumen.trim());
+      if (form.catatan.trim()) fd.append('catatan', form.catatan.trim());
+      fd.append('dokumen', file);
+
+      const res = await api.post('/terjemahan/ajukan', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      toast.success(res.data?.message || 'Pengajuan berhasil dikirim! Staf UPT akan memeriksa dokumen Anda.');
+      setForm({ judulDokumen: '', idTarif: '', halaman: '', catatan: '' });
       setFile(null);
-      setTimeout(() => { setSubmitted(false); setTab('riwayat'); }, 1800);
-    } catch {
-      /* fallback mock */
-      const baru = {
-        id_pesanan: `TRJ-${String(Date.now()).slice(-4)}`,
-        judul_dokumen: form.judulDokumen,
-        tarif_penerjemahan: { bahasa_asal: form.bahasaAsal, bahasa_tujuan: form.bahasaTujuan, jenis_dokumen: form.jenis },
-        tanggal_ajuan: new Date().toISOString(),
-        status: 'menunggu_pengecekan',
-        biaya_estimasi: hitungEstimasi(form.halaman, form.jenis, `${form.bahasaAsal} → ${form.bahasaTujuan}`)?.min ?? 0,
-        biaya_final: null,
-      };
-      setRiwayat((p) => [baru, ...p]);
-      toast.success('Pengajuan berhasil dikirim! Staf UPT akan memeriksa dokumen Anda.');
-      setSubmitted(true);
-      setForm({ judulDokumen: '', bahasaAsal: '', bahasaTujuan: '', jenis: '', halaman: '', catatan: '' });
-      setFile(null);
-      setTimeout(() => { setSubmitted(false); setTab('riwayat'); }, 1800);
+      navigate('/dashboard/mahasiswa/terjemahan');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal mengirim pengajuan penerjemahan.');
     } finally {
       setLoading(false);
     }
@@ -228,13 +255,12 @@ function TerjemahanPage() {
 
   const TABS = [
     { id: 'estimator', label: '✦ Estimasi Biaya' },
-    { id: 'daftar',    label: '📄 Form Pendaftaran' },
-    { id: 'riwayat',   label: `📋 Riwayat (${riwayat.length})` },
+    { id: 'daftar',    label: 'Form Pendaftaran' },
+    { id: 'riwayat',   label: `Riwayat (${riwayat.length})` },
   ];
 
   return (
     <div style={{ maxWidth: 760, margin: '2.5rem auto', padding: '0 1.5rem' }}>
-      {/* Header */}
       <div style={{ marginBottom: 24 }}>
         <p style={{ margin: 0, fontSize: '0.78rem', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>
           Layanan UPT Bahasa
@@ -247,7 +273,6 @@ function TerjemahanPage() {
         </p>
       </div>
 
-      {/* Tab Nav */}
       <div style={{ display: 'flex', gap: 4, borderBottom: '2px solid #e5e7eb', marginBottom: 24 }}>
         {TABS.map((t) => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)} style={{
@@ -260,7 +285,7 @@ function TerjemahanPage() {
         ))}
       </div>
 
-      {/* ══ TAB: ESTIMATOR ══ */}
+      {/* ══ TAB: ESTIMATOR (#23) ══ */}
       {tab === 'estimator' && (
         <div style={{ background: '#fff', borderRadius: 14, padding: '24px 28px', boxShadow: '0 2px 20px rgba(0,0,0,0.07)' }}>
           <h2 style={{ margin: '0 0 4px', fontSize: '1.05rem', color: '#1e3a5f' }}>✦ Estimasi Biaya &amp; Durasi</h2>
@@ -289,30 +314,34 @@ function TerjemahanPage() {
           </div>
           <AIEstimator halaman={halaman} jenis={jenis} pasangan={pasangan} onLanjut={lanjutKeForm} />
 
-          {/* Tabel tarif referensi */}
           <details>
-            <summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: '#6b7280', fontWeight: 600 }}>📋 Lihat tabel tarif referensi</summary>
+            <summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: '#6b7280', fontWeight: 600 }}>Lihat tabel tarif aktif sistem</summary>
             <div style={{ marginTop: 12, overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc' }}>
-                    {['Jenis', 'Base Fee', 'Per Halaman', 'Mult. Arab', 'Mult. Mandarin/Jepang'].map((h) => (
-                      <th key={h} style={{ padding: '8px 12px', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {JENIS_OPTIONS.map((j) => (
-                    <tr key={j}>
-                      <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9', fontWeight: 600 }}>{j}</td>
-                      <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>{rupiah(TARIF[j].base)}</td>
-                      <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>{rupiah(TARIF[j].perHal)}</td>
-                      <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>×1.4</td>
-                      <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>×1.5</td>
+              {loadingTarif ? (
+                <p style={{ fontSize: '0.8rem', color: '#6b7280' }}>Memuat tarif...</p>
+              ) : tarifList.length === 0 ? (
+                <p style={{ fontSize: '0.8rem', color: '#6b7280' }}>Belum ada tarif aktif terdaftar.</p>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc' }}>
+                      {['Jenis Dokumen', 'Pasangan Bahasa', 'Tarif / Halaman', 'Estimasi / Halaman'].map((h) => (
+                        <th key={h} style={{ padding: '8px 12px', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {tarifList.map((t) => (
+                      <tr key={t.id_tarif}>
+                        <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9', fontWeight: 600 }}>{t.jenis_dokumen}</td>
+                        <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>{t.bahasa_asal} → {t.bahasa_tujuan}</td>
+                        <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>{rupiah(t.tarif_per_halaman)}</td>
+                        <td style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>{t.estimasi_hari_per_halaman} hari</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </details>
         </div>
@@ -321,30 +350,22 @@ function TerjemahanPage() {
       {/* ══ TAB: FORM PENDAFTARAN ══ */}
       {tab === 'daftar' && (
         <div style={{ background: '#fff', borderRadius: 14, padding: '24px 28px', boxShadow: '0 2px 20px rgba(0,0,0,0.07)' }}>
-          <h2 style={{ margin: '0 0 4px', fontSize: '1.05rem', color: '#1e3a5f' }}>📄 Form Pendaftaran Penerjemahan</h2>
+          <h2 style={{ margin: '0 0 4px', fontSize: '1.05rem', color: '#1e3a5f' }}>Form Pendaftaran Penerjemahan</h2>
           <p style={{ margin: '0 0 16px', color: '#6b7280', fontSize: '0.82rem' }}>
             Setelah dikirim, status akan menjadi{' '}
             <strong style={{ color: '#d97706' }}>Menunggu Pengecekan Staf</strong>.
             Tagihan diterbitkan setelah staf memeriksa dokumen Anda.
           </p>
 
-          {/* Estimator ringkas di atas form */}
-          {(form.halaman || halaman) && (form.jenis || jenis) && (
-            <AIEstimator
-              halaman={form.halaman || halaman}
-              jenis={form.jenis || jenis}
-              pasangan={pasanganForm}
-            />
-          )}
-
-          {submitted && (
-            <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 10, padding: '14px 18px', marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontSize: '1.4rem' }}>✅</span>
+          {estimasiForm && (
+            <div style={{ background: 'linear-gradient(135deg,#eff6ff,#f0fdf4)', border: '1.5px solid #bfdbfe', borderRadius: 10, padding: '12px 16px', marginBottom: 18, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <strong style={{ color: '#15803d' }}>Pengajuan berhasil dikirim!</strong>
-                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#16a34a' }}>
-                  Status: Menunggu Pengecekan Staf. Staf akan menghubungi Anda setelah dokumen diperiksa.
-                </p>
+                <p style={{ margin: 0, fontSize: '0.75rem', color: '#6b7280' }}>Estimasi Biaya ({selectedTarif.jenis_dokumen})</p>
+                <strong style={{ color: '#1d4ed8', fontSize: '0.96rem' }}>{rupiah(estimasiForm.biaya)}</strong>
+              </div>
+              <div>
+                <p style={{ margin: 0, fontSize: '0.75rem', color: '#6b7280' }}>Estimasi Durasi</p>
+                <strong style={{ color: '#059669', fontSize: '0.96rem' }}>{estimasiForm.durasi} hari kerja</strong>
               </div>
             </div>
           )}
@@ -352,42 +373,52 @@ function TerjemahanPage() {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <label style={lbl}>Judul / Nama Dokumen *</label>
-              <input type="text" name="judulDokumen" value={form.judulDokumen} onChange={handleChange} required
-                placeholder="contoh: Ijazah S1, Transkrip Nilai, Surat Rekomendasi" style={inp} />
+              <input
+                type="text"
+                name="judulDokumen"
+                value={form.judulDokumen}
+                onChange={handleChange}
+                required
+                placeholder="contoh: Ijazah S1, Transkrip Nilai, Artikel Jurnal"
+                style={inp}
+              />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
               <div>
-                <label style={lbl}>Bahasa Asal *</label>
-                <select name="bahasaAsal" value={form.bahasaAsal} onChange={handleChange} required style={inp}>
-                  <option value="">Pilih bahasa</option>
-                  {BAHASA.map((b) => <option key={b} value={b}>{b}</option>)}
+                <label style={lbl}>Jenis Dokumen &amp; Pasangan Bahasa *</label>
+                <select
+                  name="idTarif"
+                  value={form.idTarif}
+                  onChange={handleChange}
+                  required
+                  disabled={loadingTarif}
+                  style={inp}
+                >
+                  <option value="">{loadingTarif ? 'Memuat tarif...' : 'Pilih tarif layanan'}</option>
+                  {tarifList.map((t) => (
+                    <option key={t.id_tarif} value={t.id_tarif}>
+                      {t.jenis_dokumen} ({t.bahasa_asal} → {t.bahasa_tujuan}) · {rupiah(t.tarif_per_halaman)}/hal.
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label style={lbl}>Bahasa Tujuan *</label>
-                <select name="bahasaTujuan" value={form.bahasaTujuan} onChange={handleChange} required style={inp}>
-                  <option value="">Pilih bahasa</option>
-                  {BAHASA.map((b) => <option key={b} value={b}>{b}</option>)}
-                </select>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <div>
-                <label style={lbl}>Jenis Layanan *</label>
-                <select name="jenis" value={form.jenis} onChange={(e) => { handleChange(e); setJenis(e.target.value); }} required style={inp}>
-                  <option value="">Pilih jenis</option>
-                  {JENIS_OPTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Jumlah Halaman (estimasi) *</label>
-                <input type="number" name="halaman" min="1" max="500"
-                  value={form.halaman} onChange={(e) => { handleChange(e); setHalaman(e.target.value); }}
-                  placeholder="mis: 5" required style={inp} />
+                <label style={lbl}>Jumlah Halaman *</label>
+                <input
+                  type="number"
+                  name="halaman"
+                  min="1"
+                  max="500"
+                  value={form.halaman}
+                  onChange={(e) => { handleChange(e); setHalaman(e.target.value); }}
+                  placeholder="mis: 5"
+                  required
+                  style={inp}
+                />
               </div>
             </div>
 
-            {/* Upload dokumen */}
             <div>
               <label style={lbl}>Upload Dokumen (PDF/Word, maks 10 MB) *</label>
               <div onClick={() => document.getElementById('tjFileInput').click()} style={{
@@ -396,51 +427,61 @@ function TerjemahanPage() {
               }}>
                 {file ? (
                   <div>
-                    <span style={{ fontSize: '1.4rem' }}>📎</span>
                     <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#16a34a', fontWeight: 600 }}>{file.name}</p>
                     <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#6b7280' }}>{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                   </div>
                 ) : (
                   <div>
-                    <span style={{ fontSize: '1.4rem' }}>☁️</span>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: '#6b7280' }}>Klik atau drag &amp; drop file</p>
-                    <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#9ca3af' }}>PDF, DOC, DOCX</p>
+                    <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: '#6b7280' }}>Klik untuk memilih dokumen</p>
+                    <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#9ca3af' }}>PDF, DOC, DOCX (maks. 10 MB)</p>
                   </div>
                 )}
               </div>
-              <input id="tjFileInput" type="file" accept=".pdf,.doc,.docx" style={{ display: 'none' }}
-                onChange={(e) => setFile(e.target.files[0])} required />
+              <input
+                id="tjFileInput"
+                type="file"
+                accept=".pdf,.doc,.docx"
+                style={{ display: 'none' }}
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
             </div>
 
             <div>
-              <label style={lbl}>Catatan Tambahan</label>
-              <textarea name="catatan" value={form.catatan} onChange={handleChange} rows={3}
-                placeholder="Urgensi, format khusus, instruksi untuk penerjemah..."
-                style={{ ...inp, resize: 'vertical' }} />
+              <label style={lbl}>Catatan Tambahan (opsional)</label>
+              <textarea
+                name="catatan"
+                value={form.catatan}
+                onChange={handleChange}
+                rows={3}
+                placeholder="Urgensi, format khusus, atau instruksi untuk staf/penerjemah..."
+                style={{ ...inp, resize: 'vertical' }}
+              />
             </div>
 
-            {/* Info alur */}
             <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 16px', fontSize: '0.8rem', color: '#78350f' }}>
-              ℹ️ <strong>Alur:</strong> Dokumen dikirim → Staf UPT periksa → Tagihan diterbitkan → Anda bayar → Penerjemah mengerjakan → Hasil selesai.
+              <strong>Alur:</strong> Dokumen dikirim → Staf UPT periksa → Tagihan diterbitkan → Anda unggah bukti bayar → Verifikasi → Penerjemah mengerjakan → Hasil selesai.
             </div>
 
-            <button type="submit" disabled={loading} style={{
+            <button type="submit" disabled={loading || loadingTarif} style={{
               background: loading ? '#9ca3af' : '#1e3a5f', color: '#fff',
               padding: 12, borderRadius: 10, border: 'none', fontWeight: 700,
               fontSize: '0.95rem', cursor: loading ? 'not-allowed' : 'pointer',
             }}>
-              {loading ? '⏳ Mengirim...' : '📄 Kirim Pengajuan Terjemahan'}
+              {loading ? 'Mengirim...' : 'Kirim Pengajuan Terjemahan'}
             </button>
           </form>
         </div>
       )}
 
-      {/* ══ TAB: RIWAYAT ══ */}
+      {/* ══ TAB: RIWAYAT (LIVE API) ══ */}
       {tab === 'riwayat' && (
         <div>
-          {riwayat.length === 0 ? (
+          {loadingRiwayat ? (
+            <div style={{ background: '#fff', borderRadius: 14, padding: '28px', textAlign: 'center', color: '#6b7280' }}>
+              Memuat riwayat pesanan...
+            </div>
+          ) : riwayat.length === 0 ? (
             <div style={{ background: '#fff', borderRadius: 14, padding: '40px 28px', textAlign: 'center', boxShadow: '0 2px 20px rgba(0,0,0,0.07)' }}>
-              <p style={{ fontSize: '2rem' }}>📋</p>
               <p style={{ color: '#374151', fontWeight: 600 }}>Belum ada pesanan</p>
               <p style={{ color: '#6b7280', fontSize: '0.82rem' }}>Riwayat pesanan penerjemahan Anda akan muncul di sini.</p>
               <button type="button" onClick={() => setTab('daftar')} style={{ marginTop: 12, background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -456,27 +497,28 @@ function TerjemahanPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <strong style={{ color: '#1e3a5f' }}>{r.judul_dokumen}</strong>
-                          <span style={{ fontSize: '0.72rem', background: '#f1f5f9', color: '#475569', padding: '2px 8px', borderRadius: 99 }}>{r.id_pesanan}</span>
+                          <strong style={{ color: '#1e3a5f' }}>Pesanan #{r.id_pesanan} · {r.tarif_penerjemahan?.jenis_dokumen}</strong>
                         </div>
                         <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: '#6b7280' }}>
-                          {r.tarif_penerjemahan?.bahasa_asal} → {r.tarif_penerjemahan?.bahasa_tujuan} · {r.tarif_penerjemahan?.jenis_dokumen} · {tglFmt(r.tanggal_ajuan)}
+                          {r.tarif_penerjemahan?.bahasa_asal} → {r.tarif_penerjemahan?.bahasa_tujuan} · {r.jumlah_halaman ?? '—'} hal. · {tglFmt(r.tanggal_ajuan)}
                         </p>
                       </div>
                       <span className={`badge ${sc.cls}`} style={{ fontSize: '0.72rem' }}>{sc.label}</span>
                     </div>
                     <StatusTracker status={r.status} />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 8 }}>
                       <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                        Estimasi AI: <strong style={{ color: '#1e3a5f' }}>{rupiah(r.biaya_estimasi)}</strong>
-                        {r.biaya_final && <> → Tagihan Final: <strong style={{ color: '#d97706' }}>{rupiah(r.biaya_final)}</strong></>}
+                        Estimasi: <strong style={{ color: '#1e3a5f' }}>{rupiah(r.estimasi_biaya)}</strong>
+                        {r.tagihan?.total_tagihan != null && (
+                          <> · Tagihan Final: <strong style={{ color: '#d97706' }}>{rupiah(r.tagihan.total_tagihan)}</strong></>
+                        )}
                       </div>
-                      {r.status === 'menunggu_pembayaran' && (
-                        <button type="button" onClick={() => toast.info('Buka halaman tagihan untuk upload bukti bayar.')}
-                          style={{ background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}>
-                          💳 Upload Bukti Bayar
-                        </button>
-                      )}
+                      <Link
+                        to="/dashboard/mahasiswa/terjemahan"
+                        style={{ background: '#1e3a5f', color: '#fff', textDecoration: 'none', borderRadius: 8, padding: '6px 14px', fontSize: '0.78rem', fontWeight: 600 }}
+                      >
+                        Lacak Detail Pesanan →
+                      </Link>
                     </div>
                   </div>
                 );

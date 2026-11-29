@@ -59,6 +59,9 @@ async function kirimBukti(tagihan, cicilan, file) {
     form.append('id_pendaftaran', tagihan.layanan.id_pendaftaran);
     return api.post('/toefl/pembayaran/upload', form, { timeout: 0 });
   }
+  if (tagihan.jenis_layanan === 'penerjemahan') {
+    return api.post(`/terjemahan/my-orders/${tagihan.layanan.id_pesanan}/pembayaran`, form, { timeout: 0 });
+  }
   form.append('id_tagihan', tagihan.id_tagihan);
   if (cicilan) form.append('id_cicilan', cicilan.id_cicilan);
   return api.post('/pelatihan/pembayaran/upload', form, { timeout: 0 });

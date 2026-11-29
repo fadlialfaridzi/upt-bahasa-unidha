@@ -72,10 +72,8 @@ function bentukTagihan(t) {
 
   // Aturan unggah mengikuti endpoint tiap layanan
   let unggah = { bisa: false, label: null, alasan: null };
-  if (jenis === 'penerjemahan') {
-    unggah.alasan = 'Pembayaran penerjemahan belum bisa diunggah dari sistem';
-  } else if (!selesai && !skema) {
-    if (jenis === 'toefl') {
+  if (!selesai && !skema) {
+    if (jenis === 'toefl' || jenis === 'penerjemahan') {
       const terkunci = pembayaranLunas && pembayaranLunas.status !== 'ditolak';
       unggah = { bisa: !terkunci, label: pembayaranLunas?.status === 'ditolak' ? 'Unggah ulang bukti' : 'Unggah bukti bayar', alasan: terkunci ? 'Bukti sedang/telah diverifikasi' : null };
     } else {
