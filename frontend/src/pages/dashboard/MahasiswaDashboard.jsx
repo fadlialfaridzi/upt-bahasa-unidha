@@ -72,7 +72,7 @@ function MahasiswaDashboard() {
       icon: 'languages',
       title: 'Jasa Penerjemahan',
       text: 'Ajukan penerjemahan dokumen resmi & akademik',
-      path: '/terjemahan',
+      path: '/dashboard/mahasiswa/terjemahan/ajukan',
       badge: 'Layanan',
       badgeClass: 'badge-muted',
     },
