@@ -7216,6 +7216,139 @@ input {
   }
 }
 
+/* ==========================================================================
+   MONITORING PELATIHAN SUPER ADMIN (Issue #78)
+   Class scoped tambahan di atas pola `.monitoring-*` existing.
+   ========================================================================== */
+.monitoring-plt-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.monitoring-plt-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.monitoring-plt-search {
+  grid-column: span 2;
+}
+.monitoring-plt-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.monitoring-plt-chip {
+  font-size: 0.76rem;
+  padding: 4px 10px;
+}
+.monitoring-plt-stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.monitoring-plt-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 20px 20px 0;
+}
+.monitoring-plt-skeleton-card {
+  height: 92px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(90deg, var(--bg) 25%, #e8eeec 50%, var(--bg) 75%);
+  background-size: 200% 100%;
+  animation: monitoringPltShimmer 1.4s ease-in-out infinite;
+}
+@keyframes monitoringPltShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.monitoring-trj-alerts .alert {
+  margin-bottom: 0;
+}
+.monitoring-plt-table {
+  min-width: 1220px;
+}
+.monitoring-plt-cell-kelas {
+  min-width: 185px;
+}
+.monitoring-plt-cell-pengajar {
+  min-width: 140px;
+  max-width: 190px;
+}
+.monitoring-plt-cell-meter {
+  min-width: 145px;
+}
+.monitoring-plt-cell-bayar {
+  min-width: 155px;
+}
+.monitoring-plt-cell-eval {
+  min-width: 170px;
+}
+.monitoring-plt-inline-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.monitoring-plt-subbadge {
+  margin-top: 4px;
+}
+.monitoring-plt-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.monitoring-plt-pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.monitoring-plt-page-info {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0 4px;
+}
+
+@media (max-width: 1120px) {
+  .monitoring-plt-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitoring-plt-search {
+    grid-column: 1 / -1;
+  }
+  .monitoring-plt-stat-grid,
+  .monitoring-plt-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .monitoring-plt-filter-grid,
+  .monitoring-plt-stat-grid,
+  .monitoring-plt-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .monitoring-plt-pagination {
+    justify-content: center;
+  }
+}
+
 /* ---------- Penyempurnaan UI Manajemen Kelas & Plotting Jadwal (Admin) ---------- */
 .admin-kpi-row {
   display: grid;

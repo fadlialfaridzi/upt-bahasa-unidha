@@ -19,6 +19,7 @@ export const DASHBOARDS = {
       { label: 'Override TOEFL', icon: 'shield', path: '/dashboard/super-admin/override-toefl' },
       { label: 'Monitoring TOEFL', icon: 'chart', path: '/dashboard/super-admin/monitoring-toefl' },
       { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
+      { label: 'Monitoring Pelatihan', icon: 'book', path: '/dashboard/super-admin/monitoring-pelatihan' },
       { label: 'Parameter sistem', icon: 'sliders' },
       { label: 'Audit log', icon: 'history' },
       { label: 'Dokumen SOP', icon: 'file' },
