@@ -6,7 +6,7 @@ import {
   updateStatusTerjemahan,
   uploadDokumen,
 } from '../controllers/terjemahan.controller.js';
-import { authenticate, authorizeAdmin } from '../middlewares/auth.middleware.js';
+import { authenticate, authorizeAdmin, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
 import { upload, uploadHasilTerjemahan } from '../middlewares/upload.middleware.js';
 import {
@@ -25,6 +25,7 @@ import {
   getHasilTerjemahanUntukAdmin,
   unduhHasilTerjemahanUntukAdmin,
 } from '../controllers/admin-hasil-terjemahan.controller.js';
+import { getMonitoringTerjemahan } from '../controllers/terjemahan.monitoring.controller.js';
 
 const router = Router();
 
@@ -43,6 +44,10 @@ router.get('/job-orders/:id/dokumen-asli', authenticate, authorizeRole('pengajar
 router.get('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar', 'penerjemah'), getHasilJobOrder);
 router.post('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar', 'penerjemah'), uploadHasilTerjemahan, uploadHasilJobOrder);
 router.patch('/job-orders/:id/status', authenticate, authorizeRole('pengajar', 'penerjemah'), ubahStatusJobOrder);
+
+// Super Admin only - monitoring penerjemahan read-only (Issue #76).
+// Didaftarkan SEBELUM route dinamis '/:id' agar '/monitoring' tidak tertangkap sebagai ':id'.
+router.get('/monitoring', authenticate, authorizeSuperAdmin, getMonitoringTerjemahan);
 
 router.get('/:id', authenticate, getTerjemahanById);
 
