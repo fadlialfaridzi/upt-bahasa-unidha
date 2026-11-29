@@ -1,14 +1,17 @@
 import { Router } from 'express';
 import {
   ajukanTerjemahan,
-  getMyTerjemahan,
-  getTerjemahanById,
-  updateStatusTerjemahan,
-  uploadDokumen,
+  alokasiPenerjemah,
+  getAdminPesananTerjemahan,
+  getDaftarPenerjemahAdmin,
+  getDaftarTarifTerjemahan,
+  terbitkanTagihanTerjemahan,
+  unduhDokumenAsliAdmin,
+  uploadBuktiTerjemahan,
 } from '../controllers/terjemahan.controller.js';
 import { authenticate, authorizeAdmin, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
-import { upload, uploadHasilTerjemahan } from '../middlewares/upload.middleware.js';
+import { upload, uploadBukti, uploadHasilTerjemahan } from '../middlewares/upload.middleware.js';
 import {
   getDokumenAsliJobOrder,
   getHasilJobOrder,
@@ -29,12 +32,22 @@ import { getMonitoringTerjemahan } from '../controllers/terjemahan.monitoring.co
 
 const router = Router();
 
-// User - butuh login
-router.post('/ajukan', authenticate, upload.single('dokumen'), ajukanTerjemahan);
-router.get('/my-terjemahan', authenticate, getMyTerjemahan);
+// Tarif aktif untuk dropdown & estimator
+router.get('/tarif', authenticate, getDaftarTarifTerjemahan);
+
+// Peserta: pengajuan, pelacakan, unggah bukti bayar, unduh hasil, & revisi
+router.post('/ajukan', authenticate, authorizeRole('peserta'), upload.single('dokumen'), ajukanTerjemahan);
 router.get('/my-orders', authenticate, authorizeRole('peserta'), getPesananTerjemahanSaya);
+router.post('/my-orders/:id/pembayaran', authenticate, authorizeRole('peserta'), uploadBukti.single('bukti'), uploadBuktiTerjemahan);
 router.get('/my-orders/:id/hasil', authenticate, authorizeRole('peserta'), unduhHasilPesananSaya);
 router.post('/my-orders/:id/revisi', authenticate, authorizeRole('peserta'), ajukanRevisiTerjemahan);
+
+// Admin / Staf UPT: manajemen pesanan, tagihan, alokasi penerjemah, & unduh hasil
+router.get('/admin/pesanan', authenticate, authorizeAdmin, getAdminPesananTerjemahan);
+router.get('/admin/pesanan/:id/dokumen', authenticate, authorizeAdmin, unduhDokumenAsliAdmin);
+router.post('/admin/pesanan/:id/tagihan', authenticate, authorizeAdmin, terbitkanTagihanTerjemahan);
+router.post('/admin/pesanan/:id/alokasi', authenticate, authorizeAdmin, alokasiPenerjemah);
+router.get('/admin/penerjemah', authenticate, authorizeAdmin, getDaftarPenerjemahAdmin);
 router.get('/admin/orders', authenticate, authorizeAdmin, getHasilTerjemahanUntukAdmin);
 router.get('/admin/orders/:id/hasil', authenticate, authorizeAdmin, unduhHasilTerjemahanUntukAdmin);
 
@@ -46,13 +59,6 @@ router.post('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar', 'pe
 router.patch('/job-orders/:id/status', authenticate, authorizeRole('pengajar', 'penerjemah'), ubahStatusJobOrder);
 
 // Super Admin only - monitoring penerjemahan read-only (Issue #76).
-// Didaftarkan SEBELUM route dinamis '/:id' agar '/monitoring' tidak tertangkap sebagai ':id'.
 router.get('/monitoring', authenticate, authorizeSuperAdmin, getMonitoringTerjemahan);
-
-router.get('/:id', authenticate, getTerjemahanById);
-
-// Admin only
-router.patch('/:id/status', authenticate, authorizeAdmin, updateStatusTerjemahan);
-router.post('/:id/upload-hasil', authenticate, authorizeAdmin, upload.single('hasil'), uploadDokumen);
 
 export default router;

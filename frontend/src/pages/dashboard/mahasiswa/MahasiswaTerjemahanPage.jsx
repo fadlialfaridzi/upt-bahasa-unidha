@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
+import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 
 const STATUS = {
@@ -17,18 +18,44 @@ const STATUS = {
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
 };
 
+const TAGIHAN_STATUS = {
+  menunggu_pembayaran: 'Belum dibayar',
+  menunggu_verifikasi: 'Menunggu verifikasi',
+  lunas: 'Lunas',
+  kedaluwarsa: 'Kedaluwarsa',
+  dibatalkan: 'Dibatalkan',
+};
+
 const MIN_ALASAN_REVISI = 10;
 const MAX_ALASAN_REVISI = 1000;
+const TIPE_BUKTI = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const MAKS_BUKTI = 5 * 1024 * 1024;
 
-const formatTanggal = (value) => value
+const formatTanggal = (value) => (value
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value))
-  : '—';
+  : '—');
 
-const formatRupiah = (value) => value == null
+const formatTanggalWaktu = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+};
+
+const formatRupiah = (value) => (value == null
   ? 'Belum ditentukan'
-  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value));
+  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value)));
 
 const labelRiwayat = (event) => {
+  if (event.status === 'menunggu_pengecekan') {
+    return 'Pesanan diajukan';
+  }
   if (event.status === 'dialokasikan') {
     return event.keterangan?.toLocaleLowerCase('id-ID').includes('menerima')
       ? 'Penugasan diterima penerjemah'
@@ -48,14 +75,25 @@ const labelRiwayat = (event) => {
 };
 
 const buatTimeline = (item) => {
-  const timeline = [{
-    id: `ajuan-${item.id_pesanan}`,
-    label: 'Pesanan diajukan',
-    detail: 'Pengajuan Anda telah tercatat.',
-    waktu: item.tanggal_ajuan,
-  }];
+  const riwayat = item.riwayat_status_terjemahan || [];
+  const adaRiwayatAwal = riwayat.some((event) => event.status === 'menunggu_pengecekan');
+  const adaRiwayatAlokasi = riwayat.some(
+    (event) => event.status === 'dialokasikan'
+      && !event.keterangan?.toLocaleLowerCase('id-ID').includes('menerima'),
+  );
 
-  if (item.job_order?.tanggal_alokasi) {
+  const timeline = [];
+
+  if (!adaRiwayatAwal) {
+    timeline.push({
+      id: `ajuan-${item.id_pesanan}`,
+      label: 'Pesanan diajukan',
+      detail: 'Pengajuan Anda telah tercatat.',
+      waktu: item.tanggal_ajuan,
+    });
+  }
+
+  if (item.job_order?.tanggal_alokasi && !adaRiwayatAlokasi) {
     timeline.push({
       id: `alokasi-${item.job_order.id_job}`,
       label: 'Penerjemah ditugaskan',
@@ -64,7 +102,7 @@ const buatTimeline = (item) => {
     });
   }
 
-  for (const event of item.riwayat_status_terjemahan || []) {
+  for (const event of riwayat) {
     timeline.push({
       id: `riwayat-${event.id_riwayat}`,
       label: labelRiwayat(event),
@@ -80,17 +118,22 @@ function MahasiswaTerjemahanPage() {
   const [pesanan, setPesanan] = useState([]);
   const [loading, setLoading] = useState(true);
   const [gagal, setGagal] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
   const [revisionId, setRevisionId] = useState(null);
   const [alasan, setAlasan] = useState('');
   const [submittingId, setSubmittingId] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [paymentTarget, setPaymentTarget] = useState(null);
+  const [paymentFile, setPaymentFile] = useState(null);
+  const [paymentError, setPaymentError] = useState('');
+  const [uploadingPayment, setUploadingPayment] = useState(false);
 
   const loadPesanan = useCallback(async () => {
     setGagal(false);
     try {
       const response = await api.get('/terjemahan/my-orders');
       setPesanan(response.data.data || []);
-    } catch (error) {
+    } catch {
       setGagal(true);
     } finally {
       setLoading(false);
@@ -101,9 +144,67 @@ function MahasiswaTerjemahanPage() {
     loadPesanan();
   }, [loadPesanan]);
 
+  const filteredPesanan = useMemo(
+    () => (statusFilter ? pesanan.filter((item) => item.status === statusFilter) : pesanan),
+    [pesanan, statusFilter],
+  );
+
   const bukaFormRevisi = (idPesanan) => {
     setRevisionId(idPesanan);
     setAlasan('');
+  };
+
+  const bukaModalBayar = (item) => {
+    setPaymentTarget(item);
+    setPaymentFile(null);
+    setPaymentError('');
+  };
+
+  const tutupModalBayar = () => {
+    if (uploadingPayment) return;
+    setPaymentTarget(null);
+    setPaymentFile(null);
+    setPaymentError('');
+  };
+
+  const pilihBukti = (file) => {
+    setPaymentError('');
+    setPaymentFile(null);
+    if (!file) return;
+    if (!TIPE_BUKTI.includes(file.type)) {
+      setPaymentError('Format bukti harus JPG, PNG, WebP, atau PDF.');
+      return;
+    }
+    if (file.size > MAKS_BUKTI) {
+      setPaymentError('Ukuran file bukti maksimal 5 MB.');
+      return;
+    }
+    setPaymentFile(file);
+  };
+
+  const kirimBuktiBayar = async (event) => {
+    event.preventDefault();
+    if (!paymentTarget || !paymentFile) {
+      setPaymentError('Pilih berkas bukti pembayaran terlebih dahulu.');
+      return;
+    }
+    setUploadingPayment(true);
+    setPaymentError('');
+    try {
+      const form = new FormData();
+      form.append('bukti', paymentFile);
+      const res = await api.post(`/terjemahan/my-orders/${paymentTarget.id_pesanan}/pembayaran`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      toast.success(res.data?.message || 'Bukti pembayaran berhasil diunggah.');
+      setPaymentTarget(null);
+      setPaymentFile(null);
+      await loadPesanan();
+    } catch (error) {
+      setPaymentError(error.response?.data?.message || 'Gagal mengunggah bukti pembayaran.');
+    } finally {
+      setUploadingPayment(false);
+    }
   };
 
   const unduhHasil = async (item) => {
@@ -159,7 +260,7 @@ function MahasiswaTerjemahanPage() {
       <PageHeader
         eyebrow="Portal Peserta / Penerjemahan"
         title="Pesanan penerjemahan saya"
-        subtitle="Pantau status pesanan dan sampaikan bagian yang perlu diperbaiki setelah hasil terjemahan tersedia."
+        subtitle="Pantau status pesanan, unggah bukti pembayaran, dan sampaikan bagian yang perlu diperbaiki setelah hasil tersedia."
         action={(
           <Link to="/dashboard/mahasiswa/terjemahan/ajukan" className="btn btn-primary">
             <Icon name="plus" size={16} /> Ajukan penerjemahan
@@ -171,11 +272,25 @@ function MahasiswaTerjemahanPage() {
         <header className="panel-head student-translation-panel-head">
           <div>
             <h2 className="panel-title">Riwayat pesanan</h2>
-            <p className="panel-sub">Pengajuan revisi hanya tersedia untuk pesanan yang hasilnya sudah selesai diunggah.</p>
+            <p className="panel-sub">Lacak progres setiap tahap pesanan penerjemahan Anda secara real-time.</p>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={loadPesanan} disabled={loading}>
-            <Icon name="refresh" size={15} /> Perbarui
-          </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              className="input input-plain select"
+              aria-label="Filter status pesanan penerjemahan"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ minWidth: 190 }}
+            >
+              <option value="">Semua status ({pesanan.length})</option>
+              {Object.entries(STATUS).map(([key, meta]) => (
+                <option key={key} value={key}>{meta.label}</option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-outline btn-sm" onClick={loadPesanan} disabled={loading}>
+              <Icon name="refresh" size={15} /> Perbarui
+            </button>
+          </div>
         </header>
 
         {loading ? (
@@ -185,17 +300,22 @@ function MahasiswaTerjemahanPage() {
             <p>Pesanan penerjemahan gagal dimuat.</p>
             <button type="button" className="btn btn-soft btn-sm" onClick={loadPesanan}>Coba lagi</button>
           </div>
-        ) : pesanan.length === 0 ? (
+        ) : filteredPesanan.length === 0 ? (
           <EmptyState
             icon="languages"
-            title="Belum ada pesanan penerjemahan"
-            text="Pesanan yang Anda ajukan akan tampil di sini setelah tercatat oleh UPT Bahasa."
+            title={pesanan.length === 0 ? 'Belum ada pesanan penerjemahan' : 'Tidak ada pesanan pada status ini'}
+            text={pesanan.length === 0
+              ? 'Pesanan yang Anda ajukan akan tampil di sini setelah tercatat oleh UPT Bahasa.'
+              : 'Pilih status lain atau tampilkan semua status untuk melihat pesanan Anda.'}
           />
         ) : (
           <div className="student-translation-list">
-            {pesanan.map((item) => {
+            {filteredPesanan.map((item) => {
               const status = STATUS[item.status] || { label: item.status, badge: 'badge-muted' };
               const job = item.job_order;
+              const tagihan = item.tagihan;
+              const pembayaranDitolak = tagihan?.pembayaran?.status === 'ditolak';
+              const canUploadPayment = item.status === 'menunggu_pembayaran' && Boolean(tagihan);
               const canRequestRevision = item.status === 'selesai' && job?.status === 'selesai' && job.ada_hasil;
               const formId = `revision-form-${item.id_pesanan}`;
               const timeline = buatTimeline(item);
@@ -204,7 +324,10 @@ function MahasiswaTerjemahanPage() {
                 <article className="student-translation-card" key={item.id_pesanan}>
                   <header className="student-translation-card-head">
                     <div>
-                      <p className="eyebrow">Pesanan #{item.id_pesanan}</p>
+                      <p className="eyebrow">
+                        Pesanan #{item.id_pesanan}
+                        {tagihan?.kode_tagihan ? ` · ${tagihan.kode_tagihan}` : ''}
+                      </p>
                       <h3>{item.tarif_penerjemahan.jenis_dokumen}</h3>
                     </div>
                     <span className={`badge ${status.badge}`}>{status.label}</span>
@@ -213,9 +336,52 @@ function MahasiswaTerjemahanPage() {
                   <div className="student-translation-meta">
                     <span><strong>Bahasa</strong>{item.tarif_penerjemahan.bahasa_asal} → {item.tarif_penerjemahan.bahasa_tujuan}</span>
                     <span><strong>Diajukan</strong>{formatTanggal(item.tanggal_ajuan)}</span>
-                    <span><strong>Halaman</strong>{item.jumlah_halaman ?? 'Belum ditentukan'}</span>
-                    <span><strong>Estimasi biaya</strong>{formatRupiah(item.estimasi_biaya)}</span>
+                    <span><strong>Halaman &amp; Estimasi</strong>{item.jumlah_halaman ?? '—'} hal. · {item.estimasi_hari ? `${item.estimasi_hari} hari kerja` : '—'}</span>
+                    <span>
+                      <strong>{tagihan ? 'Tagihan final' : 'Estimasi biaya'}</strong>
+                      {tagihan
+                        ? `${formatRupiah(tagihan.total_tagihan)} (${TAGIHAN_STATUS[tagihan.status] || tagihan.status})`
+                        : formatRupiah(item.estimasi_biaya)}
+                    </span>
+                    {job?.tenggat && (
+                      <span><strong>Target selesai</strong>{formatTanggal(job.tenggat)}</span>
+                    )}
+                    {tagihan?.batas_bayar && item.status === 'menunggu_pembayaran' && (
+                      <span><strong>Batas bayar</strong>{formatTanggal(tagihan.batas_bayar)}</span>
+                    )}
                   </div>
+
+                  {pembayaranDitolak && item.status === 'menunggu_pembayaran' && (
+                    <div className="notice notice-warning" role="status">
+                      <Icon name="alert" size={18} />
+                      <p>
+                        <strong>Bukti pembayaran sebelumnya ditolak.</strong>{' '}
+                        {tagihan.pembayaran.catatan || 'Silakan unggah ulang bukti pembayaran yang sesuai.'}
+                      </p>
+                    </div>
+                  )}
+
+                  {canUploadPayment && (
+                    <div className="student-translation-result">
+                      <Icon name="wallet" size={17} />
+                      <span>
+                        Tagihan <strong>{formatRupiah(tagihan.total_tagihan)}</strong> siap dibayar.
+                      </span>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => bukaModalBayar(item)}
+                        >
+                          <Icon name="upload" size={15} />
+                          {pembayaranDitolak ? 'Unggah ulang bukti bayar' : 'Unggah bukti bayar'}
+                        </button>
+                        <Link to="/dashboard/mahasiswa/tagihan" className="btn btn-outline btn-sm">
+                          Lihat di Tagihan Saya
+                        </Link>
+                      </div>
+                    </div>
+                  )}
 
                   <details className="student-translation-timeline">
                     <summary>
@@ -232,7 +398,7 @@ function MahasiswaTerjemahanPage() {
                           <div>
                             <strong>{event.label}</strong>
                             {event.detail && <p>{event.detail}</p>}
-                            <small>{formatTanggal(event.waktu)}</small>
+                            <small>{formatTanggalWaktu(event.waktu)}</small>
                           </div>
                         </li>
                       ))}
@@ -319,6 +485,66 @@ function MahasiswaTerjemahanPage() {
           </div>
         )}
       </section>
+
+      {paymentTarget && (
+        <Modal
+          title="Unggah Bukti Pembayaran Penerjemahan"
+          subtitle={`Pesanan #${paymentTarget.id_pesanan} · ${paymentTarget.tagihan?.kode_tagihan || ''}`}
+          onClose={tutupModalBayar}
+          busy={uploadingPayment}
+          size="md"
+          footer={(
+            <>
+              <button type="button" className="btn btn-outline" onClick={tutupModalBayar} disabled={uploadingPayment}>
+                Batal
+              </button>
+              <button
+                type="submit"
+                form="upload-bukti-terjemahan-form"
+                className="btn btn-primary"
+                disabled={uploadingPayment || !paymentFile}
+              >
+                <Icon name="upload" size={15} />
+                {uploadingPayment ? 'Mengunggah...' : 'Kirim bukti pembayaran'}
+              </button>
+            </>
+          )}
+        >
+          <form id="upload-bukti-terjemahan-form" onSubmit={kirimBuktiBayar} className="form-grid">
+            <div className="field field-full">
+              <div className="notice" style={{ display: 'block' }}>
+                <p style={{ margin: 0 }}>
+                  Total tagihan: <strong>{formatRupiah(paymentTarget.tagihan?.total_tagihan)}</strong>
+                </p>
+                {paymentTarget.tagihan?.batas_bayar && (
+                  <p style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
+                    Batas bayar: {formatTanggal(paymentTarget.tagihan.batas_bayar)}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="field field-full">
+              <label htmlFor="bukti-terjemahan-input" className="field-label">
+                Berkas bukti pembayaran (JPG, PNG, WebP, atau PDF · maks. 5 MB) *
+              </label>
+              <input
+                id="bukti-terjemahan-input"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                className="input input-plain"
+                onChange={(e) => pilihBukti(e.target.files?.[0] || null)}
+                disabled={uploadingPayment}
+              />
+              {paymentFile && (
+                <p className="field-hint">
+                  Dipilih: <strong>{paymentFile.name}</strong> ({(paymentFile.size / 1024 / 1024).toFixed(2)} MB)
+                </p>
+              )}
+              {paymentError && <p className="field-error">{paymentError}</p>}
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

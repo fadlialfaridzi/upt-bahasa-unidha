@@ -42,11 +42,32 @@ export const getPesananTerjemahanSaya = async (req, res) => {
             bahasa_tujuan: true,
           },
         },
+        tagihan: {
+          select: {
+            id_tagihan: true,
+            kode_tagihan: true,
+            total_tagihan: true,
+            status: true,
+            batas_bayar: true,
+            pembayaran: {
+              where: { id_cicilan: null },
+              orderBy: { tanggal_unggah: 'desc' },
+              take: 1,
+              select: {
+                id_pembayaran: true,
+                status: true,
+                catatan: true,
+                tanggal_unggah: true,
+              },
+            },
+          },
+        },
         job_order: {
           select: {
             id_job: true,
             status: true,
             tanggal_alokasi: true,
+            tenggat: true,
             file_hasil_path: true,
             versi_hasil: true,
             catatan_revisi: true,
@@ -56,13 +77,24 @@ export const getPesananTerjemahanSaya = async (req, res) => {
       },
     });
 
-    const data = pesanan.map(({ job_order: job, ...item }) => ({
+    const data = pesanan.map(({ job_order: job, tagihan, ...item }) => ({
       ...item,
+      tagihan: tagihan
+        ? {
+            id_tagihan: tagihan.id_tagihan,
+            kode_tagihan: tagihan.kode_tagihan,
+            total_tagihan: Number(tagihan.total_tagihan),
+            status: tagihan.status,
+            batas_bayar: tagihan.batas_bayar,
+            pembayaran: tagihan.pembayaran?.[0] ?? null,
+          }
+        : null,
       job_order: job
         ? {
           id_job: job.id_job,
           status: job.status,
           tanggal_alokasi: job.tanggal_alokasi,
+          tenggat: job.tenggat,
           ada_hasil: Boolean(job.file_hasil_path),
           versi_hasil: job.versi_hasil,
           catatan_revisi: job.catatan_revisi,

@@ -107,6 +107,7 @@ export const getDaftarPembayaran = async (req, res) => {
           { tagihan: { pendaftaran_pelatihan: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
           { tagihan: { pendaftaran_pelatihan: { kelas_pelatihan: { nama_kelas: { contains: q, mode: 'insensitive' } } } } },
           { tagihan: { pendaftaran_toefl: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
+          { tagihan: { pesanan_terjemahan: { pemohon: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
         ],
       });
     }
@@ -205,10 +206,36 @@ export const verifikasiPembayaran = async (req, res) => {
         if (t.pendaftaran_toefl?.status === 'menunggu_pembayaran') {
           await tx.pendaftaran_toefl.update({ where: { id_pendaftaran: t.pendaftaran_toefl.id_pendaftaran }, data: { status: 'terverifikasi' } });
         }
+        if (t.pesanan_terjemahan?.status === 'menunggu_verifikasi') {
+          await tx.pesanan_terjemahan.update({
+            where: { id_pesanan: t.pesanan_terjemahan.id_pesanan },
+            data: { status: 'terverifikasi' },
+          });
+          await tx.riwayat_status_terjemahan.create({
+            data: {
+              id_pesanan: t.pesanan_terjemahan.id_pesanan,
+              status: 'terverifikasi',
+              keterangan: 'Pembayaran telah diverifikasi oleh Staf UPT.',
+            },
+          });
+        }
       } else {
         if (p.cicilan) await tx.cicilan.update({ where: { id_cicilan: p.id_cicilan }, data: { status: 'menunggu_pembayaran' } });
         // Kembali ke status sebelum bukti diunggah
         statusTagihan = cicilanLain.some((c) => c.status === 'lunas') ? 'sebagian' : 'menunggu_pembayaran';
+        if (t.pesanan_terjemahan?.status === 'menunggu_verifikasi') {
+          await tx.pesanan_terjemahan.update({
+            where: { id_pesanan: t.pesanan_terjemahan.id_pesanan },
+            data: { status: 'menunggu_pembayaran' },
+          });
+          await tx.riwayat_status_terjemahan.create({
+            data: {
+              id_pesanan: t.pesanan_terjemahan.id_pesanan,
+              status: 'menunggu_pembayaran',
+              keterangan: `Bukti pembayaran ditolak: ${catatan}`.slice(0, 150),
+            },
+          });
+        }
       }
       await tx.tagihan.update({ where: { id_tagihan: t.id_tagihan }, data: { status: statusTagihan } });
 
