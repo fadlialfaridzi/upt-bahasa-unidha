@@ -15,12 +15,43 @@ import {
 } from '../../../config/pelatihan.js';
 import PengajarSelect from './PengajarSelect.jsx';
 
-// Dua langkah: (1) atur pola jadwal & dosen PJ -> (2) pratinjau conflict checker -> simpan.
-function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
+const HARI_NAMA_LENGKAP = {
+  1: 'Senin',
+  2: 'Selasa',
+  3: 'Rabu',
+  4: 'Kamis',
+  5: 'Jumat',
+  6: 'Sabtu',
+  0: 'Minggu',
+};
+
+/** Hitung daftar tanggal (YYYY-MM-DD) dari pola mingguan, lalu kelompokkan per hari (0..6). */
+function hitungTanggalPerHari(tanggalMulai, hariDipilih, jumlah) {
+  const hasil = new Map();
+  if (!tanggalMulai || !hariDipilih.length || !jumlah) return hasil;
+  const mulaiMs = Date.parse(`${tanggalMulai}T00:00:00Z`);
+  if (Number.isNaN(mulaiMs)) return hasil;
+  let total = 0;
+  for (let i = 0; i < 730 && total < jumlah; i++) {
+    const d = new Date(mulaiMs + i * 86400000);
+    const dow = d.getUTCDay();
+    if (hariDipilih.includes(dow)) {
+      const iso = d.toISOString().slice(0, 10);
+      if (!hasil.has(dow)) hasil.set(dow, []);
+      hasil.get(dow).push(iso);
+      total += 1;
+    }
+  }
+  return hasil;
+}
+
+// Dua langkah: (1) atur pola jadwal & pengajar -> (2) pratinjau conflict checker -> simpan.
+function GenerateJadwalModal({ kelas, sisa, daftarRuang = [], onClose, onSaved }) {
   // Preset default sesuai aturan UPT Bahasa:
   // Kelas 1 = Senin, Rabu, Jumat (1, 3, 5); Sesi 1 = 09.00 - 11.00
   const [presetPola, setPresetPola] = useState('kelas_1'); // 'kelas_1' | 'kelas_2' | 'custom'
   const [presetSesi, setPresetSesi] = useState('sesi_1'); // 'sesi_1' | 'sesi_2' | 'custom'
+  const [modePengajar, setModePengajar] = useState('tunggal'); // 'tunggal' | 'per_hari'
 
   const [form, setForm] = useState({
     tanggal_mulai: toDateInput(kelas.tanggal_mulai) || todayInput(),
@@ -32,6 +63,8 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
     jumlah: sisa,
   });
   const [namaPengajar, setNamaPengajar] = useState('');
+  const [pengajarPerHari, setPengajarPerHari] = useState({}); // { [dow]: idString }
+  const [namaPerHari, setNamaPerHari] = useState({}); // { [dow]: namaString }
 
   // Pola lengkap -> cek ketersediaan pengajar untuk SEMUA tanggal yang akan dihasilkan
   const jumlahValid = Number.isInteger(Number(form.jumlah)) && Number(form.jumlah) >= 1 && Number(form.jumlah) <= sisa;
@@ -45,9 +78,29 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
           jam_selesai: form.jam_selesai,
         }
       : null;
+
+  const slotPerHari = useMemo(() => {
+    if (!waktuPola) return new Map();
+    const tglMap = hitungTanggalPerHari(waktuPola.tanggal_mulai, waktuPola.hari, waktuPola.jumlah);
+    const out = new Map();
+    for (const [dow, dates] of tglMap.entries()) {
+      out.set(dow, {
+        slots: dates.map((tanggal) => ({
+          tanggal,
+          jam_mulai: waktuPola.jam_mulai,
+          jam_selesai: waktuPola.jam_selesai,
+        })),
+      });
+    }
+    return out;
+  }, [waktuPola]);
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null); // null = langkah 1
   const [dipilih, setDipilih] = useState([]); // index baris preview yang akan disimpan
+  const [topikPerBaris, setTopikPerBaris] = useState({}); // { [index]: string }
+  const [blokDari, setBlokDari] = useState(1);
+  const [blokSampai, setBlokSampai] = useState(10);
+  const [blokTopik, setBlokTopik] = useState('');
   const [busy, setBusy] = useState(false);
 
   const set = (name) => (e) => {
@@ -110,7 +163,15 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
         : 'Pilih minimal satu hari';
     }
     if (!form.jam_mulai || !form.jam_selesai || form.jam_mulai >= form.jam_selesai) e.jam = 'Jam mulai harus sebelum jam selesai';
-    if (!form.id_pengajar) e.id_pengajar = 'Pilih Dosen Penanggung Jawab (PJ)';
+    if (modePengajar === 'tunggal') {
+      if (!form.id_pengajar) e.id_pengajar = 'Pilih dosen pengajar';
+    } else {
+      for (const h of form.hari) {
+        if (!pengajarPerHari[String(h)]) {
+          e[`hari_${h}`] = `Pilih pengajar untuk hari ${HARI_NAMA_LENGKAP[h]}`;
+        }
+      }
+    }
     const n = Number(form.jumlah);
     if (!Number.isInteger(n) || n < 1 || n > sisa) e.jumlah = `1–${sisa}`;
     return e;
@@ -123,14 +184,29 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      const res = await api.post(`/kelas/${kelas.id_kelas}/pertemuan/preview`, {
+      const payload = {
         ...form,
-        id_pengajar: Number(form.id_pengajar),
         jumlah: Number(form.jumlah),
-      });
+      };
+      if (modePengajar === 'per_hari') {
+        delete payload.id_pengajar;
+        const map = {};
+        for (const h of form.hari) {
+          map[String(h)] = Number(pengajarPerHari[String(h)]);
+        }
+        payload.pengajar_per_hari = map;
+      } else {
+        payload.id_pengajar = Number(form.id_pengajar);
+      }
+
+      const res = await api.post(`/kelas/${kelas.id_kelas}/pertemuan/preview`, payload);
       const rows = res.data.data;
       setPreview(rows);
       setDipilih(rows.map((r, i) => (r.bentrok.length ? null : i)).filter((i) => i !== null));
+      setTopikPerBaris({});
+      setBlokDari(1);
+      setBlokSampai(Math.min(10, rows.length));
+      setBlokTopik('');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Gagal membuat pratinjau');
     } finally {
@@ -138,21 +214,50 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
     }
   };
 
+  const terapkanBlokTopik = () => {
+    if (!preview?.length) return;
+    const dari = Math.max(1, Math.min(preview.length, Number(blokDari) || 1));
+    const sampai = Math.max(dari, Math.min(preview.length, Number(blokSampai) || dari));
+    const teks = blokTopik.trim();
+    if (!teks) {
+      toast.warning('Isi nama topik terlebih dahulu (mis. Writing, Listening, Reading)');
+      return;
+    }
+    setTopikPerBaris((prev) => {
+      const next = { ...prev };
+      for (let idx = dari - 1; idx < sampai; idx++) {
+        next[idx] = teks;
+      }
+      return next;
+    });
+    if (sampai < preview.length) {
+      setBlokDari(sampai + 1);
+      setBlokSampai(preview.length);
+    }
+    setBlokTopik('');
+  };
+
+  const ringkasNamaPengajar = useMemo(() => {
+    if (modePengajar === 'tunggal') return namaPengajar || '—';
+    const unik = [...new Set(form.hari.map((h) => namaPerHari[String(h)]).filter(Boolean))];
+    return unik.length ? unik.join(', ') : '—';
+  }, [modePengajar, namaPengajar, form.hari, namaPerHari]);
+
   const jumlahBentrok = useMemo(() => (preview ?? []).filter((r) => r.bentrok.length).length, [preview]);
   const adaBentrokDipilih = dipilih.some((i) => preview?.[i]?.bentrok.length);
   const toggleBaris = (i) => setDipilih((d) => (d.includes(i) ? d.filter((x) => x !== i) : [...d, i].sort((a, b) => a - b)));
 
   const handleSave = async () => {
-    // Mode Strict: tidak boleh ada baris bentrok
-    if (jumlahBentrok > 0 || adaBentrokDipilih) {
-      toast.error('Mode Strict Aktif: Tidak dapat menyimpan jadwal karena terdapat bentrok!');
+    if (!dipilih.length || adaBentrokDipilih) {
+      toast.error('Hanya pertemuan yang bebas bentrok yang dapat disimpan');
       return;
     }
     setBusy(true);
     try {
       const items = dipilih.map((i) => {
-        const { bentrok, hari, ...row } = preview[i];
-        return row;
+        const { bentrok, hari, nama_pengajar, ...row } = preview[i];
+        const topikIsian = (topikPerBaris[i] ?? '').trim();
+        return { ...row, topik: topikIsian || null };
       });
       const res = await api.post(`/kelas/${kelas.id_kelas}/pertemuan`, { items });
       toast.success(res.data.message);
@@ -166,7 +271,7 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
 
   return (
     <Modal
-      title="Penyusunan Jadwal & Plotting Dosen PJ"
+      title="Penyusunan Jadwal & Plotting Pengajar"
       subtitle={`${kelas.nama_kelas} · target ${sisa} pertemuan`}
       onClose={onClose}
       busy={busy}
@@ -181,7 +286,7 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
               type="button"
               className="btn btn-primary"
               onClick={handleSave}
-              disabled={busy || !dipilih.length || adaBentrokDipilih || jumlahBentrok > 0}
+              disabled={busy || !dipilih.length || adaBentrokDipilih}
             >
               {busy ? 'Menyimpan...' : `Simpan ${dipilih.length} pertemuan`}
             </button>
@@ -196,6 +301,16 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
         )
       }
     >
+      <div className="modal-steps" aria-label="Tahapan pembuatan jadwal">
+        <span className={`modal-step ${!preview ? 'is-active' : 'is-done'}`}>
+          <i>1</i> Atur pola &amp; pengajar
+        </span>
+        <span className="modal-step-sep" aria-hidden="true" />
+        <span className={`modal-step ${preview ? 'is-active' : ''}`}>
+          <i>2</i> Pratinjau &amp; cek bentrok
+        </span>
+      </div>
+
       {!preview ? (
         <form id="generate-form" className="form-grid" onSubmit={handlePreview} noValidate>
           {/* Preset Pola Hari */}
@@ -281,26 +396,100 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
             {errors.jam && <span className="field-error">{errors.jam}</span>}
           </div>
 
-          {/* Dosen Penanggung Jawab (PJ) */}
+          {/* Dosen Pengajar */}
           <div className="field field-full" style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-            <span className="field-label" style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--brand-800)' }}>
-              Dosen Penanggung Jawab (PJ) Kelas
-            </span>
-            <p className="field-hint" style={{ marginTop: '2px', marginBottom: '8px' }}>
-              Dosen terpilih otomatis ditugaskan ke seluruh {form.jumlah || sisa} pertemuan kelas ini. Conflict checker otomatis memblokir (strict) dosen yang memiliki jadwal bentrok.
-            </p>
-            <PengajarSelect
-              idKelas={kelas.id_kelas}
-              waktu={waktuPola}
-              value={form.id_pengajar}
-              onChange={(v, nama) => {
-                setForm((f) => ({ ...f, id_pengajar: v }));
-                setNamaPengajar(nama ?? '');
-                setErrors((er) => ({ ...er, id_pengajar: undefined }));
-              }}
-              error={errors.id_pengajar}
-              autoPilihTunggal
-            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+              <span className="field-label" style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--brand-800)', margin: 0 }}>
+                Dosen Pengajar
+              </span>
+              {form.hari.length > 1 && (
+                <div className="segmented" role="radiogroup" aria-label="Mode pemilihan pengajar">
+                  <label className={modePengajar === 'tunggal' ? 'active' : ''}>
+                    <input
+                      type="radio"
+                      name="mode_pengajar"
+                      checked={modePengajar === 'tunggal'}
+                      onChange={() => { setModePengajar('tunggal'); setErrors({}); }}
+                    />
+                    1 Dosen (Semua Hari)
+                  </label>
+                  <label className={modePengajar === 'per_hari' ? 'active' : ''}>
+                    <input
+                      type="radio"
+                      name="mode_pengajar"
+                      checked={modePengajar === 'per_hari'}
+                      onChange={() => { setModePengajar('per_hari'); setErrors({}); }}
+                    />
+                    Per Hari (Team Teaching)
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {modePengajar === 'tunggal' ? (
+              <>
+                <p className="field-hint" style={{ marginTop: 0, marginBottom: '8px' }}>
+                  Sistem mencari 1 dosen yang tersedia untuk seluruh {form.jumlah || sisa} pertemuan. Jika tidak ada yang bisa di semua hari, gunakan mode <strong>Per Hari</strong>.
+                </p>
+                <PengajarSelect
+                  idKelas={kelas.id_kelas}
+                  waktu={waktuPola}
+                  value={form.id_pengajar}
+                  onChange={(v, nama) => {
+                    setForm((f) => ({ ...f, id_pengajar: v }));
+                    setNamaPengajar(nama ?? '');
+                    setErrors((er) => ({ ...er, id_pengajar: undefined }));
+                  }}
+                  error={errors.id_pengajar}
+                  autoPilihTunggal
+                  emptyAction={
+                    form.hari.length > 1 ? (
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        onClick={() => { setModePengajar('per_hari'); setErrors({}); }}
+                      >
+                        <Icon name="users" size={15} /> Atur pengajar per hari (Team Teaching)
+                      </button>
+                    ) : null
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <p className="field-hint" style={{ marginTop: 0, marginBottom: '10px' }}>
+                  Pilih pengajar masing-masing hari (mis. Senin &amp; Rabu oleh Dosen A, Jumat oleh Dosen B). Setiap hari otomatis dicek ketersediaannya secara terpisah.
+                </p>
+                <div style={{ display: 'grid', gap: 12 }}>
+                  {HARI.filter((h) => form.hari.includes(h.value)).map((h) => {
+                    const slotHari = slotPerHari.get(h.value) ?? null;
+                    const jmlTgl = slotHari?.slots?.length ?? 0;
+                    return (
+                      <div key={h.value} style={{ background: '#fff', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--line)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <strong style={{ fontSize: '0.86rem', color: 'var(--brand-900)' }}>
+                            Hari {HARI_NAMA_LENGKAP[h.value]}
+                          </strong>
+                          <span className="cell-sub">{jmlTgl} pertemuan</span>
+                        </div>
+                        <PengajarSelect
+                          idKelas={kelas.id_kelas}
+                          waktu={slotHari}
+                          value={pengajarPerHari[String(h.value)] ?? ''}
+                          onChange={(v, nama) => {
+                            setPengajarPerHari((prev) => ({ ...prev, [String(h.value)]: v }));
+                            setNamaPerHari((prev) => ({ ...prev, [String(h.value)]: nama ?? '' }));
+                            setErrors((er) => ({ ...er, [`hari_${h.value}`]: undefined }));
+                          }}
+                          error={errors[`hari_${h.value}`]}
+                          autoPilihTunggal
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="field">
@@ -311,46 +500,135 @@ function GenerateJadwalModal({ kelas, sisa, onClose, onSaved }) {
 
           <div className="field">
             <span className="field-label">Ruang kelas</span>
-            <input className="input input-plain" value={form.ruang} onChange={set('ruang')} placeholder="Contoh: Lab Bahasa 1 (opsional)" maxLength={50} />
+            <input
+              className="input input-plain"
+              list="daftar-ruang-upt"
+              value={form.ruang}
+              onChange={set('ruang')}
+              placeholder="Contoh: Lab Bahasa 1 (opsional)"
+              maxLength={50}
+            />
+            {daftarRuang.length > 0 && (
+              <datalist id="daftar-ruang-upt">
+                {daftarRuang.map((r) => <option key={r} value={r} />)}
+              </datalist>
+            )}
           </div>
         </form>
       ) : (
         <>
-          <div className={`alert ${jumlahBentrok ? 'alert-danger' : 'alert-success'}`} role="status">
+          <div className={`alert ${jumlahBentrok ? (dipilih.length ? 'alert-warning' : 'alert-danger') : 'alert-success'}`} role="status">
             <Icon name={jumlahBentrok ? 'alert' : 'checkCircle'} size={18} />
             <div>
               {jumlahBentrok ? (
                 <>
-                  <strong>{jumlahBentrok} jadwal bentrok terdeteksi!</strong>
+                  <strong>{jumlahBentrok} jadwal bentrok dilewati otomatis</strong>
                   <p style={{ marginTop: '4px' }}>
-                    Sesuai konfigurasi <strong>Strict Mode</strong>, jadwal yang bentrok diblokir dan tidak dapat disimpan. Silakan klik tombol &quot;Ubah pengaturan&quot; untuk memilih Dosen PJ atau waktu lain.
+                    {dipilih.length > 0
+                      ? `${dipilih.length} pertemuan yang bebas bentrok tetap bisa disimpan sekarang, lalu sisa ${jumlahBentrok} pertemuan dapat dijadwalkan manual dengan pengajar/waktu lain — atau klik "Ubah pengaturan".`
+                      : 'Seluruh tanggal bentrok. Silakan klik "Ubah pengaturan" untuk memilih dosen pengajar, ruang, atau waktu lain.'}
                   </p>
                 </>
               ) : (
                 <>
-                  <strong>Bebas Bentrok!</strong> {preview.length} pertemuan siap disimpan dengan Dosen PJ: <strong>{namaPengajar}</strong>.
+                  <strong>Bebas Bentrok!</strong> {preview.length} pertemuan siap disimpan dengan pengajar: <strong>{ringkasNamaPengajar}</strong>.
                 </>
               )}
               <p className="alert-meta" style={{ marginTop: '6px' }}>
-                Waktu: {form.jam_mulai}–{form.jam_selesai} · Ruang: {form.ruang || 'Belum ditentukan'} · Pengajar: {namaPengajar}
+                Waktu: {form.jam_mulai}–{form.jam_selesai} · Ruang: {form.ruang || 'Belum ditentukan'} · Pengajar: {ringkasNamaPengajar}
               </p>
             </div>
           </div>
+          {/* Isi Cepat Topik per Rentang Pertemuan */}
+          <div className="topik-blok-bar">
+            <div className="topik-blok-head">
+              <strong>Atur topik per rentang pertemuan (opsional)</strong>
+              <span>Contoh: pertemuan 1–10 Writing, 11–20 Listening, atau edit langsung di tiap baris</span>
+            </div>
+            <div className="topik-blok-controls">
+              <label className="topik-blok-num">
+                <span>Dari</span>
+                <input
+                  type="number"
+                  className="input input-plain"
+                  min={1}
+                  max={preview.length}
+                  value={blokDari}
+                  onChange={(e) => setBlokDari(e.target.value)}
+                />
+              </label>
+              <label className="topik-blok-num">
+                <span>s.d.</span>
+                <input
+                  type="number"
+                  className="input input-plain"
+                  min={1}
+                  max={preview.length}
+                  value={blokSampai}
+                  onChange={(e) => setBlokSampai(e.target.value)}
+                />
+              </label>
+              <input
+                type="text"
+                className="input input-plain topik-blok-input"
+                list="saran-topik-pelatihan"
+                placeholder="Topik, mis. Writing / Listening / Reading..."
+                maxLength={150}
+                value={blokTopik}
+                onChange={(e) => setBlokTopik(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    terapkanBlokTopik();
+                  }
+                }}
+              />
+              <datalist id="saran-topik-pelatihan">
+                <option value="Pre-test" />
+                <option value="Listening" />
+                <option value="Structure & Written Expression" />
+                <option value="Reading" />
+                <option value="Writing" />
+                <option value="Speaking" />
+                <option value="Conversation" />
+                <option value="Simulasi TOEFL" />
+                <option value="Post-test" />
+              </datalist>
+              <button type="button" className="btn btn-soft btn-sm" onClick={terapkanBlokTopik} disabled={busy}>
+                Terapkan
+              </button>
+            </div>
+          </div>
+
           <ul className="preview-list">
             {preview.map((r, i) => (
               <li key={r.tanggal} className={r.bentrok.length ? 'is-bentrok' : ''}>
-                <label>
+                <div className="preview-row-main">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={dipilih.includes(i)}
+                      disabled={r.bentrok.length > 0}
+                      onChange={() => toggleBaris(i)}
+                    />
+                    <span className="ke-badge">{i + 1}</span>
+                    <span className="preview-date">
+                      <strong>{r.hari}, {formatTanggal(r.tanggal)}</strong>
+                      <small>{r.jam_mulai}–{r.jam_selesai}{r.nama_pengajar ? ` · ${r.nama_pengajar}` : ''}</small>
+                    </span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={dipilih.includes(i)}
-                    disabled={r.bentrok.length > 0}
-                    onChange={() => toggleBaris(i)}
+                    type="text"
+                    className="input input-plain preview-topik-input"
+                    list="saran-topik-pelatihan"
+                    placeholder="Topik (opsional)"
+                    maxLength={150}
+                    value={topikPerBaris[i] ?? ''}
+                    disabled={r.bentrok.length > 0 || busy}
+                    onChange={(e) => setTopikPerBaris((prev) => ({ ...prev, [i]: e.target.value }))}
+                    aria-label={`Topik pertemuan ke-${i + 1}`}
                   />
-                  <span className="preview-date">
-                    <strong>{r.hari}, {formatTanggal(r.tanggal)}</strong>
-                    <small>{r.jam_mulai}–{r.jam_selesai}</small>
-                  </span>
-                </label>
+                </div>
                 {r.bentrok.length > 0 && (
                   <ul className="preview-bentrok">
                     {r.bentrok.map((b, j) => (

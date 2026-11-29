@@ -12,8 +12,6 @@ const EMPTY = {
   jumlah_pertemuan: 20,
   tarif: '',
   tanggal_mulai: '',
-  kuesioner_mulai: '',
-  kuesioner_selesai: '',
   status: 'dibuka',
 };
 
@@ -25,8 +23,6 @@ const fromKelas = (k) => ({
   jumlah_pertemuan: k.jumlah_pertemuan,
   tarif: Number(k.tarif),
   tanggal_mulai: toDateInput(k.tanggal_mulai),
-  kuesioner_mulai: toDateInput(k.kuesioner_mulai),
-  kuesioner_selesai: toDateInput(k.kuesioner_selesai),
   status: k.status,
 });
 
@@ -42,9 +38,6 @@ const validate = (f, kelas) => {
   if (!Number.isInteger(pertemuan) || pertemuan < 1 || pertemuan > 100) e.jumlah_pertemuan = 'Bilangan bulat 1–100';
   else if (kelas && pertemuan < kelas.pertemuan_terjadwal) e.jumlah_pertemuan = `Minimal ${kelas.pertemuan_terjadwal} (sudah dijadwalkan)`;
   if (f.tarif === '' || Number(f.tarif) < 0 || !Number.isFinite(Number(f.tarif))) e.tarif = 'Isi tarif (0 jika gratis)';
-  if (f.kuesioner_mulai && f.kuesioner_selesai && f.kuesioner_mulai > f.kuesioner_selesai) {
-    e.kuesioner_selesai = 'Harus setelah tanggal mulai kuesioner';
-  }
   return e;
 };
 
@@ -92,8 +85,6 @@ function KelasFormModal({ kelas, onClose, onSaved }) {
       jumlah_pertemuan: Number(form.jumlah_pertemuan),
       tarif: Number(form.tarif),
       tanggal_mulai: form.tanggal_mulai || null,
-      kuesioner_mulai: form.kuesioner_mulai || null,
-      kuesioner_selesai: form.kuesioner_selesai || null,
     };
     if (!isEdit) delete payload.status;
 
@@ -128,6 +119,11 @@ function KelasFormModal({ kelas, onClose, onSaved }) {
       }
     >
       <form id="kelas-form" className="form-grid" onSubmit={handleSubmit} noValidate>
+        <div className="form-section-head field-full">
+          <strong>1. Identitas &amp; Tipe Kelas</strong>
+          <span>Nama, kategori program, dan pola pertemuan</span>
+        </div>
+
         <Field label="Nama kelas" error={errors.nama_kelas} full>
           <input
             className="input input-plain"
@@ -162,6 +158,11 @@ function KelasFormModal({ kelas, onClose, onSaved }) {
           </div>
         </Field>
 
+        <div className="form-section-head field-full">
+          <strong>2. Kuota, Pertemuan &amp; Biaya</strong>
+          <span>Kapasitas peserta, target pertemuan, tarif, dan perkiraan tanggal mulai</span>
+        </div>
+
         <Field label="Kuota maksimal" error={errors.kuota_maks} hint="Jumlah peserta">
           <input className="input input-plain" type="number" min="1" max="500" value={form.kuota_maks} onChange={set('kuota_maks')} />
         </Field>
@@ -186,22 +187,34 @@ function KelasFormModal({ kelas, onClose, onSaved }) {
           <input className="input input-plain" type="number" min="0" step="1000" value={form.tarif} onChange={set('tarif')} placeholder="500000" />
         </Field>
 
-        <Field label="Tanggal mulai" hint="Opsional">
+        <Field label="Tanggal mulai" hint="Otomatis jadi Berjalan & pendaftaran ditutup saat tanggal tiba">
           <input className="input input-plain" type="date" value={form.tanggal_mulai} onChange={set('tanggal_mulai')} />
         </Field>
 
-        <Field label="Kuesioner dibuka" hint="Opsional">
-          <input className="input input-plain" type="date" value={form.kuesioner_mulai} onChange={set('kuesioner_mulai')} />
-        </Field>
-
-        <Field label="Kuesioner ditutup" error={errors.kuesioner_selesai} hint="Opsional">
-          <input className="input input-plain" type="date" value={form.kuesioner_selesai} onChange={set('kuesioner_selesai')} />
-        </Field>
-
         {isEdit && (
-          <Field label="Status" hint={form.status === 'dibatalkan' ? 'Kelas tidak lagi menerima pendaftaran.' : undefined} full>
+          <Field
+            label="Status kelas"
+            hint={
+              form.status === 'ditutup'
+                ? 'Pendaftaran baru ditutup (hilang dari katalog), peserta terdaftar tetap aman selama proses relokasi/konfirmasi.'
+                : form.status === 'dibatalkan'
+                  ? kelas.jumlah_peserta > 0
+                    ? `Tidak bisa dibatalkan karena masih ada ${kelas.jumlah_peserta} pendaftar aktif. Tutup pendaftaran & relokasi peserta terlebih dahulu.`
+                    : 'Kelas tidak lagi menerima pendaftaran & mengirim notifikasi ke pengajar.'
+                  : undefined
+            }
+            full
+          >
             <select className="input input-plain select" value={form.status} onChange={set('status')}>
-              {toOptions(STATUS_KELAS).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {toOptions(STATUS_KELAS).map((o) => (
+                <option
+                  key={o.value}
+                  value={o.value}
+                  disabled={o.value === 'dibatalkan' && kelas.jumlah_peserta > 0}
+                >
+                  {o.label}{o.value === 'dibatalkan' && kelas.jumlah_peserta > 0 ? ' (relokasi peserta dahulu)' : ''}
+                </option>
+              ))}
             </select>
           </Field>
         )}

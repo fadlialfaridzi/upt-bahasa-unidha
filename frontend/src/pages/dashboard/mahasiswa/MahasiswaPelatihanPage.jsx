@@ -222,7 +222,7 @@ function MahasiswaPelatihanPage() {
                     <div style={{ display: 'grid', gap: '6px', fontSize: '0.84rem', color: 'var(--ink-2)', marginBottom: '14px' }}>
                       <div>📅 <strong>Pertemuan:</strong> {k.jumlah_pertemuan} kali</div>
                       {k.jam_sesi && <div>⏰ <strong>Waktu Sesi:</strong> {k.jam_sesi} WIB</div>}
-                      {k.pengajar?.length > 0 && <div>👨‍🏫 <strong>Dosen PJ:</strong> {k.pengajar.join(', ')}</div>}
+                      {k.pengajar?.length > 0 && <div>👨‍🏫 <strong>Pengajar:</strong> {k.pengajar.join(', ')}</div>}
                       <div>
                         👥 <strong>Sisa Kuota:</strong>{' '}
                         <span style={{ fontWeight: 600, color: k.sisa_kuota <= 2 ? '#b91c1c' : '#15803d' }}>

@@ -11,7 +11,7 @@ import api from '../../../services/api.js';
  * @param onChange  (id: string) => void
  * @param error     pesan validasi
  */
-function PengajarSelect({ idKelas, waktu, value, onChange, error, autoPilihTunggal = false }) {
+function PengajarSelect({ idKelas, waktu, value, onChange, error, autoPilihTunggal = false, emptyAction = null }) {
   const [list, setList] = useState(null); // null = belum dimuat
   const [loading, setLoading] = useState(false);
   const [gagal, setGagal] = useState(false);
@@ -79,7 +79,11 @@ function PengajarSelect({ idKelas, waktu, value, onChange, error, autoPilihTungg
           <optgroup label="── DOSEN TERSEDIA (BEBAS BENTROK) ──">
             {tersedia.map((p) => (
               <option key={p.id_pengguna} value={p.id_pengguna}>
-                ✓ {p.nama_lengkap}{p.sudah_isi_jadwal ? '' : ' · (belum isi jadwal kegiatan)'}
+                ✓ {p.nama_lengkap}
+                {typeof p.jumlah_kelas_aktif === 'number'
+                  ? ` · ${p.jumlah_kelas_aktif > 0 ? `${p.jumlah_kelas_aktif} kelas aktif` : 'belum ada kelas aktif'}`
+                  : ''}
+                {p.sudah_isi_jadwal ? '' : ' · (belum isi jadwal kegiatan)'}
               </option>
             ))}
           </optgroup>
@@ -123,6 +127,7 @@ function PengajarSelect({ idKelas, waktu, value, onChange, error, autoPilihTungg
               <button type="button" className="link-btn" style={{ fontSize: '0.8rem' }} onClick={() => setLihatAlasan((v) => !v)}>
                 {lihatAlasan ? 'Tutup rincian' : 'Lihat alasan bentrok'}
               </button>
+              {emptyAction && <div style={{ marginTop: 8 }}>{emptyAction}</div>}
             </span>
           )}
         </div>

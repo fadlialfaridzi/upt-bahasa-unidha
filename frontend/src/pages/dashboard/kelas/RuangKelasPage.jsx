@@ -291,7 +291,9 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
   const kembali = user?.role === 'peserta'
     ? { to: '/dashboard/mahasiswa/kelas', label: 'Kelas saya' }
-    : { to: '/dashboard/dosen/kelas', label: 'Kelas saya' };
+    : ['staf_upt', 'super_admin'].includes(user?.role)
+      ? { to: '/dashboard/admin/kelas', label: 'Kelas pelatihan' }
+      : { to: '/dashboard/dosen/kelas', label: 'Kelas saya' };
 
   if (gagal && !data) {
     return (
@@ -377,33 +379,67 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
             {data.nilai_saya && (
               <section className="panel forum-card">
                 <p className="forum-card-label">Hasil evaluasi pelatihan</p>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <strong className="forum-angka">
-                    {data.nilai_saya.nilai_akhir === null ? '—' : String(data.nilai_saya.nilai_akhir).replace('.', ',')}
-                  </strong>
-                  <span className={`badge ${statusEvaluasi(data.nilai_saya.nilai_pretest, data.nilai_saya.nilai_akhir).badge}`}>
-                    {statusEvaluasi(data.nilai_saya.nilai_pretest, data.nilai_saya.nilai_akhir).label}
-                  </span>
-                </div>
-                <dl className="forum-ringkas">
-                  <div>
-                    <dt>Nilai pre-test</dt>
-                    <dd>{data.nilai_saya.nilai_pretest === null ? '—' : String(data.nilai_saya.nilai_pretest).replace('.', ',')}</dd>
-                  </div>
-                  <div>
-                    <dt>Nilai akhir</dt>
-                    <dd>{data.nilai_saya.nilai_akhir === null ? '—' : String(data.nilai_saya.nilai_akhir).replace('.', ',')}</dd>
-                  </div>
-                  {data.nilai_saya.nilai_pretest !== null && data.nilai_saya.nilai_akhir !== null && (
-                    <div>
-                      <dt>Perkembangan (Δ)</dt>
-                      <dd>
-                        {data.nilai_saya.nilai_akhir - data.nilai_saya.nilai_pretest > 0 ? '+' : ''}
-                        {String(Math.round((data.nilai_saya.nilai_akhir - data.nilai_saya.nilai_pretest) * 100) / 100).replace('.', ',')}
-                      </dd>
+                {data.nilai_saya.perlu_kuesioner ? (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <strong className="forum-angka" style={{ fontSize: '1.05rem', color: 'var(--accent-600)' }}>
+                        Nilai terkunci
+                      </strong>
+                      <span className="badge badge-warning">Wajib kuesioner</span>
                     </div>
-                  )}
-                </dl>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--ink-2)', margin: '0 0 10px', lineHeight: 1.45 }}>
+                      Hasil post-test sudah tersedia. Lengkapi kuesioner evaluasi pengajar ({data.nilai_saya.kuesioner_terisi}/{data.nilai_saya.kuesioner_total}) untuk membuka nilai akhir Anda.
+                    </p>
+                    <dl className="forum-ringkas" style={{ marginBottom: 10 }}>
+                      <div>
+                        <dt>Nilai pre-test</dt>
+                        <dd>{data.nilai_saya.nilai_pretest === null ? '—' : String(data.nilai_saya.nilai_pretest).replace('.', ',')}</dd>
+                      </div>
+                      <div>
+                        <dt>Nilai akhir (post-test)</dt>
+                        <dd style={{ color: 'var(--accent-600)' }}>Terkunci</dd>
+                      </div>
+                    </dl>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                      onClick={() => pilihTab('kuesioner')}
+                    >
+                      <Icon name="award" size={15} /> Isi kuesioner &amp; lihat nilai
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <strong className="forum-angka">
+                        {data.nilai_saya.nilai_akhir === null ? '—' : String(data.nilai_saya.nilai_akhir).replace('.', ',')}
+                      </strong>
+                      <span className={`badge ${statusEvaluasi(data.nilai_saya.nilai_pretest, data.nilai_saya.nilai_akhir).badge}`}>
+                        {statusEvaluasi(data.nilai_saya.nilai_pretest, data.nilai_saya.nilai_akhir).label}
+                      </span>
+                    </div>
+                    <dl className="forum-ringkas">
+                      <div>
+                        <dt>Nilai pre-test</dt>
+                        <dd>{data.nilai_saya.nilai_pretest === null ? '—' : String(data.nilai_saya.nilai_pretest).replace('.', ',')}</dd>
+                      </div>
+                      <div>
+                        <dt>Nilai akhir</dt>
+                        <dd>{data.nilai_saya.nilai_akhir === null ? '—' : String(data.nilai_saya.nilai_akhir).replace('.', ',')}</dd>
+                      </div>
+                      {data.nilai_saya.nilai_pretest !== null && data.nilai_saya.nilai_akhir !== null && (
+                        <div>
+                          <dt>Perkembangan (Δ)</dt>
+                          <dd>
+                            {data.nilai_saya.nilai_akhir - data.nilai_saya.nilai_pretest > 0 ? '+' : ''}
+                            {String(Math.round((data.nilai_saya.nilai_akhir - data.nilai_saya.nilai_pretest) * 100) / 100).replace('.', ',')}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </>
+                )}
               </section>
             )}
             <section className="panel forum-card">
@@ -481,7 +517,16 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
       {tab === 'nilai' && kelola && <NilaiKelas idKelas={kelas.id_kelas} onTersimpan={load} />}
 
-      {tab === 'kuesioner' && <KuesionerKelas idKelas={kelas.id_kelas} isDosen={kelola} />}
+      {tab === 'kuesioner' && (
+        <KuesionerKelas
+          idKelas={kelas.id_kelas}
+          isDosen={kelola}
+          adaNilaiTerkunci={Boolean(data.nilai_saya?.perlu_kuesioner)}
+          adaNilaiAkhir={Boolean(data.nilai_saya?.ada_nilai_akhir)}
+          onKuesionerTersimpan={load}
+          onLihatNilai={() => pilihTab('forum')}
+        />
+      )}
 
       {tab === 'peserta' && data.peserta && (
         <div className="peserta-layout">

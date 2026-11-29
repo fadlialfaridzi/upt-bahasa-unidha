@@ -628,12 +628,9 @@ function KuesionerAdminPage() {
                 <span className="icon-tile"><Icon name="book" /></span>
                 <div>
                   <h2 className="panel-title">Status kuesioner per kelas</h2>
-                  <p className="panel-sub">Periode buka/tutup diatur melalui menu Kelas pelatihan</p>
+                  <p className="panel-sub">Peserta wajib mengisi kuesioner sebelum dapat melihat nilai post-test</p>
                 </div>
               </div>
-              <Link to="/dashboard/admin/kelas" className="chip-btn">
-                Atur periode <Icon name="arrowRight" size={14} />
-              </Link>
             </header>
 
             {rekapKelas.length === 0 ? (
@@ -644,7 +641,7 @@ function KuesionerAdminPage() {
                   <thead>
                     <tr>
                       <th>Kelas</th>
-                      <th>Periode Kuesioner</th>
+                      <th>Status Kuesioner</th>
                       <th>Responden</th>
                       <th>Rerata</th>
                     </tr>

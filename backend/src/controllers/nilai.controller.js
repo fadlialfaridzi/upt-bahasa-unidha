@@ -331,7 +331,7 @@ export const simpanNilaiKelas = async (req, res, next) => {
               jenis: `kelas:${idKelas}:nilai`,
               judul: `Nilai Evaluasi · ${kelas.nama_kelas}`.slice(0, 100),
               pesan: (u.nilai_akhir !== null
-                ? `Nilai evaluasi pelatihan Anda telah diperbarui: Nilai akhir ${u.nilai_akhir}${u.nilai_pretest !== null ? ` (Pre-test: ${u.nilai_pretest})` : ''}.`
+                ? `Hasil post-test pelatihan ${kelas.nama_kelas} sudah tersedia. Lengkapi kuesioner evaluasi pengajar di Ruang Kelas untuk melihat nilai akhir Anda.`
                 : `Nilai pre-test pelatihan Anda telah dicatat: ${u.nilai_pretest}.`
               ).slice(0, 255),
             })),

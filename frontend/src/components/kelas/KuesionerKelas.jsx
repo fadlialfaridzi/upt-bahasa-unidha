@@ -26,8 +26,9 @@ const BADGE_PERIODE = {
 
 const fmtSkor = (n) => (n === null || n === undefined ? '—' : Number(n).toFixed(2).replace('.', ','));
 
-function FormKuesionerPeserta({ idKelas, data, onTersimpan }) {
+function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, onTersimpan, onLihatNilai }) {
   const { periode, pertanyaan, pengajar, ringkasan } = data;
+  const semuaDosenDiisi = pengajar.length > 0 && ringkasan.sudah_diisi >= ringkasan.total_pengajar;
   const [aktifPengajarId, setAktifPengajarId] = useState(() => {
     const belum = pengajar.find((p) => !p.sudah_diisi);
     return (belum || pengajar[0])?.id_pengajar ?? null;
@@ -92,6 +93,33 @@ function FormKuesionerPeserta({ idKelas, data, onTersimpan }) {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
+      {adaNilaiTerkunci && !semuaDosenDiisi && (
+        <div className="alert alert-warning" role="status">
+          <Icon name="alert" size={18} />
+          <div>
+            <strong>Hasil post-test Anda sudah tersedia</strong>
+            <p style={{ margin: '4px 0 0' }}>
+              Isi formulir kuesioner evaluasi pengajar di bawah ini terlebih dahulu untuk membuka dan melihat nilai akhir (post-test) Anda.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {semuaDosenDiisi && adaNilaiAkhir && onLihatNilai && (
+        <div className="alert alert-success" role="status" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Icon name="checkCircle" size={18} />
+            <div>
+              <strong>Kuesioner lengkap — hasil post-test sudah terbuka!</strong>
+              <p style={{ margin: '2px 0 0' }}>Terima kasih telah mengisi evaluasi pengajar. Anda kini dapat melihat nilai akhir pelatihan.</p>
+            </div>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onLihatNilai}>
+            <Icon name="clipboard" size={15} /> Lihat hasil post-test
+          </button>
+        </div>
+      )}
+
       {/* Pemilih Dosen Pengajar */}
       <section className="panel">
         <header className="panel-head" style={{ marginBottom: pengajar.length > 1 ? 14 : 0 }}>
@@ -322,7 +350,14 @@ function RingkasanKuesionerPengajar({ idKelas, data, isDosen }) {
   );
 }
 
-export default function KuesionerKelas({ idKelas, isDosen }) {
+export default function KuesionerKelas({
+  idKelas,
+  isDosen,
+  adaNilaiTerkunci = false,
+  adaNilaiAkhir = false,
+  onKuesionerTersimpan,
+  onLihatNilai,
+}) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [gagal, setGagal] = useState(false);
@@ -344,6 +379,11 @@ export default function KuesionerKelas({ idKelas, isDosen }) {
     load();
   }, [load]);
 
+  const handleTersimpan = async () => {
+    await load();
+    if (onKuesionerTersimpan) onKuesionerTersimpan();
+  };
+
   if (loading && !data) return <p className="table-message">Memuat kuesioner evaluasi...</p>;
   if (gagal || !data) {
     return (
@@ -355,7 +395,16 @@ export default function KuesionerKelas({ idKelas, isDosen }) {
   }
 
   if (data.mode === 'peserta') {
-    return <FormKuesionerPeserta idKelas={idKelas} data={data} onTersimpan={load} />;
+    return (
+      <FormKuesionerPeserta
+        idKelas={idKelas}
+        data={data}
+        adaNilaiTerkunci={adaNilaiTerkunci}
+        adaNilaiAkhir={adaNilaiAkhir}
+        onTersimpan={handleTersimpan}
+        onLihatNilai={onLihatNilai}
+      />
+    );
   }
   return <RingkasanKuesionerPengajar idKelas={idKelas} data={data} isDosen={isDosen} />;
 }

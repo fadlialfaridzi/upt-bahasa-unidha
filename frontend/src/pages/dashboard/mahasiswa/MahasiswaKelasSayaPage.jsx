@@ -57,11 +57,17 @@ function MahasiswaKelasSayaPage() {
         </section>
       ) : (
         <div className="kelas-tile-grid">
-          {kelas.map(({ id_pendaftaran: id, nilai_pretest, nilai_akhir, kelas: k }) => {
+          {kelas.map(({ id_pendaftaran: id, nilai_pretest, nilai_akhir, perlu_kuesioner, kelas: k }) => {
             const b = pertemuanBerikutnya(k.pertemuan);
-            const evaluasi = statusEvaluasi(nilai_pretest, nilai_akhir);
+            const evaluasi = perlu_kuesioner
+              ? { label: 'Isi kuesioner', badge: 'badge-warning' }
+              : statusEvaluasi(nilai_pretest, nilai_akhir);
             return (
-              <Link key={id} to={`/dashboard/mahasiswa/kelas/${k.id_kelas}`} className="panel kelas-tile">
+              <Link
+                key={id}
+                to={perlu_kuesioner ? `/dashboard/mahasiswa/kelas/${k.id_kelas}?tab=kuesioner` : `/dashboard/mahasiswa/kelas/${k.id_kelas}`}
+                className="panel kelas-tile"
+              >
                 <div className={`kelas-tile-band jenis-${k.jenis_pelatihan}`}>
                   <div className="kelas-tile-band-atas">
                     <p>{JENIS_PELATIHAN[k.jenis_pelatihan]} · {TIPE_KELAS[k.tipe_kelas]}</p>
@@ -78,12 +84,16 @@ function MahasiswaKelasSayaPage() {
                   <p><Icon name="book" size={15} /> {k.total_materi} materi</p>
                   <p>
                     <Icon name="clipboard" size={15} />
-                    {nilai_akhir !== null && nilai_akhir !== undefined
-                      ? `Nilai akhir: ${String(nilai_akhir).replace('.', ',')}${nilai_pretest !== null && nilai_pretest !== undefined ? ` (Pre-test: ${String(nilai_pretest).replace('.', ',')})` : ''}`
-                      : 'Nilai evaluasi belum diinput'}
+                    {perlu_kuesioner
+                      ? 'Hasil post-test tersedia · isi kuesioner untuk melihat nilai'
+                      : nilai_akhir !== null && nilai_akhir !== undefined
+                        ? `Nilai akhir: ${String(nilai_akhir).replace('.', ',')}${nilai_pretest !== null && nilai_pretest !== undefined ? ` (Pre-test: ${String(nilai_pretest).replace('.', ',')})` : ''}`
+                        : 'Nilai evaluasi belum diinput'}
                   </p>
                 </div>
-                <span className="kelas-tile-buka">Buka kelas <Icon name="arrowRight" size={15} /></span>
+                <span className="kelas-tile-buka">
+                  {perlu_kuesioner ? 'Isi kuesioner & lihat nilai' : 'Buka kelas'} <Icon name="arrowRight" size={15} />
+                </span>
               </Link>
             );
           })}

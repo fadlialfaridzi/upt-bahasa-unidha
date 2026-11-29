@@ -54,7 +54,12 @@ export const getRuangKelas = async (req, res, next) => {
     const pesertaSaya = req.user.role === 'peserta'
       ? await prisma.pendaftaran_pelatihan.findFirst({
           where: { id_kelas: idKelas, id_pengguna: req.user.id, status: 'terverifikasi' },
-          select: { id_pendaftaran: true, nilai_pretest: true, nilai_akhir: true },
+          select: {
+            id_pendaftaran: true,
+            nilai_pretest: true,
+            nilai_akhir: true,
+            kuesioner_pengajar: { select: { id_pengajar: true } },
+          },
         })
       : null;
 
@@ -109,6 +114,27 @@ export const getRuangKelas = async (req, res, next) => {
       ...materi.map((m) => ({ tipe: 'materi', id: m.id_materi, waktu: m.tanggal_unggah, materi: materiResponse(m) })),
     ].sort((a, b) => new Date(b.waktu) - new Date(a.waktu));
 
+    // Status kuesioner peserta: wajib melengkapi kuesioner seluruh pengajar kelas sebelum bisa melihat hasil post-test
+    let nilaiSaya = null;
+    if (pesertaSaya) {
+      const pengajarIds = pengajar.map((pg) => pg.id);
+      const terisiSet = new Set((pesertaSaya.kuesioner_pengajar || []).map((k) => k.id_pengajar));
+      const kuesionerTerisi = pengajarIds.filter((pid) => terisiSet.has(pid)).length;
+      const kuesionerLengkap = pengajarIds.length === 0 || kuesionerTerisi >= pengajarIds.length;
+      const adaNilaiAkhir = pesertaSaya.nilai_akhir !== null;
+      const perluKuesioner = adaNilaiAkhir && !kuesionerLengkap;
+
+      nilaiSaya = {
+        nilai_pretest: pesertaSaya.nilai_pretest !== null ? Number(pesertaSaya.nilai_pretest) : null,
+        nilai_akhir: perluKuesioner ? null : (adaNilaiAkhir ? Number(pesertaSaya.nilai_akhir) : null),
+        ada_nilai_akhir: adaNilaiAkhir,
+        perlu_kuesioner: perluKuesioner,
+        kuesioner_lengkap: kuesionerLengkap,
+        kuesioner_terisi: kuesionerTerisi,
+        kuesioner_total: pengajarIds.length,
+      };
+    }
+
     res.json({
       data: {
         kelas,
@@ -124,12 +150,7 @@ export const getRuangKelas = async (req, res, next) => {
           pertemuan_selesai: daftarPertemuan.filter((p) => p.status === 'selesai').length,
         },
         kehadiran_saya: kehadiranSaya,
-        nilai_saya: pesertaSaya
-          ? {
-              nilai_pretest: pesertaSaya.nilai_pretest !== null ? Number(pesertaSaya.nilai_pretest) : null,
-              nilai_akhir: pesertaSaya.nilai_akhir !== null ? Number(pesertaSaya.nilai_akhir) : null,
-            }
-          : null,
+        nilai_saya: nilaiSaya,
         batas_materi: { maks_mb: MAKS_MB, ekstensi: EKSTENSI_MATERI },
         // Daftar peserta hanya untuk dosen pengampu & admin
         peserta: req.user.role === 'peserta'
