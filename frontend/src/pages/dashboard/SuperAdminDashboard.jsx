@@ -11,17 +11,28 @@ const initialsOf = (name = '') =>
 function SuperAdminDashboard() {
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, byRole: {} });
   const [recentUsers, setRecentUsers] = useState([]);
+  const [pendingOverrides, setPendingOverrides] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/admin/users')
-      .then((res) => {
-        if (res.data.stats) setStats(res.data.stats);
-        if (res.data.data) setRecentUsers(res.data.data.slice(0, 4));
-      })
-      .catch((err) => {
-        console.error('Gagal mengambil ringkasan dashboard:', err);
+    Promise.allSettled([
+      api.get('/admin/users'),
+      api.get('/toefl/override', { params: { status: 'diajukan' } }),
+    ])
+      .then(([usersRes, overrideRes]) => {
+        if (usersRes.status === 'fulfilled') {
+          if (usersRes.value.data?.stats) setStats(usersRes.value.data.stats);
+          if (usersRes.value.data?.data) setRecentUsers(usersRes.value.data.data.slice(0, 4));
+        } else {
+          console.error('Gagal mengambil ringkasan pengguna:', usersRes.reason);
+        }
+
+        if (overrideRes.status === 'fulfilled') {
+          const rows = Array.isArray(overrideRes.value.data?.data) ? overrideRes.value.data.data : [];
+          setPendingOverrides(rows);
+        } else {
+          console.error('Gagal mengambil ringkasan override TOEFL:', overrideRes.reason);
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -34,10 +45,24 @@ function SuperAdminDashboard() {
         subtitle="Kelola akun, hak akses, dan parameter sistem, serta pantau jejak aktivitas pengguna."
       />
 
+      {!loading && pendingOverrides.length > 0 && (
+        <div className="notice notice-warning" role="status" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Icon name="shield" size={18} />
+            <p style={{ margin: 0 }}>
+              <strong>{pendingOverrides.length} permohonan override kuota TOEFL</strong> menunggu keputusan Kepala UPT Bahasa.
+            </p>
+          </div>
+          <Link to="/dashboard/super-admin/override-toefl" className="btn btn-primary btn-sm">
+            Tinjau Override TOEFL
+          </Link>
+        </div>
+      )}
+
       <StatGrid
         items={[
           { label: 'Total pengguna', value: stats.total, icon: 'users', hint: 'Seluruh role' },
-          { label: 'Role terdaftar', value: 6, icon: 'shield', hint: 'Peserta s.d. super admin' },
+          { label: 'Override TOEFL menunggu', value: pendingOverrides.length, icon: 'shield', hint: pendingOverrides.length > 0 ? 'Perlu keputusan Kepala UPT' : 'Tidak ada antrean' },
           { label: 'Aktivitas hari ini', value: '—', icon: 'history', hint: 'Dari audit log' },
           { label: 'Akun nonaktif', value: stats.inactive, icon: 'user', hint: stats.inactive > 0 ? 'Perlu ditinjau' : 'Semua akun aktif' },
         ]}
@@ -111,6 +136,55 @@ function SuperAdminDashboard() {
         </Panel>
 
         <Panel
+          title="Override kuota TOEFL"
+          subtitle="Permohonan pengecualian kuota minimum yang menunggu putusan"
+          icon="shield"
+          footer={
+            <Link to="/dashboard/super-admin/override-toefl" className="btn btn-soft btn-block">
+              <Icon name="shield" size={18} />
+              {pendingOverrides.length > 0 ? `Tinjau override (${pendingOverrides.length})` : 'Buka halaman override TOEFL'}
+            </Link>
+          }
+        >
+          {loading ? (
+            <p style={{ padding: '16px', color: 'var(--muted)', textAlign: 'center' }}>Memuat pengajuan override...</p>
+          ) : pendingOverrides.length === 0 ? (
+            <EmptyState icon="shield" text="Tidak ada permohonan override TOEFL yang menunggu keputusan." />
+          ) : (
+            <div style={{ display: 'grid', gap: '10px' }}>
+              {pendingOverrides.slice(0, 3).map((item) => (
+                <div
+                  key={item.id_override}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: '0.86rem', display: 'block', color: 'var(--ink)' }}>
+                      {item.sesi?.nama_sesi || `Sesi #${item.sesi?.id_sesi ?? '-'}`}
+                    </strong>
+                    <small style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>
+                      {item.pengaju?.nama_lengkap || 'Staf UPT'} · {item.jumlah_terverifikasi ?? 0}/{item.kuota_min ?? item.sesi?.kuota_min ?? 0} peserta
+                    </small>
+                  </div>
+                  <span className="badge badge-warning" style={{ fontSize: '0.72rem', flexShrink: 0 }}>
+                    Diajukan
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <div className="dash-grid cols-2">
+        <Panel
           title="Parameter sistem"
           subtitle="Kuota, ambang EWS, batas bayar"
           icon="sliders"
@@ -118,12 +192,12 @@ function SuperAdminDashboard() {
         >
           <EmptyState icon="sliders" text="Nilai dari tabel parameter_sistem akan tampil di sini." />
         </Panel>
-      </div>
-
-      <div className="dash-grid cols-2">
         <Panel title="Audit log terbaru" subtitle="Jejak aksi seluruh pengguna (read-only)" icon="history">
           <EmptyState icon="history" title="Belum ada aktivitas" text="Setiap aksi penting pengguna akan tercatat di sini." />
         </Panel>
+      </div>
+
+      <div className="dash-grid">
         <Panel title="Dokumen SOP" subtitle="Panduan operasional layanan" icon="file">
           <EmptyState icon="file" text="Dokumen SOP yang aktif akan tampil di sini." />
         </Panel>

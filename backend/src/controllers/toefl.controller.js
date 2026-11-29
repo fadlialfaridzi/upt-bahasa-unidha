@@ -1109,45 +1109,53 @@ export const getDaftarOverrideToefl = async (req, res) => {
       return new Date(b.tanggal_ajuan) - new Date(a.tanggal_ajuan);
     });
 
-    // Hitung jumlah pendaftar terverifikasi untuk setiap sesi
-    const result = await Promise.all(
-      daftar.map(async (item) => {
-        const jumlahTerverifikasi = await prisma.pendaftaran_toefl.count({
+    // Hitung jumlah pendaftar terverifikasi untuk setiap sesi dalam satu query groupBy
+    const sesiIds = [...new Set(daftar.map((item) => item.id_sesi))];
+    const countsBySesi = sesiIds.length > 0
+      ? await prisma.pendaftaran_toefl.groupBy({
+          by: ['id_sesi'],
           where: {
-            id_sesi: item.id_sesi,
+            id_sesi: { in: sesiIds },
             status: 'terverifikasi',
           },
-        });
-
-        return {
-          id_override: item.id_override,
-          status: item.status,
-          tanggal_ajuan: item.tanggal_ajuan,
-          tanggal_putusan: item.tanggal_putusan,
-          alasan: item.alasan,
-          catatan_putusan: item.catatan_putusan,
-          kuota_min: item.sesi_toefl.kuota_min,
-          jumlah_terverifikasi: jumlahTerverifikasi,
-          sesi: {
-            ...item.sesi_toefl,
-            jumlah_terverifikasi: jumlahTerverifikasi,
-          },
-          pengaju: {
-            id_pengguna: item.pengaju.id_pengguna,
-            nama_lengkap: item.pengaju.nama_lengkap,
-            email: item.pengaju.email,
-            role: item.pengaju.role?.nama_role,
-          },
-          penyetuju: item.penyetuju
-            ? {
-                id_pengguna: item.penyetuju.id_pengguna,
-                nama_lengkap: item.penyetuju.nama_lengkap,
-                email: item.penyetuju.email,
-              }
-            : null,
-        };
-      })
+          _count: { _all: true },
+        })
+      : [];
+    const terverifikasiMap = new Map(
+      countsBySesi.map((row) => [row.id_sesi, row._count._all]),
     );
+
+    const result = daftar.map((item) => {
+      const jumlahTerverifikasi = terverifikasiMap.get(item.id_sesi) ?? 0;
+
+      return {
+        id_override: item.id_override,
+        status: item.status,
+        tanggal_ajuan: item.tanggal_ajuan,
+        tanggal_putusan: item.tanggal_putusan,
+        alasan: item.alasan,
+        catatan_putusan: item.catatan_putusan,
+        kuota_min: item.sesi_toefl.kuota_min,
+        jumlah_terverifikasi: jumlahTerverifikasi,
+        sesi: {
+          ...item.sesi_toefl,
+          jumlah_terverifikasi: jumlahTerverifikasi,
+        },
+        pengaju: {
+          id_pengguna: item.pengaju.id_pengguna,
+          nama_lengkap: item.pengaju.nama_lengkap,
+          email: item.pengaju.email,
+          role: item.pengaju.role?.nama_role,
+        },
+        penyetuju: item.penyetuju
+          ? {
+              id_pengguna: item.penyetuju.id_pengguna,
+              nama_lengkap: item.penyetuju.nama_lengkap,
+              email: item.penyetuju.email,
+            }
+          : null,
+      };
+    });
 
     res.json({
       message: 'Daftar permohonan override kuota TOEFL berhasil diambil',
@@ -1192,20 +1200,22 @@ export const putusanOverrideToefl = async (req, res) => {
       });
     }
 
-    const catatanPutusan = (req.body?.catatan_putusan ?? req.body?.alasan_penolakan ?? '')?.trim();
+    const rawCatatan = req.body?.catatan_putusan ?? req.body?.alasan_penolakan ?? '';
+    const catatanPutusan = typeof rawCatatan === 'string' ? rawCatatan.trim() : '';
+
+    if (catatanPutusan.length > 500) {
+      return res.status(400).json({
+        message: keputusan === 'tolak'
+          ? 'Alasan penolakan maksimal 500 karakter'
+          : 'Catatan keputusan maksimal 500 karakter',
+      });
+    }
 
     // Rejection wajib memiliki alasan/catatan
-    if (keputusan === 'tolak') {
-      if (!catatanPutusan || catatanPutusan.length < 5) {
-        return res.status(400).json({
-          message: 'Alasan penolakan wajib diisi minimal 5 karakter',
-        });
-      }
-      if (catatanPutusan.length > 500) {
-        return res.status(400).json({
-          message: 'Alasan penolakan maksimal 500 karakter',
-        });
-      }
+    if (keputusan === 'tolak' && catatanPutusan.length < 5) {
+      return res.status(400).json({
+        message: 'Alasan penolakan wajib diisi minimal 5 karakter',
+      });
     }
 
     const hasil = await prisma.$transaction(async (tx) => {
