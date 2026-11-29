@@ -7142,3 +7142,76 @@ input {
     justify-content: flex-start;
   }
 }
+
+/* ==========================================================================
+   MONITORING PENERJEMAHAN SUPER ADMIN (Issue #76)
+   Class scoped tambahan di atas pola `.monitoring-*` existing.
+   ========================================================================== */
+.monitoring-trj-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.monitoring-trj-search {
+  grid-column: span 2;
+}
+.monitoring-trj-filter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.monitoring-trj-filter-status {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.monitoring-trj-filter-status p {
+  margin: 0;
+}
+.monitoring-trj-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.monitoring-trj-alerts {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.monitoring-trj-alerts .notice {
+  margin-bottom: 0;
+}
+.monitoring-trj-table {
+  min-width: 1080px;
+}
+.monitoring-trj-table th:first-child,
+.monitoring-trj-table td:first-child {
+  min-width: 150px;
+}
+
+@media (max-width: 1120px) {
+  .monitoring-trj-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitoring-trj-search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .monitoring-trj-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .monitoring-trj-filter-actions {
+    width: 100%;
+  }
+  .monitoring-trj-filter-actions .btn {
+    flex: 1;
+  }
+}

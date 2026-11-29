@@ -18,6 +18,7 @@ export const DASHBOARDS = {
       { label: 'Akun & role', icon: 'users', path: '/dashboard/super-admin/users' },
       { label: 'Override TOEFL', icon: 'shield', path: '/dashboard/super-admin/override-toefl' },
       { label: 'Monitoring TOEFL', icon: 'chart', path: '/dashboard/super-admin/monitoring-toefl' },
+      { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
       { label: 'Parameter sistem', icon: 'sliders' },
       { label: 'Audit log', icon: 'history' },
       { label: 'Dokumen SOP', icon: 'file' },
