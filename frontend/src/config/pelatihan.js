@@ -67,6 +67,7 @@ export const STATUS_PRESENSI = {
 export const STATUS_KEHADIRAN = {
   hadir: { label: 'Hadir', badge: 'badge-success' },
   izin: { label: 'Izin', badge: 'badge-warning' },
+  sakit: { label: 'Sakit', badge: 'badge-accent' },
   alpha: { label: 'Alpha', badge: 'badge-danger' },
 };
 

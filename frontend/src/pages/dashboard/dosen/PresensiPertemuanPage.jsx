@@ -7,13 +7,13 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
 import { STATUS_KEHADIRAN, STATUS_WAKTU, formatTanggal, urlPresensiQr } from '../../../config/pelatihan.js';
 
 const INTERVAL_PANTAU = 5000; // muat ulang hasil scan tiap 5 detik selama presensi dibuka
-const PILIHAN = ['hadir', 'izin', 'alpha'];
-const BELUM = ''; // nilai dropdown untuk "belum tercatat"
+const PILIHAN = ['hadir', 'izin', 'sakit', 'alpha'];
 
 const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : '');
 const waktuLengkap = (iso) =>
@@ -41,8 +41,8 @@ function Ringkasan({ r }) {
   const isi = [
     ['hadir', 'Hadir', r.hadir],
     ['izin', 'Izin', r.izin],
+    ['sakit', 'Sakit', r.sakit],
     ['alpha', 'Alpha', r.alpha],
-    ['belum', 'Belum tercatat', r.belum],
   ];
   return (
     <div className="presensi-ringkas">
@@ -91,24 +91,80 @@ const formatSisa = (detik) => {
 
 function LayarQr({ data, qrUrl, sisa, onClose }) {
   const { pertemuan: p, ringkasan: r } = data;
+  const totalDetik = (new Date(p.waktu_tutup_presensi) - new Date(p.waktu_buka_presensi)) / 1000;
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="qr-layar" role="dialog" aria-modal="true" aria-label="QR presensi layar penuh">
-      <button type="button" className="icon-btn qr-layar-tutup" onClick={onClose} aria-label="Tutup layar penuh">
-        <Icon name="x" />
-      </button>
-      <p className="eyebrow">Presensi · Pertemuan ke-{p.pertemuan_ke}</p>
-      <h2>{p.kelas.nama_kelas}</h2>
-      {qrUrl && <img src={qrUrl} alt="QR presensi" />}
-      <p className="qr-token-besar" aria-label="Token presensi">{p.token_qr}</p>
-      <p className="qr-layar-info">
-        Pindai QR atau ketik token di menu <strong>Presensi &amp; EWS</strong> · sisa waktu <strong className="qr-sisa">{formatSisa(sisa)}</strong> (sampai {jam(p.waktu_tutup_presensi)} WIB)
-      </p>
-      <p className="qr-layar-hitung"><strong>{r.hadir}</strong> / {r.total} peserta hadir</p>
+    <div
+      className="qr-layar"
+      role="dialog"
+      aria-modal="true"
+      aria-label="QR presensi layar penuh"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="qr-layar-card">
+        <header className="qr-layar-head">
+          <div>
+            <p className="eyebrow">Presensi · Pertemuan ke-{p.pertemuan_ke}</p>
+            <h2>{p.kelas.nama_kelas}</h2>
+            <p className="qr-layar-sub">
+              {p.hari}, {formatTanggal(p.tanggal, { day: 'numeric', month: 'long', year: 'numeric' })} · {p.jam_mulai}–{p.jam_selesai} WIB
+            </p>
+          </div>
+          <div className="qr-layar-head-actions">
+            <span className="badge badge-success"><span className="live-dot" aria-hidden="true" /> Berlaku</span>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onClose} aria-label="Tutup layar penuh">
+              <Icon name="x" size={15} /> Tutup
+            </button>
+          </div>
+        </header>
+
+        <div className="qr-layar-body">
+          <div className="qr-layar-frame">
+            {qrUrl ? <img src={qrUrl} alt="QR presensi" /> : <p className="table-message">Membuat QR...</p>}
+          </div>
+
+          <div className="qr-layar-detail">
+            <div className={`qr-layar-timer${sisa <= 60 ? ' is-hampir' : ''}`}>
+              <div className="qr-layar-timer-top">
+                <span>Sisa waktu scan</span>
+                <span>sampai {jam(p.waktu_tutup_presensi)} WIB</span>
+              </div>
+              <strong className="qr-sisa">{formatSisa(sisa)}</strong>
+              <Meter value={sisa} max={totalDetik > 0 ? totalDetik : 1} tone={sisa <= 60 ? 'danger' : 'brand'} label="Sisa masa berlaku QR" />
+            </div>
+
+            <div className="qr-layar-token-box">
+              <span className="qr-layar-label">Token manual</span>
+              <div className="qr-layar-token-row">
+                <p className="qr-token-besar" aria-label="Token presensi">{p.token_qr}</p>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  aria-label="Salin token"
+                  onClick={() => navigator.clipboard?.writeText(p.token_qr).then(() => toast.success('Token disalin'), () => {})}
+                >
+                  <Icon name="clipboard" size={14} /> Salin
+                </button>
+              </div>
+            </div>
+
+            <div className="qr-layar-stat">
+              <span className="qr-layar-label">Kehadiran tercatat</span>
+              <p className="qr-layar-hitung">
+                <strong>{r.hadir}</strong> <span>/ {r.total} peserta hadir</span>
+              </p>
+            </div>
+
+            <p className="qr-layar-info">
+              Pindai QR menggunakan kamera HP atau ketik token di menu <strong>Presensi &amp; EWS</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -160,10 +216,14 @@ function FormBukaQr({ p, busy, onBuka }) {
       )}
       <p className="qr-peringatan">
         <Icon name="alert" size={15} />
-        <span>QR hanya bisa dibuat <strong>satu kali</strong> untuk pertemuan ini. Setelah masa berlaku habis, peserta tidak bisa absen lewat QR.</span>
+        <span>
+          {p.qr_pernah_dibuat
+            ? <>Membuka ulang akan membuat <strong>token QR baru</strong> (QR sebelumnya hangus). Peserta yang tercatat alpha bisa memindai ulang untuk menjadi hadir.</>
+            : <>Jika masa berlaku habis, QR tetap dapat dibuka ulang dengan <strong>token baru</strong> selama masih pada hari pertemuan.</>}
+        </span>
       </p>
       <button type="submit" className="btn btn-primary btn-block" disabled={busy || !valid || lewatHari}>
-        <Icon name="qr" size={16} /> {busy ? 'Membuat QR...' : 'Buat QR & tampilkan'}
+        <Icon name="qr" size={16} /> {busy ? 'Membuat QR...' : p.qr_pernah_dibuat ? 'Buka ulang QR & tampilkan' : 'Buat QR & tampilkan'}
       </button>
     </form>
   );
@@ -172,6 +232,23 @@ function FormBukaQr({ p, busy, onBuka }) {
 function PanelQr({ data, busy, aksi, onLayarPenuh, qrUrl, sisa }) {
   const p = data.pertemuan;
   const [formBuka, setFormBuka] = useState(false);
+
+  if (p.status_presensi === 'dibuka' && !p.milik_saya) {
+    return (
+      <section className="panel qr-panel">
+        <header className="panel-head">
+          <div>
+            <h2 className="panel-title">QR presensi</h2>
+            <p className="panel-sub">Berlaku sampai {jam(p.waktu_tutup_presensi)} WIB</p>
+          </div>
+          <span className="badge badge-success"><span className="live-dot" aria-hidden="true" /> Berlaku</span>
+        </header>
+        <div className="qr-box qr-box-kosong"><Icon name="lock" size={44} /></div>
+        <p className="qr-hitung">QR presensi sedang dibuka oleh <strong>{p.pengajar || 'dosen pengampu'}</strong>.</p>
+        <p className="field-hint">Hanya dosen pengampu pertemuan ini yang dapat menampilkan atau mengelola QR presensi.</p>
+      </section>
+    );
+  }
 
   if (p.status_presensi === 'dibuka') {
     const total = (new Date(p.waktu_tutup_presensi) - new Date(p.waktu_buka_presensi)) / 1000;
@@ -220,28 +297,45 @@ function PanelQr({ data, busy, aksi, onLayarPenuh, qrUrl, sisa }) {
       <header className="panel-head">
         <div>
           <h2 className="panel-title">QR presensi</h2>
-          <p className="panel-sub">1 pertemuan = 1 QR</p>
+          <p className="panel-sub">Berlaku pada hari pertemuan</p>
         </div>
         {p.qr_pernah_dibuat && <span className="badge badge-muted">Berakhir</span>}
       </header>
-      {p.qr_pernah_dibuat ? (
+      {p.bisa_buka ? (
+        <>
+          <div className="qr-box qr-box-kosong"><Icon name={p.qr_pernah_dibuat ? 'lock' : 'qr'} size={44} /></div>
+          <p className="qr-hitung">
+            {p.qr_pernah_dibuat
+              ? `Masa berlaku QR berakhir ${waktuLengkap(p.waktu_tutup_presensi)} WIB.`
+              : 'Belum ada QR presensi untuk pertemuan ini.'}
+          </p>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => setFormBuka(true)} disabled={busy}>
+            <Icon name={p.qr_pernah_dibuat ? 'qr' : 'plus'} size={16} /> {p.qr_pernah_dibuat ? 'Buka ulang QR (token baru)' : 'Buat QR presensi'}
+          </button>
+          {formBuka && (
+            <Modal
+              title={p.qr_pernah_dibuat ? 'Buka ulang QR presensi' : 'Buat QR presensi'}
+              subtitle={`Pertemuan ke-${p.pertemuan_ke} · ${p.kelas.nama_kelas}`}
+              size="sm"
+              busy={busy}
+              onClose={() => setFormBuka(false)}
+            >
+              <FormBukaQr
+                p={p}
+                busy={busy}
+                onBuka={(menitBerlaku) => {
+                  setFormBuka(false);
+                  aksi('buka', { berlaku_menit: menitBerlaku });
+                }}
+              />
+            </Modal>
+          )}
+        </>
+      ) : p.qr_pernah_dibuat ? (
         <>
           <div className="qr-box qr-box-kosong"><Icon name="lock" size={44} /></div>
           <p className="qr-hitung">Masa berlaku QR berakhir {waktuLengkap(p.waktu_tutup_presensi)} WIB</p>
-          <p className="field-hint">QR tidak dapat dibuat ulang. Ubah kehadiran peserta secara manual pada daftar.</p>
-        </>
-      ) : p.bisa_buka ? (
-        <>
-          <div className="qr-box qr-box-kosong"><Icon name="qr" size={44} /></div>
-          <p className="qr-hitung">Belum ada QR presensi untuk pertemuan ini.</p>
-          <button type="button" className="btn btn-primary btn-block" onClick={() => setFormBuka(true)} disabled={busy}>
-            <Icon name="plus" size={16} /> Buat QR presensi
-          </button>
-          {formBuka && (
-            <Modal title="Buat QR presensi" subtitle={`Pertemuan ke-${p.pertemuan_ke} · ${p.kelas.nama_kelas}`} size="sm" busy={busy} onClose={() => setFormBuka(false)}>
-              <FormBukaQr p={p} busy={busy} onBuka={(menitBerlaku) => aksi('buka', { berlaku_menit: menitBerlaku })} />
-            </Modal>
-          )}
+          <p className="field-hint">{p.alasan_buka}</p>
         </>
       ) : (
         <>
@@ -253,7 +347,7 @@ function PanelQr({ data, busy, aksi, onLayarPenuh, qrUrl, sisa }) {
         <p className="field-hint">
           {p.bisa_manual
             ? 'Kehadiran bisa dicatat atau diubah manual kapan saja pada daftar peserta.'
-            : 'Pencatatan manual tersedia mulai hari pertemuan.'}
+            : (p.alasan_manual || 'Pencatatan manual tersedia mulai hari pertemuan.')}
         </p>
       )}
     </section>
@@ -271,6 +365,11 @@ function PresensiPertemuanPage() {
   const [konfirmasiTutup, setKonfirmasiTutup] = useState(false);
   const [terpilih, setTerpilih] = useState(() => new Set()); // id_pendaftaran yang dicentang
   const [statusMassal, setStatusMassal] = useState('hadir');
+  const [cari, setCari] = useState('');
+  const [filterStatus, setFilterStatus] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [unduhPdfBusy, setUnduhPdfBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -286,32 +385,69 @@ function PresensiPertemuanPage() {
     setData(null);
     setDraf({});
     setTerpilih(new Set());
+    setCari('');
+    setFilterStatus('semua');
+    setPage(1);
     load();
   }, [load]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [cari, filterStatus]);
+
   // Pantau hasil scan selama presensi dibuka (hanya saat tab terlihat)
   const dibuka = data?.pertemuan.status_presensi === 'dibuka';
+  const bisaKelolaQr = dibuka && data?.pertemuan.milik_saya !== false;
   useEffect(() => {
     if (!dibuka) return undefined;
     const t = setInterval(() => document.visibilityState === 'visible' && load(), INTERVAL_PANTAU);
     return () => clearInterval(t);
   }, [dibuka, load]);
 
-  const qrUrl = useQrDataUrl(dibuka ? data.pertemuan.token_qr : null);
+  const qrUrl = useQrDataUrl(bisaKelolaQr ? data.pertemuan.token_qr : null);
   // Hitung mundur masa berlaku; saat habis, muat ulang (server menutup sesi & mengisi alpha)
   const sisa = useSisaDetik(dibuka ? data.pertemuan.waktu_tutup_presensi : null, () => { setLayarPenuh(false); load(); });
 
   const jumlahUbah = Object.keys(draf).length;
+
+  useEffect(() => {
+    if (!jumlahUbah) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [jumlahUbah]);
+
   const statusTampil = useCallback(
-    (d) => (Object.prototype.hasOwnProperty.call(draf, d.id_pendaftaran) ? draf[d.id_pendaftaran] : d.status),
+    (d) => (Object.prototype.hasOwnProperty.call(draf, d.id_pendaftaran) ? draf[d.id_pendaftaran] : (d.status || 'alpha')),
     [draf],
   );
   const ringkasTampil = useMemo(() => {
     if (!data) return null;
-    const r = { total: data.peserta.length, hadir: 0, izin: 0, alpha: 0, belum: 0 };
-    for (const d of data.peserta) r[statusTampil(d) ?? 'belum'] += 1;
+    const r = { total: data.peserta.length, hadir: 0, izin: 0, sakit: 0, alpha: 0 };
+    for (const d of data.peserta) r[statusTampil(d)] += 1;
     return r;
   }, [data, statusTampil]);
+
+  const pesertaTersaring = useMemo(() => {
+    if (!data) return [];
+    const q = cari.trim().toLowerCase();
+    return data.peserta.filter((d) => {
+      if (filterStatus !== 'semua' && statusTampil(d) !== filterStatus) return false;
+      if (!q) return true;
+      return (
+        d.nama_lengkap.toLowerCase().includes(q)
+        || (d.nim || '').toLowerCase().includes(q)
+      );
+    });
+  }, [data, cari, filterStatus, statusTampil]);
+
+  const pesertaHalaman = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return pesertaTersaring.slice(start, start + pageSize);
+  }, [pesertaTersaring, page, pageSize]);
 
   /** Ubah status (draf) untuk satu atau beberapa peserta; status null = belum tercatat. */
   const ubahStatus = (ids, status) => {
@@ -332,12 +468,44 @@ function PresensiPertemuanPage() {
     else next.add(id);
     return next;
   });
-  const centangSemua = () => setTerpilih((prev) => (
-    prev.size === data.peserta.length ? new Set() : new Set(data.peserta.map((d) => d.id_pendaftaran))
-  ));
+  const jumlahTerpilihHalaman = pesertaHalaman.filter((d) => terpilih.has(d.id_pendaftaran)).length;
+  const semuaHalamanTerpilih = pesertaHalaman.length > 0 && jumlahTerpilihHalaman === pesertaHalaman.length;
+  const centangSemua = () => setTerpilih((prev) => {
+    const next = new Set(prev);
+    if (semuaHalamanTerpilih) {
+      for (const d of pesertaHalaman) next.delete(d.id_pendaftaran);
+    } else {
+      for (const d of pesertaHalaman) next.add(d.id_pendaftaran);
+    }
+    return next;
+  });
   const terapkanMassal = () => {
-    ubahStatus([...terpilih], statusMassal === BELUM ? null : statusMassal);
+    ubahStatus([...terpilih], statusMassal);
     setTerpilih(new Set());
+  };
+
+  const unduhRekapPdf = async () => {
+    if (!data) return;
+    if (jumlahUbah > 0) {
+      toast.info('Simpan perubahan kehadiran terlebih dahulu agar laporan PDF menampilkan data terbaru.');
+      return;
+    }
+    setUnduhPdfBusy(true);
+    try {
+      const res = await api.get(`/presensi/pertemuan/${idPertemuan}/rekap-pdf`, { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const slug = data.pertemuan.kelas.nama_kelas.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kelas';
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-presensi-${slug}-pertemuan-${data.pertemuan.pertemuan_ke}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error('Gagal mengunduh laporan rekap presensi');
+    } finally {
+      setUnduhPdfBusy(false);
+    }
   };
 
   const simpan = async () => {
@@ -430,9 +598,19 @@ function PresensiPertemuanPage() {
               <h2 className="panel-title">Daftar kehadiran</h2>
               <p className="panel-sub">
                 <span className={`badge ${waktu.badge}`}>{waktu.label}</span>{' '}
+                {p.milik_saya === false && (
+                  <>
+                    <span className="badge badge-muted">Lihat saja · {p.pengajar || 'Dosen lain'}</span>{' '}
+                  </>
+                )}
                 {data.peserta.length} peserta terverifikasi
               </p>
             </div>
+            {data.peserta.length > 0 && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={unduhRekapPdf} disabled={unduhPdfBusy || busy}>
+                <Icon name="download" size={15} /> {unduhPdfBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap (PDF)'}
+              </button>
+            )}
           </header>
 
           <Ringkasan r={ringkasTampil} />
@@ -441,6 +619,30 @@ function PresensiPertemuanPage() {
             <EmptyState icon="users" title="Belum ada peserta" text="Peserta muncul setelah pembayarannya diverifikasi admin." />
           ) : (
             <>
+              <div className="presensi-filter-bar">
+                <div className="input-wrap">
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari nama atau NIM peserta..."
+                    value={cari}
+                    onChange={(e) => setCari(e.target.value)}
+                    aria-label="Cari peserta"
+                  />
+                </div>
+                <select
+                  className="input input-plain select"
+                  aria-label="Filter status kehadiran"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                >
+                  <option value="semua">Semua status ({data.peserta.length})</option>
+                  {PILIHAN.map((o) => (
+                    <option key={o} value={o}>{STATUS_KEHADIRAN[o].label} ({ringkasTampil[o]})</option>
+                  ))}
+                </select>
+              </div>
               {p.bisa_manual && terpilih.size > 0 && (
                 <div className="bulk-bar presensi-massal">
                   <span><strong>{terpilih.size}</strong> peserta dipilih</span>
@@ -448,73 +650,86 @@ function PresensiPertemuanPage() {
                     <label className="sr-only" htmlFor="status-massal">Ubah kehadiran terpilih menjadi</label>
                     <select id="status-massal" className="input select-sm" value={statusMassal} onChange={(e) => setStatusMassal(e.target.value)} disabled={busy}>
                       {PILIHAN.map((o) => <option key={o} value={o}>Tandai {STATUS_KEHADIRAN[o].label}</option>)}
-                      <option value={BELUM}>Kosongkan (belum tercatat)</option>
                     </select>
                     <button type="button" className="btn btn-primary btn-sm" onClick={terapkanMassal} disabled={busy}>Terapkan</button>
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setTerpilih(new Set())} disabled={busy}>Batal pilih</button>
                   </div>
                 </div>
               )}
-              <div className="table-wrap">
-                <table className="table presensi-table">
-                  <thead>
-                    <tr>
-                      <th className="col-pilih">
-                        <input
-                          type="checkbox"
-                          aria-label="Pilih semua peserta"
-                          checked={terpilih.size === data.peserta.length}
-                          ref={(el) => { if (el) el.indeterminate = terpilih.size > 0 && terpilih.size < data.peserta.length; }}
-                          onChange={centangSemua}
-                          disabled={!p.bisa_manual || busy}
-                        />
-                      </th>
-                      <th>Peserta</th>
-                      <th>Kehadiran</th>
-                      <th className="nowrap col-tercatat">Tercatat</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.peserta.map((d) => {
-                      const s = statusTampil(d);
-                      const berubah = Object.prototype.hasOwnProperty.call(draf, d.id_pendaftaran);
-                      const dipilih = terpilih.has(d.id_pendaftaran);
-                      return (
-                        <tr key={d.id_pendaftaran} className={`${berubah ? 'is-berubah' : ''}${dipilih ? ' is-dipilih' : ''}`}>
-                          <td className="col-pilih">
+              {pesertaTersaring.length === 0 ? (
+                <EmptyState icon="search" title="Peserta tidak ditemukan" text="Coba ubah kata kunci pencarian atau filter status kehadiran." />
+              ) : (
+                <>
+                  <div className="table-wrap presensi-table-wrap">
+                    <table className="table presensi-table">
+                      <thead>
+                        <tr>
+                          <th className="col-pilih">
                             <input
                               type="checkbox"
-                              aria-label={`Pilih ${d.nama_lengkap}`}
-                              checked={dipilih}
-                              onChange={() => centang(d.id_pendaftaran)}
+                              aria-label="Pilih semua peserta di halaman ini"
+                              checked={semuaHalamanTerpilih}
+                              ref={(el) => { if (el) el.indeterminate = jumlahTerpilihHalaman > 0 && !semuaHalamanTerpilih; }}
+                              onChange={centangSemua}
                               disabled={!p.bisa_manual || busy}
                             />
-                          </td>
-                          <td>
-                            <p className="cell-title">{d.nama_lengkap}</p>
-                            <p className="cell-sub">{d.nim || '—'}</p>
-                          </td>
-                          <td>
-                            <select
-                              className={`input select-sm status-select is-${s ?? 'belum'}`}
-                              aria-label={`Kehadiran ${d.nama_lengkap}`}
-                              value={s ?? BELUM}
-                              onChange={(e) => ubahStatus([d.id_pendaftaran], e.target.value === BELUM ? null : e.target.value)}
-                              disabled={!p.bisa_manual || busy}
-                            >
-                              <option value={BELUM}>— Belum tercatat —</option>
-                              {PILIHAN.map((o) => <option key={o} value={o}>{STATUS_KEHADIRAN[o].label}</option>)}
-                            </select>
-                          </td>
-                          <td className="nowrap cell-sub col-tercatat">
-                            {berubah ? 'Belum disimpan' : d.waktu ? `${waktuLengkap(d.waktu)}` : '—'}
-                          </td>
+                          </th>
+                          <th>Peserta</th>
+                          <th>Kehadiran</th>
+                          <th className="nowrap col-tercatat">Tercatat</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody>
+                        {pesertaHalaman.map((d) => {
+                          const s = statusTampil(d);
+                          const berubah = Object.prototype.hasOwnProperty.call(draf, d.id_pendaftaran);
+                          const dipilih = terpilih.has(d.id_pendaftaran);
+                          return (
+                            <tr key={d.id_pendaftaran} className={`${berubah ? 'is-berubah' : ''}${dipilih ? ' is-dipilih' : ''}`}>
+                              <td className="col-pilih">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Pilih ${d.nama_lengkap}`}
+                                  checked={dipilih}
+                                  onChange={() => centang(d.id_pendaftaran)}
+                                  disabled={!p.bisa_manual || busy}
+                                />
+                              </td>
+                              <td>
+                                <p className="cell-title">{d.nama_lengkap}</p>
+                                <p className="cell-sub">{d.nim || '—'}</p>
+                              </td>
+                              <td>
+                                <select
+                                  className={`input select-sm status-select is-${s}`}
+                                  aria-label={`Kehadiran ${d.nama_lengkap}`}
+                                  value={s}
+                                  onChange={(e) => ubahStatus([d.id_pendaftaran], e.target.value)}
+                                  disabled={!p.bisa_manual || busy}
+                                >
+                                  {PILIHAN.map((o) => <option key={o} value={o}>{STATUS_KEHADIRAN[o].label}</option>)}
+                                </select>
+                              </td>
+                              <td className="nowrap cell-sub col-tercatat">
+                                {berubah ? 'Belum disimpan' : d.waktu ? `${waktuLengkap(d.waktu)}` : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="presensi-pagination-wrap">
+                    <Pagination
+                      total={pesertaTersaring.length}
+                      page={page}
+                      pageSize={pageSize}
+                      onPageChange={setPage}
+                      onPageSizeChange={setPageSize}
+                    />
+                  </div>
+                </>
+              )}
               {p.bisa_manual && (
                 <footer className="presensi-simpan">
                   <span>{jumlahUbah ? `${jumlahUbah} perubahan belum disimpan` : 'Belum ada perubahan'}</span>
@@ -552,10 +767,8 @@ function PresensiPertemuanPage() {
           }
         >
           <p>
-            QR tidak bisa dipindai lagi dan <strong>tidak dapat dibuat ulang</strong>. {data.ringkasan.belum > 0
-              ? `${data.ringkasan.belum} peserta yang belum tercatat akan ditandai alpha.`
-              : 'Semua peserta sudah tercatat.'}{' '}
-            Anda tetap bisa mengubah kehadiran secara manual setelahnya.
+            QR saat ini akan langsung tidak berlaku. Peserta yang belum memindai tetap tercatat alpha.
+            Anda tetap dapat mengubah kehadiran secara manual, atau membuka ulang QR dengan token baru selama masih di hari pertemuan.
           </p>
         </Modal>
       )}
