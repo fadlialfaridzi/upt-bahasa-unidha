@@ -18,6 +18,7 @@ import ValidasiSertifikatPage from './pages/sertifikat/ValidasiSertifikatPage.js
 import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard.jsx';
 import SuperAdminUsersPage from './pages/dashboard/SuperAdminUsersPage.jsx';
 import SuperAdminOverrideToeflPage from './pages/dashboard/SuperAdminOverrideToeflPage.jsx';
+import SuperAdminMonitoringToeflPage from './pages/dashboard/SuperAdminMonitoringToeflPage.jsx';
 import AdminDashboard from './pages/dashboard/AdminDashboard.jsx';
 import DosenDashboard from './pages/dashboard/DosenDashboard.jsx';
 import MahasiswaDashboard from './pages/dashboard/MahasiswaDashboard.jsx';
@@ -69,6 +70,7 @@ function App() {
             <Route path="super-admin" element={<RoleRoute dashboard="superadmin"><SuperAdminDashboard /></RoleRoute>} />
             <Route path="super-admin/users" element={<RoleRoute dashboard="superadmin"><SuperAdminUsersPage /></RoleRoute>} />
             <Route path="super-admin/override-toefl" element={<RoleRoute dashboard="superadmin"><SuperAdminOverrideToeflPage /></RoleRoute>} />
+            <Route path="super-admin/monitoring-toefl" element={<RoleRoute dashboard="superadmin"><SuperAdminMonitoringToeflPage /></RoleRoute>} />
             <Route path="admin"       element={<RoleRoute dashboard="admin"><AdminDashboard /></RoleRoute>} />
             <Route path="admin/kelas" element={<RoleRoute dashboard="admin"><KelasAdminPage /></RoleRoute>} />
             <Route path="admin/kuesioner" element={<RoleRoute dashboard="admin"><KuesionerAdminPage /></RoleRoute>} />
