@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  getMateriKelas, unggahMateri, unduhMateri, hapusMateri, wajibPengampu, terimaBerkasMateri,
+  getMateriKelas, unggahMateri, unduhMateri, ubahMateri, hapusMateri, wajibPengampu, terimaBerkasMateri,
 } from '../controllers/materi.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
@@ -11,6 +11,7 @@ router.use(authenticate);
 router.get('/kelas/:idKelas', getMateriKelas);
 router.post('/kelas/:idKelas', wajibPengampu, terimaBerkasMateri, unggahMateri);
 router.get('/:id/unduh', unduhMateri);
+router.put('/:id', ubahMateri);
 router.delete('/:id', hapusMateri);
 
 export default router;

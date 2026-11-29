@@ -1,8 +1,9 @@
-// Komponen materi ruang kelas: formulir unggah (dosen), kartu berkas, dan unduhan lewat API.
-import { useRef, useState } from 'react';
+// Komponen materi ruang kelas: formulir unggah (dosen), kartu berkas, pratinjau, edit judul, dan unduhan lewat API.
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../services/api.js';
 import Icon from '../ui/Icon.jsx';
+import Modal from '../ui/Modal.jsx';
 
 export const ukuranTeks = (b) => {
   if (b === null || b === undefined) return 'berkas tidak ditemukan';
@@ -11,9 +12,18 @@ export const ukuranTeks = (b) => {
   return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 };
 
-const KELOMPOK_EKS = {
+export const KELOMPOK_EKS = {
   pdf: 'PDF', doc: 'DOC', docx: 'DOC', ppt: 'PPT', pptx: 'PPT', xls: 'XLS', xlsx: 'XLS',
   txt: 'TXT', jpg: 'IMG', jpeg: 'IMG', png: 'IMG', zip: 'ZIP', rar: 'ZIP', mp3: 'AUD', mp4: 'VID',
+};
+
+const MIME_PREVIEW = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  mp3: 'audio/mpeg',
+  mp4: 'video/mp4',
 };
 
 /** Unduh materi lewat API yang mengecek akses (bukan tautan publik). */
@@ -27,10 +37,41 @@ export async function unduhMateri(m) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Kartu berkas: label ekstensi berwarna, nama berkas, ukuran, tombol unduh (+ hapus untuk dosen). */
-export function BerkasMateri({ m, onHapus }) {
+/** Kartu berkas: label ekstensi berwarna, nama berkas, ukuran, pratinjau, unduh (+ edit/hapus untuk dosen). */
+export function BerkasMateri({ m, onUbah, onHapus }) {
   const [sibuk, setSibuk] = useState(false);
-  const kelompok = KELOMPOK_EKS[m.ekstensi] || (m.ekstensi || 'file').toUpperCase().slice(0, 4);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [memuatPreview, setMemuatPreview] = useState(false);
+  const [editBuka, setEditBuka] = useState(false);
+  const [judulBaru, setJudulBaru] = useState(m.judul);
+  const [simpanEdit, setSimpanEdit] = useState(false);
+
+  const eks = (m.ekstensi || '').toLowerCase();
+  const bisaPreview = Boolean(MIME_PREVIEW[eks]) && m.ukuran !== null;
+  const kelompok = KELOMPOK_EKS[eks] || (eks || 'file').toUpperCase().slice(0, 4);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  const tutupPreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+  };
+
+  const bukaPreview = async () => {
+    setMemuatPreview(true);
+    try {
+      const res = await api.get(`/materi/${m.id_materi}/unduh?inline=1`, { responseType: 'blob', timeout: 0 });
+      const blob = new Blob([res.data], { type: MIME_PREVIEW[eks] });
+      setPreviewUrl(URL.createObjectURL(blob));
+    } catch {
+      toast.error('Gagal memuat pratinjau materi');
+    } finally {
+      setMemuatPreview(false);
+    }
+  };
+
   const unduh = async () => {
     setSibuk(true);
     try {
@@ -41,24 +82,147 @@ export function BerkasMateri({ m, onHapus }) {
       setSibuk(false);
     }
   };
+
+  const kirimEdit = async (e) => {
+    e.preventDefault();
+    const bersih = judulBaru.trim();
+    if (bersih.length < 3) {
+      toast.error('Judul materi minimal 3 karakter');
+      return;
+    }
+    setSimpanEdit(true);
+    try {
+      await onUbah(m, bersih);
+      setEditBuka(false);
+    } finally {
+      setSimpanEdit(false);
+    }
+  };
+
   return (
-    <div className="berkas">
-      <span className={`materi-eks eks-${kelompok.toLowerCase()}`}>{kelompok}</span>
-      <div className="materi-info">
-        <strong>{m.judul}</strong>
-        <span>{m.nama_file} · {ukuranTeks(m.ukuran)}</span>
-      </div>
-      <div className="action-group">
-        <button type="button" className="btn btn-outline btn-sm" onClick={unduh} disabled={sibuk || m.ukuran === null}>
-          <Icon name="download" size={14} /> {sibuk ? 'Mengunduh...' : 'Unduh'}
-        </button>
-        {onHapus && (
-          <button type="button" className="icon-btn" onClick={() => onHapus(m)} aria-label={`Hapus ${m.judul}`}>
-            <Icon name="trash" size={16} />
+    <>
+      <div className="berkas">
+        <span className={`materi-eks eks-${kelompok.toLowerCase()}`}>{kelompok}</span>
+        <div className="materi-info">
+          <strong>{m.judul}</strong>
+          <span>{m.nama_file} · {ukuranTeks(m.ukuran)}</span>
+        </div>
+        <div className="action-group">
+          {bisaPreview && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={bukaPreview}
+              disabled={memuatPreview}
+              aria-label={`Pratinjau ${m.judul}`}
+            >
+              <Icon name="eye" size={14} /> {memuatPreview ? 'Memuat...' : 'Pratinjau'}
+            </button>
+          )}
+          <button type="button" className="btn btn-outline btn-sm" onClick={unduh} disabled={sibuk || m.ukuran === null}>
+            <Icon name="download" size={14} /> {sibuk ? 'Mengunduh...' : 'Unduh'}
           </button>
-        )}
+          {onUbah && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => { setJudulBaru(m.judul); setEditBuka(true); }}
+              aria-label={`Edit judul ${m.judul}`}
+            >
+              <Icon name="pencil" size={15} />
+            </button>
+          )}
+          {onHapus && (
+            <button type="button" className="icon-btn" onClick={() => onHapus(m)} aria-label={`Hapus ${m.judul}`}>
+              <Icon name="trash" size={16} />
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+
+      {previewUrl && (
+        <Modal
+          title={m.judul}
+          subtitle={`${m.nama_file} · ${ukuranTeks(m.ukuran)}`}
+          size="lg"
+          onClose={tutupPreview}
+          footer={
+            <>
+              <button type="button" className="btn btn-outline" onClick={tutupPreview}>Tutup</button>
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline"
+              >
+                <Icon name="eye" size={15} /> Buka di tab baru
+              </a>
+              <button type="button" className="btn btn-primary" onClick={unduh} disabled={sibuk}>
+                <Icon name="download" size={15} /> {sibuk ? 'Mengunduh...' : 'Unduh berkas'}
+              </button>
+            </>
+          }
+        >
+          {eks === 'pdf' ? (
+            <iframe
+              className="materi-preview-frame"
+              src={`${previewUrl}#navpanes=0&view=FitH`}
+              title={`Pratinjau ${m.judul}`}
+            />
+          ) : eks === 'mp3' ? (
+            <div className="materi-preview-media-wrap">
+              <audio className="materi-preview-audio" controls autoPlay src={previewUrl} />
+            </div>
+          ) : eks === 'mp4' ? (
+            <div className="materi-preview-media-wrap">
+              <video className="materi-preview-video" controls src={previewUrl} />
+            </div>
+          ) : (
+            <div className="materi-preview-img-wrap">
+              <img className="materi-preview-img" src={previewUrl} alt={m.judul} />
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {editBuka && (
+        <Modal
+          title="Ubah judul materi"
+          subtitle={m.nama_file}
+          size="sm"
+          busy={simpanEdit}
+          onClose={() => setEditBuka(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn-outline" onClick={() => setEditBuka(false)} disabled={simpanEdit}>Batal</button>
+              <button
+                type="submit"
+                form={`form-edit-materi-${m.id_materi}`}
+                className="btn btn-primary"
+                disabled={simpanEdit || judulBaru.trim().length < 3}
+              >
+                {simpanEdit ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </>
+          }
+        >
+          <form id={`form-edit-materi-${m.id_materi}`} onSubmit={kirimEdit}>
+            <div className="field">
+              <label className="field-label" htmlFor={`edit-judul-materi-${m.id_materi}`}>Judul materi</label>
+              <input
+                id={`edit-judul-materi-${m.id_materi}`}
+                className="input input-plain"
+                value={judulBaru}
+                maxLength={150}
+                onChange={(e) => setJudulBaru(e.target.value)}
+                disabled={simpanEdit}
+                autoFocus
+              />
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -127,7 +291,7 @@ export function FormUnggahMateri({ idKelas, batas, onSelesai }) {
         <label className="field-label" htmlFor="judul-materi">Judul materi</label>
         <input
           id="judul-materi"
-          className="input"
+          className="input input-plain"
           value={judul}
           maxLength={150}
           onChange={(e) => { setJudul(e.target.value); setError(''); }}
@@ -144,7 +308,6 @@ export function FormUnggahMateri({ idKelas, batas, onSelesai }) {
       <button type="submit" className="btn btn-primary btn-block" disabled={sibuk}>
         <Icon name="upload" size={16} /> {sibuk ? `Mengunggah ${progres}%` : 'Unggah & bagikan ke kelas'}
       </button>
-      <p className="field-hint">Peserta kelas mendapat notifikasi saat materi diunggah.</p>
     </form>
   );
 }

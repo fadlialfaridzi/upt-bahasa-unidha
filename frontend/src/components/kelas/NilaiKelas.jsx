@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../services/api.js';
 import Icon from '../ui/Icon.jsx';
+import Pagination from '../ui/Pagination.jsx';
 import { EmptyState } from '../dashboard/Widgets.jsx';
 import { Meter } from '../dashboard/Pelatihan.jsx';
 import { statusEvaluasi } from '../../config/pelatihan.js';
@@ -52,6 +53,8 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
   const [cari, setCari] = useState('');
   const [filterTab, setFilterTab] = useState('semua');
   const [urutan, setUrutan] = useState('nama');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [gagal, setGagal] = useState(false);
@@ -89,6 +92,10 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
     loadDetail();
   }, [loadDetail]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [cari, filterTab, urutan, idKelas]);
+
   const berubahIds = useMemo(() => {
     if (!detail) return new Set();
     const s = new Set();
@@ -105,6 +112,16 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
     }
     return s;
   }, [detail, draft]);
+
+  useEffect(() => {
+    if (berubahIds.size === 0) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [berubahIds.size]);
 
   const ringkasanLive = useMemo(() => {
     if (!detail) return null;
@@ -226,16 +243,21 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
     return next;
   });
 
-  const semuaTampilTerpilih = pesertaTampil.length > 0 && pesertaTampil.every((p) => terpilih.has(p.id_pendaftaran));
-  const sebagianTampilTerpilih = pesertaTampil.some((p) => terpilih.has(p.id_pendaftaran)) && !semuaTampilTerpilih;
+  const pesertaHalaman = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return pesertaTampil.slice(start, start + pageSize);
+  }, [pesertaTampil, page, pageSize]);
+
+  const semuaTampilTerpilih = pesertaHalaman.length > 0 && pesertaHalaman.every((p) => terpilih.has(p.id_pendaftaran));
+  const sebagianTampilTerpilih = pesertaHalaman.some((p) => terpilih.has(p.id_pendaftaran)) && !semuaTampilTerpilih;
 
   const centangSemuaTampil = () => {
     setTerpilih((prev) => {
       const next = new Set(prev);
       if (semuaTampilTerpilih) {
-        for (const p of pesertaTampil) next.delete(p.id_pendaftaran);
+        for (const p of pesertaHalaman) next.delete(p.id_pendaftaran);
       } else {
-        for (const p of pesertaTampil) next.add(p.id_pendaftaran);
+        for (const p of pesertaHalaman) next.add(p.id_pendaftaran);
       }
       return next;
     });
@@ -520,14 +542,14 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
         />
       ) : (
         <>
-          <div className="table-wrap">
+          <div className="table-wrap presensi-table-wrap">
             <table className="table presensi-table">
               <thead>
                 <tr>
                   <th className="col-pilih">
                     <input
                       type="checkbox"
-                      aria-label="Pilih semua peserta yang ditampilkan"
+                      aria-label="Pilih semua peserta di halaman ini"
                       checked={semuaTampilTerpilih}
                       ref={(el) => { if (el) el.indeterminate = sebagianTampilTerpilih; }}
                       onChange={centangSemuaTampil}
@@ -543,7 +565,7 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
                 </tr>
               </thead>
               <tbody>
-                {pesertaTampil.map((p) => {
+                {pesertaHalaman.map((p) => {
                   const d = draft[p.id_pendaftaran] || {
                     nilai_pretest: toStr(p.nilai_pretest),
                     nilai_akhir: toStr(p.nilai_akhir),
@@ -651,6 +673,16 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="presensi-pagination-wrap">
+            <Pagination
+              total={pesertaTampil.length}
+              page={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </div>
 
           <footer className="presensi-simpan">

@@ -689,22 +689,32 @@ export const scanPresensiMahasiswa = async (req, res) => {
       },
     });
 
-    if (presensiAda) {
+    if (presensiAda && presensiAda.status !== 'alpha') {
       return res.status(409).json({
         message: `Anda sudah tercatat ${presensiAda.status.toUpperCase()} pada pertemuan ke-${pertemuan.pertemuan_ke} kelas ${pertemuan.kelas_pelatihan.nama_kelas}.`,
         data: presensiAda,
       });
     }
 
-    // Catat presensi hadir
-    const presensiBaru = await prisma.presensi.create({
-      data: {
-        id_pertemuan: pertemuan.id_pertemuan,
-        id_pendaftaran: pendaftaran.id_pendaftaran,
-        status: 'hadir',
-        waktu_scan: new Date(),
-      },
-    });
+    // Catat presensi hadir (atau perbarui dari alpha bila dosen membuka ulang QR di hari yang sama)
+    const presensiBaru = presensiAda
+      ? await prisma.presensi.update({
+        where: {
+          id_pertemuan_id_pendaftaran: {
+            id_pertemuan: pertemuan.id_pertemuan,
+            id_pendaftaran: pendaftaran.id_pendaftaran,
+          },
+        },
+        data: { status: 'hadir', waktu_scan: new Date() },
+      })
+      : await prisma.presensi.create({
+        data: {
+          id_pertemuan: pertemuan.id_pertemuan,
+          id_pendaftaran: pendaftaran.id_pendaftaran,
+          status: 'hadir',
+          waktu_scan: new Date(),
+        },
+      });
 
     res.status(201).json({
       message: `Presensi berhasil! Anda tercatat HADIR pada pertemuan ke-${pertemuan.pertemuan_ke} (${pertemuan.kelas_pelatihan.nama_kelas}).`,

@@ -67,8 +67,13 @@ export const wajibPengampu = async (req, res, next) => {
   try {
     const idKelas = parseId(req.params.idKelas);
     if (!idKelas) return res.status(400).json({ message: 'ID kelas tidak valid' });
+    const kelas = await prisma.kelas_pelatihan.findUnique({ where: { id_kelas: idKelas }, select: { status: true } });
+    if (!kelas) return res.status(404).json({ message: 'Kelas tidak ditemukan' });
     if ((await aksesKelas(req.user, idKelas)) !== 'kelola') {
       return res.status(403).json({ message: 'Hanya dosen pengampu kelas ini yang dapat mengunggah materi' });
+    }
+    if (kelas.status === 'dibatalkan') {
+      return res.status(409).json({ message: 'Kelas dibatalkan, materi tidak dapat diunggah' });
     }
     req.idKelas = idKelas;
     next();
@@ -155,7 +160,10 @@ async function materiDenganAkses(req, res) {
     res.status(400).json({ message: 'ID materi tidak valid' });
     return {};
   }
-  const m = await prisma.materi.findUnique({ where: { id_materi: id } });
+  const m = await prisma.materi.findUnique({
+    where: { id_materi: id },
+    include: { kelas_pelatihan: { select: { status: true } } },
+  });
   if (!m) {
     res.status(404).json({ message: 'Materi tidak ditemukan' });
     return {};
@@ -178,7 +186,40 @@ export const unduhMateri = async (req, res, next) => {
       return res.status(404).json({ message: 'Berkas materi tidak ditemukan' });
     }
     res.set('Cache-Control', 'private, no-store');
+    if (req.query.inline === '1') {
+      res.set('Content-Disposition', `inline; filename="${encodeURIComponent(namaAsli(m.file_path))}"`);
+      return res.sendFile(file);
+    }
     res.download(file, namaAsli(m.file_path));
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PUT /api/materi/:id  body: { judul }
+export const ubahMateri = async (req, res, next) => {
+  try {
+    const { m, akses } = await materiDenganAkses(req, res);
+    if (!m) return;
+    if (akses !== 'kelola') return res.status(403).json({ message: 'Hanya dosen pengampu yang dapat mengubah materi' });
+    if (m.kelas_pelatihan?.status === 'dibatalkan') {
+      return res.status(409).json({ message: 'Kelas dibatalkan, materi tidak dapat diubah' });
+    }
+    const judul = String(req.body?.judul ?? '').trim();
+    if (judul.length < 3 || judul.length > MAKS_JUDUL) {
+      return res.status(400).json({ message: `Judul materi wajib diisi (3–${MAKS_JUDUL} karakter)` });
+    }
+    const diperbarui = await prisma.$transaction(async (tx) => {
+      const updated = await tx.materi.update({ where: { id_materi: m.id_materi }, data: { judul } });
+      await catatAudit(tx, req, {
+        aksi: 'ubah_materi',
+        entitas: 'materi',
+        idEntitas: m.id_materi,
+        detail: { id_kelas: m.id_kelas, judul_lama: m.judul, judul_baru: judul },
+      });
+      return updated;
+    });
+    res.json({ message: 'Judul materi diperbarui', data: toResponse(diperbarui) });
   } catch (err) {
     next(err);
   }
@@ -190,6 +231,9 @@ export const hapusMateri = async (req, res, next) => {
     const { m, akses } = await materiDenganAkses(req, res);
     if (!m) return;
     if (akses !== 'kelola') return res.status(403).json({ message: 'Hanya dosen pengampu yang dapat menghapus materi' });
+    if (m.kelas_pelatihan?.status === 'dibatalkan') {
+      return res.status(409).json({ message: 'Kelas dibatalkan, materi tidak dapat dihapus' });
+    }
     await prisma.$transaction(async (tx) => {
       await tx.materi.delete({ where: { id_materi: m.id_materi } });
       await catatAudit(tx, req, { aksi: 'hapus_materi', entitas: 'materi', idEntitas: m.id_materi, detail: { id_kelas: m.id_kelas, judul: m.judul } });

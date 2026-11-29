@@ -19,8 +19,10 @@ import crypto from 'crypto';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { fmtJam, fmtTanggal, namaHari, sekarangWIB, statusWaktu } from '../utils/waktu.js';
+import { buatPdfRekapKelas, buatPdfRekapPresensi } from '../services/rekap-presensi-pdf.service.js';
+import { aksesKelas } from '../services/ruang-kelas.service.js';
 
-const STATUS_KEHADIRAN = ['hadir', 'izin', 'alpha'];
+const STATUS_KEHADIRAN = ['hadir', 'izin', 'sakit', 'alpha'];
 const JAM = 3600000;
 export const BERLAKU_MIN = 1; // menit
 export const BERLAKU_MAKS = 240; // menit (4 jam)
@@ -42,9 +44,33 @@ const akhirHariWIB = (tanggal) => new Date(tanggal.getTime() + 24 * JAM - 7 * JA
 
 const includePertemuan = {
   kelas_pelatihan: { select: { id_kelas: true, nama_kelas: true, jenis_pelatihan: true, tipe_kelas: true, status: true } },
+  pengajar: { select: { nama_lengkap: true } },
 };
 
-/** Ambil pertemuan milik dosen yang login; kirim respons error dan kembalikan null bila tidak boleh. */
+/** Ambil pertemuan yang boleh dilihat dosen (pengampu pertemuan itu sendiri, atau rekan pengampu di kelas yang sama). */
+async function pertemuanDapatDilihatDosen(req, res, db = prisma) {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(400).json({ message: 'ID pertemuan tidak valid' });
+    return null;
+  }
+  const p = await db.pertemuan_kelas.findUnique({ where: { id_pertemuan: id }, include: includePertemuan });
+  if (!p) {
+    res.status(404).json({ message: 'Pertemuan tidak ditemukan' });
+    return null;
+  }
+  if (p.id_pengajar === req.user.id) {
+    return { p, milikSaya: true };
+  }
+  const akses = await aksesKelas(db, req.user, p.id_kelas);
+  if (akses === 'kelola') {
+    return { p, milikSaya: false };
+  }
+  res.status(403).json({ message: 'Anda bukan pengajar di kelas ini' });
+  return null;
+}
+
+/** Ambil pertemuan milik dosen yang login (untuk aksi ubah/kelola); kirim error bila bukan pengampunya. */
 async function pertemuanMilikDosen(req, res, db = prisma) {
   const id = parseId(req.params.id);
   if (!id) {
@@ -97,28 +123,37 @@ async function finalisasiJikaLewat(p) {
 
 /** Aturan aksi yang boleh dilakukan pada pertemuan saat ini. */
 function aturan(p, now) {
+  if (p.kelas_pelatihan?.status === 'dibatalkan') {
+    return {
+      bisa_buka: false,
+      alasan_buka: 'Kelas dibatalkan, presensi tidak dapat dibuka',
+      bisa_manual: false,
+      alasan_manual: 'Kelas dibatalkan, kehadiran tidak dapat dicatat',
+    };
+  }
   const hariIni = now.tanggal.getTime();
   const tgl = p.tanggal.getTime();
   let alasanBuka = null;
   if (p.status_presensi === 'dibuka') alasanBuka = 'QR presensi sedang berlaku';
-  else if (p.token_qr) alasanBuka = 'QR pertemuan ini sudah pernah dibuat dan masa berlakunya telah berakhir. Koreksi kehadiran secara manual.';
   else if (tgl < hariIni) alasanBuka = 'Pertemuan sudah lewat. Catat kehadiran secara manual.';
   else if (tgl > hariIni) alasanBuka = 'Presensi QR baru bisa dibuka pada hari pertemuan';
+  const bisaManual = tgl <= hariIni;
   return {
     bisa_buka: alasanBuka === null,
     alasan_buka: alasanBuka,
     // Input manual boleh untuk pertemuan hari ini atau yang sudah lewat
-    bisa_manual: tgl <= hariIni,
+    bisa_manual: bisaManual,
+    alasan_manual: bisaManual ? null : 'Kehadiran belum bisa dicatat karena pertemuan belum berlangsung',
   };
 }
 
-async function bentukDetail(p) {
+async function bentukDetail(p, { milikSaya = true } = {}) {
   const now = sekarangWIB();
   const [peserta, presensi, saudara] = await Promise.all([
     pesertaKelas(prisma, p.id_kelas),
     prisma.presensi.findMany({ where: { id_pertemuan: p.id_pertemuan }, select: { id_pendaftaran: true, status: true, waktu_scan: true } }),
     prisma.pertemuan_kelas.findMany({
-      where: { id_kelas: p.id_kelas, id_pengajar: p.id_pengajar },
+      where: { id_kelas: p.id_kelas },
       select: { id_pertemuan: true, pertemuan_ke: true },
       orderBy: { pertemuan_ke: 'asc' },
     }),
@@ -130,18 +165,28 @@ async function bentukDetail(p) {
       id_pendaftaran: d.id_pendaftaran,
       nama_lengkap: d.pengguna.nama_lengkap,
       nim: d.pengguna.nim,
-      status: c?.status ?? null,
+      status: c?.status ?? 'alpha',
       waktu: c?.waktu_scan ?? null,
     };
   });
   const hitung = (s) => daftar.filter((d) => d.status === s).length;
   const idx = saudara.findIndex((x) => x.id_pertemuan === p.id_pertemuan);
+  const hakAksi = milikSaya
+    ? aturan(p, now)
+    : {
+      bisa_buka: false,
+      alasan_buka: `Pertemuan ini diampu oleh ${p.pengajar?.nama_lengkap || 'dosen lain'} (mode lihat saja).`,
+      bisa_manual: false,
+      alasan_manual: 'Hanya dosen pengampu pertemuan ini yang dapat mencatat atau mengubah kehadiran.',
+    };
 
   return {
     pertemuan: {
       id_pertemuan: p.id_pertemuan,
       id_kelas: p.id_kelas,
       kelas: p.kelas_pelatihan,
+      pengajar: p.pengajar?.nama_lengkap || null,
+      milik_saya: milikSaya,
       pertemuan_ke: p.pertemuan_ke,
       tanggal: fmtTanggal(p.tanggal),
       hari: namaHari(p.tanggal),
@@ -153,14 +198,14 @@ async function bentukDetail(p) {
       status_presensi: p.status_presensi,
       waktu_buka_presensi: p.waktu_buka_presensi,
       waktu_tutup_presensi: p.waktu_tutup_presensi,
-      // Token hanya dikirim saat sesi dibuka, untuk ditampilkan sebagai QR
-      token_qr: p.status_presensi === 'dibuka' ? p.token_qr : null,
+      // Token hanya dikirim ke pengampu pertemuan saat sesi dibuka
+      token_qr: milikSaya && p.status_presensi === 'dibuka' ? p.token_qr : null,
       qr_pernah_dibuat: Boolean(p.token_qr),
       berlaku: { min: BERLAKU_MIN, maks: BERLAKU_MAKS, akhir_hari: akhirHariWIB(p.tanggal) },
-      ...aturan(p, now),
+      ...hakAksi,
     },
     peserta: daftar,
-    ringkasan: { total: daftar.length, hadir: hitung('hadir'), izin: hitung('izin'), alpha: hitung('alpha'), belum: hitung(null) },
+    ringkasan: { total: daftar.length, hadir: hitung('hadir'), izin: hitung('izin'), sakit: hitung('sakit'), alpha: hitung('alpha') },
     navigasi: {
       sebelumnya: idx > 0 ? saudara[idx - 1].id_pertemuan : null,
       berikutnya: idx >= 0 && idx < saudara.length - 1 ? saudara[idx + 1].id_pertemuan : null,
@@ -170,18 +215,146 @@ async function bentukDetail(p) {
   };
 }
 
-async function kirimDetail(res, id, extra = {}) {
+async function kirimDetail(res, id, extra = {}, opts = {}) {
   const p = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: id }, include: includePertemuan });
-  res.json({ ...extra, data: await bentukDetail(p) });
+  res.json({ ...extra, data: await bentukDetail(p, opts) });
 }
 
 // GET /api/presensi/pertemuan/:id
 export const getPresensiPertemuan = async (req, res, next) => {
   try {
-    const p = await pertemuanMilikDosen(req, res);
-    if (!p) return;
-    await finalisasiJikaLewat(p);
-    await kirimDetail(res, p.id_pertemuan);
+    const akses = await pertemuanDapatDilihatDosen(req, res);
+    if (!akses) return;
+    await finalisasiJikaLewat(akses.p);
+    await kirimDetail(res, akses.p.id_pertemuan, {}, { milikSaya: akses.milikSaya });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/presensi/pertemuan/:id/rekap-pdf
+export const unduhRekapPresensiPdf = async (req, res, next) => {
+  try {
+    const akses = await pertemuanDapatDilihatDosen(req, res);
+    if (!akses) return;
+    await finalisasiJikaLewat(akses.p);
+    const segar = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: akses.p.id_pertemuan }, include: includePertemuan });
+    const detail = await bentukDetail(segar, { milikSaya: akses.milikSaya });
+    const pdfBuffer = await buatPdfRekapPresensi({
+      ...detail,
+      nama_pengajar: segar.pengajar?.nama_lengkap || '—',
+    });
+    const slug = segar.kelas_pelatihan.nama_kelas.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kelas';
+    const filename = `rekap-presensi-${slug}-pertemuan-${segar.pertemuan_ke}.pdf`;
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="${filename}"`);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/presensi/kelas/:idKelas/rekap-pdf
+export const unduhRekapKelasPdf = async (req, res, next) => {
+  try {
+    const idKelas = parseId(req.params.idKelas);
+    if (!idKelas) return res.status(400).json({ message: 'ID kelas tidak valid' });
+
+    const kelas = await prisma.kelas_pelatihan.findUnique({
+      where: { id_kelas: idKelas },
+      select: { id_kelas: true, nama_kelas: true, jenis_pelatihan: true, tipe_kelas: true, status: true },
+    });
+    if (!kelas) return res.status(404).json({ message: 'Kelas tidak ditemukan' });
+
+    const akses = await aksesKelas(prisma, req.user, idKelas);
+    if (akses !== 'kelola') {
+      return res.status(403).json({ message: 'Hanya dosen pengampu kelas ini yang dapat mengunduh rekap kelas' });
+    }
+
+    const pertemuanAwal = await prisma.pertemuan_kelas.findMany({
+      where: { id_kelas: idKelas },
+      include: { pengajar: { select: { nama_lengkap: true } } },
+      orderBy: { pertemuan_ke: 'asc' },
+    });
+
+    for (const p of pertemuanAwal) {
+      await finalisasiJikaLewat(p);
+    }
+
+    const [pertemuan, peserta, semuaPresensi, pencetak] = await Promise.all([
+      prisma.pertemuan_kelas.findMany({
+        where: { id_kelas: idKelas },
+        include: { pengajar: { select: { nama_lengkap: true } } },
+        orderBy: { pertemuan_ke: 'asc' },
+      }),
+      pesertaKelas(prisma, idKelas),
+      prisma.presensi.findMany({
+        where: { pertemuan_kelas: { id_kelas: idKelas } },
+        select: { id_pertemuan: true, id_pendaftaran: true, status: true },
+      }),
+      prisma.pengguna.findUnique({
+        where: { id_pengguna: req.user.id },
+        select: { nama_lengkap: true },
+      }),
+    ]);
+
+    const now = sekarangWIB();
+    const hariIni = now.tanggal.getTime();
+    const petaStatus = new Map(semuaPresensi.map((x) => [`${x.id_pertemuan}:${x.id_pendaftaran}`, x.status]));
+    const sesiTercatat = pertemuan.filter((p) => Boolean(p.status_presensi) || p.tanggal.getTime() <= hariIni);
+
+    const daftarPeserta = peserta.map((d) => {
+      const perPertemuan = {};
+      let hadir = 0;
+      let izin = 0;
+      let sakit = 0;
+      let alpha = 0;
+
+      for (const p of pertemuan) {
+        const sudahBerjalan = Boolean(p.status_presensi) || p.tanggal.getTime() <= hariIni;
+        if (!sudahBerjalan) {
+          perPertemuan[p.id_pertemuan] = null;
+          continue;
+        }
+        const st = petaStatus.get(`${p.id_pertemuan}:${d.id_pendaftaran}`) || 'alpha';
+        perPertemuan[p.id_pertemuan] = st;
+        if (st === 'hadir') hadir += 1;
+        else if (st === 'izin') izin += 1;
+        else if (st === 'sakit') sakit += 1;
+        else alpha += 1;
+      }
+
+      const persen = sesiTercatat.length > 0 ? Math.round((hadir / sesiTercatat.length) * 100) : null;
+      return {
+        id_pendaftaran: d.id_pendaftaran,
+        nama_lengkap: d.pengguna.nama_lengkap,
+        nim: d.pengguna.nim,
+        per_pertemuan: perPertemuan,
+        hadir,
+        izin,
+        sakit,
+        alpha,
+        persen,
+      };
+    });
+
+    const pengajarList = Array.from(new Set(pertemuan.map((p) => p.pengajar?.nama_lengkap).filter(Boolean)));
+    const pdfBuffer = await buatPdfRekapKelas({
+      kelas,
+      pengajarList,
+      pertemuan,
+      peserta: daftarPeserta,
+      totalSesi: sesiTercatat.length,
+      namaPencetak: pencetak?.nama_lengkap || null,
+    });
+
+    const slug = kelas.nama_kelas.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kelas';
+    const filename = `rekap-presensi-kelas-${slug}.pdf`;
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="${filename}"`);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(pdfBuffer);
   } catch (err) {
     next(err);
   }
@@ -193,7 +366,7 @@ export const bukaPresensi = async (req, res, next) => {
     const p = await pertemuanMilikDosen(req, res);
     if (!p) return;
     await finalisasiJikaLewat(p);
-    const segar = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: p.id_pertemuan } });
+    const segar = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: p.id_pertemuan }, include: includePertemuan });
     const a = aturan(segar, sekarangWIB());
     if (!a.bisa_buka) return res.status(409).json({ message: a.alasan_buka });
 
@@ -207,24 +380,33 @@ export const bukaPresensi = async (req, res, next) => {
       return res.status(400).json({ message: 'Masa berlaku QR tidak boleh melewati pukul 23.59 WIB hari pertemuan' });
     }
 
-    // Klaim atomik: hanya berhasil bila QR belum pernah dibuat (mencegah klik ganda membuat 2 QR)
+    const bukaUlang = Boolean(segar.token_qr);
+    // Klaim atomik: hanya berhasil bila sesi sedang tidak dibuka (mencegah klik ganda).
+    // Membuka ulang di hari yang sama selalu menghasilkan token baru sehingga QR lama hangus.
     const diklaim = await prisma.$transaction(async (tx) => {
       const { count } = await tx.pertemuan_kelas.updateMany({
-        where: { id_pertemuan: p.id_pertemuan, token_qr: null },
+        where: {
+          id_pertemuan: p.id_pertemuan,
+          OR: [{ status_presensi: null }, { status_presensi: 'ditutup' }],
+        },
         data: { status_presensi: 'dibuka', token_qr: buatToken(), waktu_buka_presensi: now, waktu_tutup_presensi: batas },
       });
       if (count) {
         await catatAudit(tx, req, {
-          aksi: 'buka_presensi',
+          aksi: bukaUlang ? 'buka_ulang_presensi' : 'buka_presensi',
           entitas: 'pertemuan_kelas',
           idEntitas: p.id_pertemuan,
-          detail: { id_kelas: p.id_kelas, pertemuan_ke: p.pertemuan_ke, berlaku_menit: menitBerlaku },
+          detail: { id_kelas: p.id_kelas, pertemuan_ke: p.pertemuan_ke, berlaku_menit: menitBerlaku, buka_ulang: bukaUlang },
         });
       }
       return count;
     });
-    if (!diklaim) return res.status(409).json({ message: 'QR pertemuan ini sudah dibuat' });
-    await kirimDetail(res, p.id_pertemuan, { message: `QR presensi dibuat, berlaku ${menitBerlaku} menit.` });
+    if (!diklaim) return res.status(409).json({ message: 'QR presensi sedang berlaku' });
+    await kirimDetail(res, p.id_pertemuan, {
+      message: bukaUlang
+        ? `QR presensi dibuka ulang dengan token baru, berlaku ${menitBerlaku} menit.`
+        : `QR presensi dibuat, berlaku ${menitBerlaku} menit.`,
+    });
   } catch (err) {
     next(err);
   }
@@ -250,15 +432,16 @@ export const tutupPresensi = async (req, res, next) => {
   }
 };
 
-// PUT /api/presensi/pertemuan/:id  body: { daftar: [{ id_pendaftaran, status: 'hadir'|'izin'|'alpha'|null }] }
+// PUT /api/presensi/pertemuan/:id  body: { daftar: [{ id_pendaftaran, status: 'hadir'|'izin'|'sakit'|'alpha'|null }] }
 export const simpanPresensiManual = async (req, res, next) => {
   try {
     const p = await pertemuanMilikDosen(req, res);
     if (!p) return;
     await finalisasiJikaLewat(p);
-    const segar = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: p.id_pertemuan } });
-    if (!aturan(segar, sekarangWIB()).bisa_manual) {
-      return res.status(409).json({ message: 'Kehadiran belum bisa dicatat karena pertemuan belum berlangsung' });
+    const segar = await prisma.pertemuan_kelas.findUnique({ where: { id_pertemuan: p.id_pertemuan }, include: includePertemuan });
+    const a = aturan(segar, sekarangWIB());
+    if (!a.bisa_manual) {
+      return res.status(409).json({ message: a.alasan_manual || 'Kehadiran belum bisa dicatat karena pertemuan belum berlangsung' });
     }
 
     const daftar = req.body?.daftar;
@@ -269,7 +452,7 @@ export const simpanPresensiManual = async (req, res, next) => {
       const id = parseId(item?.id_pendaftaran);
       if (!id || !valid.has(id)) return res.status(400).json({ message: 'Ada peserta yang tidak terdaftar di kelas ini' });
       if (sudah.has(id)) return res.status(400).json({ message: 'Peserta tidak boleh muncul dua kali' });
-      if (item.status !== null && !STATUS_KEHADIRAN.includes(item.status)) return res.status(400).json({ message: 'Status kehadiran tidak valid' });
+      if (!STATUS_KEHADIRAN.includes(item.status)) return res.status(400).json({ message: 'Status kehadiran tidak valid' });
       sudah.add(id);
     }
 

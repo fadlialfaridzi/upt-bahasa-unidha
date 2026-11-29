@@ -6,9 +6,10 @@ import api from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState } from '../../../components/dashboard/Widgets.jsx';
 import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
-import { BerkasMateri, FormUnggahMateri } from '../../../components/kelas/MateriKelas.jsx';
+import { BerkasMateri, FormUnggahMateri, KELOMPOK_EKS } from '../../../components/kelas/MateriKelas.jsx';
 import KuesionerKelas from '../../../components/kelas/KuesionerKelas.jsx';
 import NilaiKelas from '../../../components/kelas/NilaiKelas.jsx';
 import {
@@ -152,7 +153,7 @@ function KartuPengumuman({ item, baru, onUbah, onHapus }) {
   );
 }
 
-function KartuMateri({ item, baru, onHapus }) {
+function KartuMateri({ item, baru, onUbah, onHapus }) {
   return (
     <article className={`panel stream-item stream-materi${baru ? ' is-baru' : ''}`}>
       <header className="stream-head">
@@ -163,67 +164,201 @@ function KartuMateri({ item, baru, onHapus }) {
         </div>
         {baru && <span className="badge badge-accent">Baru</span>}
       </header>
-      <BerkasMateri m={item.materi} onHapus={onHapus} />
+      <BerkasMateri m={item.materi} onUbah={onUbah} onHapus={onHapus} />
     </article>
   );
 }
 
 function TabPresensi({ data, idKelas }) {
   const dosen = data.akses === 'kelola';
+  const [cari, setCari] = useState('');
+  const [filterStatus, setFilterStatus] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [unduhBusy, setUnduhBusy] = useState(false);
+
+  const unduhRekapKelas = async () => {
+    setUnduhBusy(true);
+    try {
+      const res = await api.get(`/presensi/kelas/${idKelas}/rekap-pdf`, { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const slug = data.kelas.nama_kelas.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kelas';
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-presensi-kelas-${slug}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error('Gagal mengunduh rekap presensi kelas');
+    } finally {
+      setUnduhBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    setPage(1);
+  }, [cari, filterStatus, idKelas]);
+
+  const ringkasan = useMemo(() => {
+    const list = data.pertemuan;
+    const selesai = list.filter((p) => p.status === 'selesai').length;
+    const berlangsung = list.filter((p) => p.status === 'berlangsung').length;
+    const akanDatang = list.filter((p) => p.status === 'akan_datang').length;
+    const dibuka = list.filter((p) => p.status_presensi === 'dibuka').length;
+    const tercatat = list.filter((p) => Boolean(p.status_presensi)).length;
+    return { total: list.length, selesai, berlangsung, akanDatang, dibuka, tercatat };
+  }, [data.pertemuan]);
+
+  const pertemuanTersaring = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    return data.pertemuan.filter((p) => {
+      if (filterStatus === 'qr_dibuka' && p.status_presensi !== 'dibuka') return false;
+      if (filterStatus === 'sudah_dicatat' && !p.status_presensi) return false;
+      if (['selesai', 'berlangsung', 'akan_datang'].includes(filterStatus) && p.status !== filterStatus) return false;
+      if (!q) return true;
+      const teks = [
+        `pertemuan ${p.pertemuan_ke}`,
+        p.hari,
+        formatTanggal(p.tanggal),
+        p.topik,
+        p.ruang,
+        p.pengajar,
+      ].filter(Boolean).join(' ').toLowerCase();
+      return teks.includes(q);
+    });
+  }, [data.pertemuan, cari, filterStatus]);
+
+  const pertemuanHalaman = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return pertemuanTersaring.slice(start, start + pageSize);
+  }, [pertemuanTersaring, page, pageSize]);
+
   return (
     <section className="panel">
       <header className="panel-head">
         <div>
-          <h2 className="panel-title">Pertemuan & presensi</h2>
+          <h2 className="panel-title">Pertemuan &amp; presensi</h2>
           <p className="panel-sub">{data.ringkasan.pertemuan_selesai} dari {data.pertemuan.length} pertemuan terjadwal sudah berlangsung</p>
         </div>
+        {dosen && data.pertemuan.length > 0 && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={unduhRekapKelas} disabled={unduhBusy}>
+            <Icon name="download" size={15} /> {unduhBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap Kelas (PDF)'}
+          </button>
+        )}
         {!dosen && data.akses === 'lihat' && data.kehadiran_saya && (
           <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-soft btn-sm"><Icon name="qr" size={15} /> Scan presensi</Link>
         )}
       </header>
+
+      {data.pertemuan.length > 0 && (
+        <div className="presensi-ringkas">
+          <div className="presensi-ringkas-item is-naik">
+            <strong>{ringkasan.total}</strong>
+            <span>Total pertemuan</span>
+          </div>
+          <div className="presensi-ringkas-item is-hadir">
+            <strong>{ringkasan.tercatat}</strong>
+            <span>Sudah diabsen{ringkasan.dibuka > 0 ? ` (${ringkasan.dibuka} QR aktif)` : ''}</span>
+          </div>
+          <div className="presensi-ringkas-item is-belum">
+            <strong>{ringkasan.akanDatang}</strong>
+            <span>Akan datang</span>
+          </div>
+        </div>
+      )}
+
       {data.pertemuan.length === 0 ? (
         <EmptyState icon="calendar" title="Belum ada jadwal" text="Jadwal pertemuan akan muncul setelah admin menyusunnya." />
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th className="col-ke">Ke</th>
-                <th>Tanggal</th>
-                <th>Jam</th>
-                <th>Topik / ruang</th>
-                <th>Status</th>
-                <th className="num">{dosen ? 'Presensi' : 'Kehadiran saya'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.pertemuan.map((p) => (
-                <tr key={p.id_pertemuan} className={p.status === 'selesai' ? 'is-muted' : ''}>
-                  <td className="col-ke"><span className="ke-badge">{p.pertemuan_ke}</span></td>
-                  <td className="nowrap"><p className="cell-title">{p.hari}</p><p className="cell-sub">{formatTanggal(p.tanggal)}</p></td>
-                  <td className="nowrap">{p.jam_mulai}–{p.jam_selesai}</td>
-                  <td><p className="cell-title">{p.topik || '—'}</p><p className="cell-sub">{p.ruang || ''}{dosen && !p.milik_saya ? ` · ${p.pengajar}` : ''}</p></td>
-                  <td className="nowrap"><span className={`badge ${STATUS_WAKTU[p.status].badge}`}>{STATUS_WAKTU[p.status].label}</span></td>
-                  <td className="num nowrap">
-                    {dosen ? (
-                      p.milik_saya ? (
-                        <Link to={`/dashboard/dosen/kelas/${idKelas}/presensi/${p.id_pertemuan}`} className={`btn btn-sm ${p.status_presensi === 'dibuka' ? 'btn-primary' : 'btn-outline'}`}>
-                          {p.status_presensi === 'dibuka' ? 'Lihat QR' : p.status_presensi ? `Rekap (${p.hadir} hadir)` : p.status === 'akan_datang' ? 'Detail' : 'Catat presensi'}
-                        </Link>
-                      ) : <span className="cell-sub">Dosen lain</span>
-                    ) : p.kehadiran_saya ? (
-                      <span className={`badge ${STATUS_KEHADIRAN[p.kehadiran_saya].badge}`}>{STATUS_KEHADIRAN[p.kehadiran_saya].label}</span>
-                    ) : p.status_presensi === 'dibuka' ? (
-                      <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-primary btn-sm">Scan sekarang</Link>
-                    ) : (
-                      <span className="cell-sub">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="presensi-filter-bar">
+            <div className="input-wrap">
+              <Icon name="search" size={16} className="input-icon" />
+              <input
+                type="search"
+                className="input"
+                placeholder="Cari pertemuan, topik, ruang, atau hari..."
+                value={cari}
+                onChange={(e) => setCari(e.target.value)}
+                aria-label="Cari pertemuan"
+              />
+            </div>
+            <select
+              className="input input-plain select"
+              aria-label="Filter status pertemuan"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+            >
+              <option value="semua">Semua pertemuan ({ringkasan.total})</option>
+              {ringkasan.dibuka > 0 && <option value="qr_dibuka">QR sedang dibuka ({ringkasan.dibuka})</option>}
+              <option value="berlangsung">Berlangsung ({ringkasan.berlangsung})</option>
+              <option value="selesai">Selesai ({ringkasan.selesai})</option>
+              <option value="akan_datang">Akan datang ({ringkasan.akanDatang})</option>
+              <option value="sudah_dicatat">Sudah ada presensi ({ringkasan.tercatat})</option>
+            </select>
+          </div>
+
+          {pertemuanTersaring.length === 0 ? (
+            <EmptyState icon="search" title="Pertemuan tidak ditemukan" text="Coba ubah kata kunci pencarian atau filter status pertemuan." />
+          ) : (
+            <>
+              <div className="table-wrap presensi-table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th className="col-ke">Ke</th>
+                      <th>Tanggal</th>
+                      <th>Jam</th>
+                      <th>Topik / ruang</th>
+                      <th>Status</th>
+                      <th className="num">{dosen ? 'Presensi' : 'Kehadiran saya'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pertemuanHalaman.map((p) => (
+                      <tr key={p.id_pertemuan} className={p.status === 'selesai' ? 'is-muted' : ''}>
+                        <td className="col-ke"><span className="ke-badge">{p.pertemuan_ke}</span></td>
+                        <td className="nowrap"><p className="cell-title">{p.hari}</p><p className="cell-sub">{formatTanggal(p.tanggal)}</p></td>
+                        <td className="nowrap">{p.jam_mulai}–{p.jam_selesai}</td>
+                        <td><p className="cell-title">{p.topik || '—'}</p><p className="cell-sub">{p.ruang || ''}{dosen && !p.milik_saya ? ` · ${p.pengajar}` : ''}</p></td>
+                        <td className="nowrap"><span className={`badge ${STATUS_WAKTU[p.status].badge}`}>{STATUS_WAKTU[p.status].label}</span></td>
+                        <td className="num nowrap">
+                          {dosen ? (
+                            p.milik_saya ? (
+                              <Link to={`/dashboard/dosen/kelas/${idKelas}/presensi/${p.id_pertemuan}`} className={`btn btn-sm ${p.status_presensi === 'dibuka' ? 'btn-primary' : 'btn-outline'}`}>
+                                {p.status_presensi === 'dibuka' ? 'Lihat QR' : p.status_presensi ? `Rekap (${p.hadir} hadir)` : p.status === 'akan_datang' ? 'Detail' : 'Catat presensi'}
+                              </Link>
+                            ) : (
+                              <Link to={`/dashboard/dosen/kelas/${idKelas}/presensi/${p.id_pertemuan}`} className="btn btn-outline btn-sm">
+                                <Icon name="eye" size={14} /> {p.status_presensi ? `Lihat (${p.hadir} hadir)` : 'Lihat'}
+                              </Link>
+                            )
+                          ) : p.kehadiran_saya ? (
+                            <span className={`badge ${STATUS_KEHADIRAN[p.kehadiran_saya].badge}`}>{STATUS_KEHADIRAN[p.kehadiran_saya].label}</span>
+                          ) : p.status_presensi === 'dibuka' ? (
+                            <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-primary btn-sm">Scan sekarang</Link>
+                          ) : (
+                            <span className="cell-sub">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="presensi-pagination-wrap">
+                <Pagination
+                  total={pertemuanTersaring.length}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
+          )}
+        </>
       )}
     </section>
   );
@@ -238,6 +373,11 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const [gagal, setGagal] = useState(null);
   const [hapus, setHapus] = useState(null); // { tipe, item }
   const [busy, setBusy] = useState(false);
+  const [cariMateri, setCariMateri] = useState('');
+  const [filterTipeMateri, setFilterTipeMateri] = useState('semua');
+  const [pageMateri, setPageMateri] = useState(1);
+  const [pageSizeMateri, setPageSizeMateri] = useState(10);
+  const [modalUnggahMateri, setModalUnggahMateri] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -251,8 +391,15 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
   useEffect(() => {
     setData(null);
+    setCariMateri('');
+    setFilterTipeMateri('semua');
+    setPageMateri(1);
     load();
   }, [load]);
+
+  useEffect(() => {
+    setPageMateri(1);
+  }, [cariMateri, filterTipeMateri]);
 
   const batasBaru = useTerakhirDilihat(user ? `ruang-kelas:${user.id_pengguna ?? user.email}:${idKelas}` : null, !!data);
   const isBaru = useCallback(
@@ -270,6 +417,17 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Gagal mengubah pengumuman');
+      throw err;
+    }
+  };
+
+  const ubahMateri = async (m, judul) => {
+    try {
+      const res = await api.put(`/materi/${m.id_materi}`, { judul });
+      toast.success(res.data.message);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal mengubah judul materi');
       throw err;
     }
   };
@@ -307,8 +465,26 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
   const { kelas, akses } = data;
   const kelola = akses === 'kelola';
+  const kelasDibatalkan = kelas.status === 'dibatalkan';
+  const bisaKelolaMateri = kelola && !kelasDibatalkan;
   const status = STATUS_KELAS[kelas.status];
   const materiList = data.stream.filter((s) => s.tipe === 'materi');
+  const tipeMateriTersedia = Array.from(new Set(
+    materiList.map((item) => {
+      const eks = (item.materi.ekstensi || '').toLowerCase();
+      return KELOMPOK_EKS[eks] || (eks || 'FILE').toUpperCase().slice(0, 4);
+    }),
+  )).sort();
+  const qMateri = cariMateri.trim().toLowerCase();
+  const materiTersaring = materiList.filter((item) => {
+    const m = item.materi;
+    const eks = (m.ekstensi || '').toLowerCase();
+    const grup = KELOMPOK_EKS[eks] || (eks || 'FILE').toUpperCase().slice(0, 4);
+    if (filterTipeMateri !== 'semua' && grup !== filterTipeMateri) return false;
+    if (!qMateri) return true;
+    return m.judul.toLowerCase().includes(qMateri) || (m.nama_file || '').toLowerCase().includes(qMateri);
+  });
+  const materiHalaman = materiTersaring.slice((pageMateri - 1) * pageSizeMateri, pageMateri * pageSizeMateri);
   const b = data.berikutnya;
 
   const tabs = [
@@ -456,9 +632,11 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
             {kelola && (
               <>
                 <Komposer idKelas={kelas.id_kelas} nama={user?.nama_lengkap} onTerkirim={load} />
-                <button type="button" className="link-btn forum-unggah" onClick={() => pilihTab('materi')}>
-                  <Icon name="upload" size={15} /> Unggah materi untuk kelas ini
-                </button>
+                {bisaKelolaMateri && (
+                  <button type="button" className="link-btn forum-unggah" onClick={() => setModalUnggahMateri(true)}>
+                    <Icon name="upload" size={15} /> Unggah materi untuk kelas ini
+                  </button>
+                )}
               </>
             )}
             {data.stream.length === 0 ? (
@@ -473,7 +651,13 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
               data.stream.map((item) => (item.tipe === 'pengumuman' ? (
                 <KartuPengumuman key={`p${item.id}`} item={item} baru={isBaru(item)} onUbah={ubahPengumuman} onHapus={(it) => setHapus({ tipe: 'pengumuman', item: it })} />
               ) : (
-                <KartuMateri key={`m${item.id}`} item={item} baru={isBaru(item)} onHapus={kelola ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined} />
+                <KartuMateri
+                  key={`m${item.id}`}
+                  item={item}
+                  baru={isBaru(item)}
+                  onUbah={bisaKelolaMateri ? ubahMateri : undefined}
+                  onHapus={bisaKelolaMateri ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined}
+                />
               )))
             )}
           </div>
@@ -481,36 +665,98 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
       )}
 
       {tab === 'materi' && (
-        <div className={kelola ? 'materi-layout' : ''}>
-          <section className="panel">
-            <header className="panel-head">
-              <div>
-                <h2 className="panel-title">Materi kelas</h2>
-                <p className="panel-sub">{materiList.length ? `${materiList.length} materi, terbaru di atas` : 'Belum ada materi'}</p>
-              </div>
-            </header>
-            {materiList.length === 0 ? (
-              <EmptyState icon="book" title="Belum ada materi" text={kelola ? 'Unggah materi pertama melalui formulir di samping.' : 'Materi dari dosen akan muncul di sini.'} />
-            ) : (
-              <div className="materi-list">
-                {materiList.map((item) => (
-                  <BerkasMateri key={item.id} m={item.materi} onHapus={kelola ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined} />
-                ))}
-              </div>
+        <section className="panel">
+          <header className="panel-head">
+            <div>
+              <h2 className="panel-title">Materi kelas</h2>
+              <p className="panel-sub">
+                {materiList.length ? `${materiList.length} materi pembelajaran, terbaru di atas` : 'Belum ada materi yang dibagikan'}
+              </p>
+            </div>
+            {kelola && (
+              bisaKelolaMateri ? (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setModalUnggahMateri(true)}>
+                  <Icon name="upload" size={15} /> Unggah materi
+                </button>
+              ) : (
+                <span className="badge badge-muted">Kelas dibatalkan</span>
+              )
             )}
-          </section>
-          {kelola && (
-            <section className="panel materi-form">
-              <header className="panel-head">
-                <div>
-                  <h2 className="panel-title">Unggah materi</h2>
-                  <p className="panel-sub">Muncul di Forum & tab Materi peserta</p>
+          </header>
+
+          {materiList.length === 0 ? (
+            <EmptyState
+              icon="book"
+              title="Belum ada materi"
+              text={
+                kelasDibatalkan
+                  ? 'Unggah materi dinonaktifkan karena kelas ini dibatalkan.'
+                  : bisaKelolaMateri
+                    ? 'Bagikan modul, slide, atau latihan pertama untuk peserta kelas ini.'
+                    : 'Materi dari dosen akan muncul di sini.'
+              }
+              action={
+                bisaKelolaMateri ? (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setModalUnggahMateri(true)}>
+                    <Icon name="upload" size={15} /> Unggah materi pertama
+                  </button>
+                ) : null
+              }
+            />
+          ) : (
+            <>
+              <div className="materi-filter-bar">
+                <div className="input-wrap">
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari judul atau nama berkas..."
+                    value={cariMateri}
+                    onChange={(e) => setCariMateri(e.target.value)}
+                    aria-label="Cari materi"
+                  />
                 </div>
-              </header>
-              <FormUnggahMateri idKelas={kelas.id_kelas} batas={data.batas_materi} onSelesai={load} />
-            </section>
+                <select
+                  className="input input-plain select"
+                  aria-label="Filter tipe berkas"
+                  value={filterTipeMateri}
+                  onChange={(e) => setFilterTipeMateri(e.target.value)}
+                >
+                  <option value="semua">Semua tipe ({materiList.length})</option>
+                  {tipeMateriTersedia.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+              {materiTersaring.length === 0 ? (
+                <EmptyState icon="search" title="Materi tidak ditemukan" text="Coba ubah kata kunci pencarian atau filter tipe berkas." />
+              ) : (
+                <>
+                  <div className="materi-list">
+                    {materiHalaman.map((item) => (
+                      <BerkasMateri
+                        key={item.id}
+                        m={item.materi}
+                        onUbah={bisaKelolaMateri ? ubahMateri : undefined}
+                        onHapus={bisaKelolaMateri ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined}
+                      />
+                    ))}
+                  </div>
+                  <div className="presensi-pagination-wrap materi-pagination-wrap">
+                    <Pagination
+                      total={materiTersaring.length}
+                      page={pageMateri}
+                      pageSize={pageSizeMateri}
+                      onPageChange={setPageMateri}
+                      onPageSizeChange={setPageSizeMateri}
+                    />
+                  </div>
+                </>
+              )}
+            </>
           )}
-        </div>
+        </section>
       )}
 
       {tab === 'presensi' && <TabPresensi data={data} idKelas={kelas.id_kelas} />}
@@ -578,6 +824,24 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
             )}
           </section>
         </div>
+      )}
+
+      {modalUnggahMateri && bisaKelolaMateri && (
+        <Modal
+          title="Unggah materi pembelajaran"
+          subtitle={`${kelas.nama_kelas} · Muncul di Forum & tab Materi peserta`}
+          size="md"
+          onClose={() => setModalUnggahMateri(false)}
+        >
+          <FormUnggahMateri
+            idKelas={kelas.id_kelas}
+            batas={data.batas_materi}
+            onSelesai={() => {
+              setModalUnggahMateri(false);
+              load();
+            }}
+          />
+        </Modal>
       )}
 
       {hapus && (
