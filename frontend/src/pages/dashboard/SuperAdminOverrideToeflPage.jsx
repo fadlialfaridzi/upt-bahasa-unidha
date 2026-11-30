@@ -39,6 +39,25 @@ const formatDate = (value) => {
   }).format(date);
 };
 
+const formatTime = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{2}:\d{2}/.test(value)) return value.slice(0, 5);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(11, 16);
+};
+
+const formatScheduleMeta = (sesi) => {
+  const mulai = formatTime(sesi?.jam_mulai);
+  const selesai = formatTime(sesi?.jam_selesai);
+  const rentangJam = mulai && selesai ? `${mulai}–${selesai} WIB` : mulai ? `${mulai} WIB` : null;
+  return [
+    formatDate(sesi?.tanggal),
+    rentangJam,
+    sesi?.ruang || 'Ruang belum ditentukan',
+  ].filter(Boolean).join(' · ');
+};
+
 const sortOverrides = (items) => [...items].sort((a, b) => {
   if (a.status === 'diajukan' && b.status !== 'diajukan') return -1;
   if (a.status !== 'diajukan' && b.status === 'diajukan') return 1;
@@ -69,6 +88,7 @@ function SuperAdminOverrideToeflPage() {
   // Modal States
   const [detailTarget, setDetailTarget] = useState(null);
   const [approveTarget, setApproveTarget] = useState(null);
+  const [approveNote, setApproveNote] = useState('');
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -121,12 +141,14 @@ function SuperAdminOverrideToeflPage() {
   const openApproveModal = (item) => {
     if (submitting || item.status !== 'diajukan') return;
     setDetailTarget(null);
+    setApproveNote('');
     setApproveTarget(item);
   };
 
   const closeApproveModal = () => {
     if (submitting) return;
     setApproveTarget(null);
+    setApproveNote('');
   };
 
   const openRejectModal = (item) => {
@@ -142,15 +164,29 @@ function SuperAdminOverrideToeflPage() {
     setRejectReason('');
   };
 
+  const currentUserId = user?.id_pengguna ?? user?.id;
+
+  const trimmedApproveNote = approveNote.trim();
+  const isApproveNoteTooLong = trimmedApproveNote.length > MAX_ALASAN;
+  const isApproveSelfRequest = Boolean(approveTarget)
+    && isSameUserId(approveTarget.pengaju?.id_pengguna, currentUserId);
+  const canSubmitApprove = !submitting
+    && Boolean(approveTarget)
+    && !isApproveSelfRequest
+    && !isApproveNoteTooLong;
+
   const handleConfirmApprove = async () => {
-    if (submitting || !approveTarget) return;
+    if (!canSubmitApprove) return;
     setSubmitting(true);
     try {
-      const res = await api.patch(`/toefl/override/${approveTarget.id_override}/putusan`, {
-        keputusan: 'setuju',
-      });
+      const payload = { keputusan: 'setuju' };
+      if (trimmedApproveNote) {
+        payload.catatan_putusan = trimmedApproveNote;
+      }
+      const res = await api.patch(`/toefl/override/${approveTarget.id_override}/putusan`, payload);
       toast.success(res.data?.message || 'Permohonan override kuota TOEFL berhasil disetujui');
       setApproveTarget(null);
+      setApproveNote('');
       await loadOverrides();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Gagal menyetujui permohonan override');
@@ -162,14 +198,17 @@ function SuperAdminOverrideToeflPage() {
   const trimmedRejectReason = rejectReason.trim();
   const isRejectReasonTooShort = rejectReason.length > 0 && trimmedRejectReason.length < MIN_ALASAN;
   const isRejectReasonTooLong = trimmedRejectReason.length > MAX_ALASAN;
+  const isRejectSelfRequest = Boolean(rejectTarget)
+    && isSameUserId(rejectTarget.pengaju?.id_pengguna, currentUserId);
   const canSubmitReject = !submitting
     && Boolean(rejectTarget)
+    && !isRejectSelfRequest
     && trimmedRejectReason.length >= MIN_ALASAN
     && trimmedRejectReason.length <= MAX_ALASAN;
 
   const handleConfirmReject = async (e) => {
     e?.preventDefault();
-    if (submitting || !rejectTarget) return;
+    if (submitting || !rejectTarget || isRejectSelfRequest) return;
     if (trimmedRejectReason.length < MIN_ALASAN) {
       toast.error(`Alasan penolakan wajib diisi minimal ${MIN_ALASAN} karakter`);
       return;
@@ -195,8 +234,6 @@ function SuperAdminOverrideToeflPage() {
       setSubmitting(false);
     }
   };
-
-  const currentUserId = user?.id_pengguna ?? user?.id;
 
   if (!isSuperAdmin) {
     return (
@@ -325,7 +362,7 @@ function SuperAdminOverrideToeflPage() {
                         <td>
                           <p className="cell-title">{item.sesi?.nama_sesi || `Sesi #${item.sesi?.id_sesi ?? '-'}`}</p>
                           <p className="cell-sub">
-                            {formatDate(item.sesi?.tanggal)} · {item.sesi?.ruang || 'Ruang belum ditentukan'}
+                            {formatScheduleMeta(item.sesi)}
                           </p>
                         </td>
                         <td className="nowrap">
@@ -473,7 +510,7 @@ function SuperAdminOverrideToeflPage() {
             <div>
               <dt>Jadwal & Ruang</dt>
               <dd>
-                {formatDate(detailTarget.sesi?.tanggal)} · {detailTarget.sesi?.ruang || 'Ruang belum ditentukan'}
+                {formatScheduleMeta(detailTarget.sesi)}
               </dd>
             </div>
             <div>
@@ -549,7 +586,7 @@ function SuperAdminOverrideToeflPage() {
                 type="button"
                 className="btn btn-primary"
                 onClick={handleConfirmApprove}
-                disabled={submitting}
+                disabled={!canSubmitApprove}
               >
                 <Icon name="check" size={16} />
                 {submitting ? 'Memproses...' : 'Ya, Setujui'}
@@ -585,11 +622,40 @@ function SuperAdminOverrideToeflPage() {
             </p>
           </div>
 
-          {isSameUserId(approveTarget.pengaju?.id_pengguna, currentUserId) && (
+          <div className="field" style={{ marginTop: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label htmlFor="catatan-persetujuan-override" className="field-label">
+                Catatan keputusan (opsional)
+              </label>
+              <span
+                className="field-hint"
+                style={{ color: isApproveNoteTooLong ? 'var(--danger)' : undefined }}
+              >
+                {trimmedApproveNote.length} / {MAX_ALASAN} karakter
+              </span>
+            </div>
+            <textarea
+              id="catatan-persetujuan-override"
+              className="input input-plain"
+              rows="3"
+              maxLength={MAX_ALASAN}
+              placeholder="Tambahkan catatan persetujuan jika diperlukan (maksimal 500 karakter)..."
+              value={approveNote}
+              onChange={(e) => setApproveNote(e.target.value)}
+              disabled={submitting || isApproveSelfRequest}
+            />
+            {isApproveNoteTooLong && (
+              <p className="field-error">
+                Catatan keputusan maksimal {MAX_ALASAN} karakter.
+              </p>
+            )}
+          </div>
+
+          {isApproveSelfRequest && (
             <div className="notice notice-warning" style={{ marginTop: 12 }}>
               <Icon name="alert" size={18} />
               <p>
-                <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan akan ditolak oleh sistem.
+                <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan tidak dapat diputuskan oleh pengaju yang sama.
               </p>
             </div>
           )}
@@ -644,12 +710,12 @@ function SuperAdminOverrideToeflPage() {
               </div>
             </div>
 
-            {isSameUserId(rejectTarget.pengaju?.id_pengguna, currentUserId) && (
+            {isRejectSelfRequest && (
               <div className="field field-full">
                 <div className="notice notice-warning">
                   <Icon name="alert" size={18} />
                   <p>
-                    <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan akan ditolak oleh sistem.
+                    <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan tidak dapat diputuskan oleh pengaju yang sama.
                   </p>
                 </div>
               </div>
