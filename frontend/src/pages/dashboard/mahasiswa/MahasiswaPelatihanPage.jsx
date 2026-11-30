@@ -247,6 +247,10 @@ function MahasiswaPelatihanPage() {
                       >
                         <Icon name="check" size={14} /> Terdaftar
                       </button>
+                    ) : k.status !== 'dibuka' ? (
+                      <button type="button" className="btn btn-outline" disabled style={{ fontSize: '0.82rem' }}>
+                        Sedang Berjalan
+                      </button>
                     ) : k.sisa_kuota <= 0 ? (
                       <button type="button" className="btn btn-outline" disabled style={{ fontSize: '0.82rem' }}>
                         Kuota Penuh

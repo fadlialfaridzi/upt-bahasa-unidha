@@ -64,6 +64,7 @@ function ToeflDaftarPage() {
   const [storedProofUrl, setStoredProofUrl] = useState('');
   const [buktiPreview, setBuktiPreview] = useState(false);
   const [activeRegistration, setActiveRegistration] = useState(null);
+  const [registeredSessionIds, setRegisteredSessionIds] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -82,9 +83,10 @@ function ToeflDaftarPage() {
         email: p.email || '',
       });
       setSessions(sessionRes.data.data || []);
-      const owned = (registrationRes.data.data || []).find((item) =>
-        item.status !== 'dibatalkan' &&
-        (!jadwalId || item.sesi.id_sesi === Number(jadwalId))
+      const aktifList = (registrationRes.data.data || []).filter((item) => item.status !== 'dibatalkan');
+      setRegisteredSessionIds(aktifList.map((item) => item.sesi?.id_sesi).filter(Boolean));
+      const owned = aktifList.find((item) =>
+        !jadwalId || item.sesi.id_sesi === Number(jadwalId)
       );
       setActiveRegistration(owned || null);
 
@@ -215,12 +217,16 @@ function ToeflDaftarPage() {
         toast.error('Pilih satu sesi TOEFL terlebih dahulu');
         return;
       }
+      if (registeredSessionIds.includes(selectedId)) {
+        toast.error('Anda sudah terdaftar di sesi ini');
+        return;
+      }
       setStep(3);
     }
   };
 
   const createRegistration = async () => {
-    if (!selectedId) return;
+    if (!selectedId || submitting) return;
     setSubmitting(true);
     try {
       const res = await api.post('/toefl/daftar', {
@@ -420,11 +426,26 @@ function ToeflDaftarPage() {
               <div className="toefl-session-list">
                 {sessions.length === 0 ? <p className="table-message">Belum ada sesi TOEFL yang dibuka.</p> : sessions.map((item) => {
                   const remaining = item.kuota - item.kuotaTerisi;
-                  const active = selectedId === item.id;
+                  const alreadyRegistered = registeredSessionIds.includes(item.id);
+                  const disabled = alreadyRegistered || remaining <= 0;
+                  const active = selectedId === item.id && !alreadyRegistered;
                   return (
-                    <button type="button" key={item.id} className={`toefl-session-card ${active ? 'active' : ''}`} onClick={() => { setSelectedId(item.id); setSelected(item); }}>
+                    <button
+                      type="button"
+                      key={item.id}
+                      disabled={disabled}
+                      className={`toefl-session-card ${active ? 'active' : ''}`}
+                      style={disabled ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                      onClick={() => { if (!disabled) { setSelectedId(item.id); setSelected(item); } }}
+                    >
                       <span className="radio-dot" />
-                      <span className="session-card-main"><strong>{item.nama_sesi}</strong><small>{formatWaktu(item.waktu)}-{item.waktu_selesai ? formatWaktu(item.waktu_selesai) : '-'} WIB · {item.lokasi || 'Lokasi belum ditentukan'}</small></span>
+                      <span className="session-card-main">
+                        <strong>
+                          {item.nama_sesi}
+                          {alreadyRegistered && <span className="badge badge-accent" style={{ marginLeft: '8px', fontSize: '0.72rem' }}>Sudah terdaftar</span>}
+                        </strong>
+                        <small>{formatWaktu(item.waktu)}-{item.waktu_selesai ? formatWaktu(item.waktu_selesai) : '-'} WIB · {item.lokasi || 'Lokasi belum ditentukan'}</small>
+                      </span>
                       <span className="session-card-amount"><small>Kuota: {remaining}/{item.kuota}</small><div className="progress"><span style={{ width: `${Math.min(100, (item.kuotaTerisi / item.kuota) * 100)}%` }} /></div></span>
                     </button>
                   );
