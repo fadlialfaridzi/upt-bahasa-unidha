@@ -1,6 +1,7 @@
 // Pengecekan bentrok & ketersediaan jadwal pengajar.
 // Dipakai Plotting Jadwal (#34) dan Pemilihan Jadwal Dosen (#71); dapat dipakai ulang untuk #14.
 import { fmtJam, fmtTanggal, menit, tambahHari } from '../utils/waktu.js';
+/*  */import { sinkronStatusKelas } from './pelatihan.service.js';
 
 const MAX_HARI_POLA = 730; // batas pencarian tanggal saat membuat jadwal dari pola (2 tahun)
 
@@ -64,7 +65,7 @@ const ambilPertemuan = (db, tanggal, abaikanId, extraWhere = {}) =>
     where: {
       tanggal: { in: tanggal },
       id_pertemuan: { notIn: abaikanId },
-      kelas_pelatihan: { status: { not: 'dibatalkan' } },
+      kelas_pelatihan: { status: { notIn: ['dibatalkan', 'selesai'] } },
       ...extraWhere,
     },
     include: {
@@ -139,6 +140,7 @@ const tanggalUnik = (slots) => [...new Set(slots.map((s) => s.tanggal.getTime())
  */
 export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
   if (!kandidat.length) return [];
+  await sinkronStatusKelas(db);
 
   const tanggal = tanggalUnik(kandidat);
   const idPengajar = [...new Set(kandidat.map((k) => k.id_pengajar))];
@@ -200,6 +202,7 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
  * @returns [{ id_pengguna, nama_lengkap, email, tersedia, jumlah_bentrok, alasan: string[], sudah_isi_jadwal }]
  */
 export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
+  await sinkronStatusKelas(db);
   const [pengajar, bebanAktif] = await Promise.all([
     db.pengguna.findMany({
       where: wherePengajar,
@@ -207,7 +210,7 @@ export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
       orderBy: { nama_lengkap: 'asc' },
     }),
     db.pertemuan_kelas.findMany({
-      where: { kelas_pelatihan: { status: { in: ['dibuka', 'berjalan'] } } },
+      where: { kelas_pelatihan: { status: { in: ['dibuka', 'ditutup', 'berjalan'] } } },
       select: { id_pengajar: true, id_kelas: true },
       distinct: ['id_pengajar', 'id_kelas'],
     }),

@@ -13,18 +13,44 @@ const bacaParamAngka = async (db, kunci, fallback) => {
 export const ambangEws = (db) => bacaParamAngka(db, 'ambang_ews_persen', AMBANG_EWS_DEFAULT);
 
 /**
- * Otomatis ubah status kelas `dibuka` -> `berjalan` jika `tanggal_mulai` sudah tiba (<= hari ini WIB).
- * Kelas berstatus `berjalan` otomatis keluar dari katalog pendaftaran & tidak bisa didaftar lagi.
+ * Sinkronisasi otomatis status kelas pelatihan:
+ * 1. `dibuka` -> `berjalan` jika `tanggal_mulai` sudah tiba (<= hari ini WIB).
+ * 2. `dibuka` / `ditutup` / `berjalan` -> `selesai` jika seluruh pertemuan yang dijadwalkan
+ *    sudah genap (>= `jumlah_pertemuan`) dan semuanya telah terlaksana (`statusWaktu === 'selesai'`).
  */
 export async function sinkronStatusKelas(db) {
-  const { tanggal } = sekarangWIB();
+  const now = sekarangWIB();
   await db.kelas_pelatihan.updateMany({
     where: {
       status: 'dibuka',
-      tanggal_mulai: { not: null, lte: tanggal },
+      tanggal_mulai: { not: null, lte: now.tanggal },
     },
     data: { status: 'berjalan' },
   });
+
+  const kelasAktif = await db.kelas_pelatihan.findMany({
+    where: { status: { in: ['dibuka', 'ditutup', 'berjalan'] } },
+    select: {
+      id_kelas: true,
+      jumlah_pertemuan: true,
+      pertemuan_kelas: { select: { tanggal: true, jam_mulai: true, jam_selesai: true } },
+    },
+  });
+
+  const idsSelesai = kelasAktif
+    .filter((k) => (
+      k.jumlah_pertemuan > 0
+      && k.pertemuan_kelas.length >= k.jumlah_pertemuan
+      && k.pertemuan_kelas.every((p) => statusWaktu(p, now) === 'selesai')
+    ))
+    .map((k) => k.id_kelas);
+
+  if (idsSelesai.length > 0) {
+    await db.kelas_pelatihan.updateMany({
+      where: { id_kelas: { in: idsSelesai } },
+      data: { status: 'selesai' },
+    });
+  }
 }
 
 /** Bentuk respons satu pertemuan untuk dashboard. */

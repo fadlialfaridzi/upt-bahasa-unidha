@@ -3,9 +3,11 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { sekarangWIB } from '../utils/waktu.js';
-import { persen, pertemuanRingkas } from '../services/pelatihan.service.js';
+import { persen, pertemuanRingkas, sinkronStatusKelas } from '../services/pelatihan.service.js';
 import { aksesKelas, notifikasiPesertaKelas } from '../services/ruang-kelas.service.js';
 import { EKSTENSI_MATERI, MAKS_MB, toResponse as materiResponse } from './materi.controller.js';
+import { bangunRincianToefl } from './nilai.controller.js';
+import { pengajarWajibKuesioner } from './kuesioner.controller.js';
 
 const MAKS_ISI = 2000;
 
@@ -43,6 +45,7 @@ export const getRuangKelas = async (req, res, next) => {
   try {
     const idKelas = parseId(req.params.idKelas);
     if (!idKelas) return res.status(400).json({ message: 'ID kelas tidak valid' });
+    await sinkronStatusKelas(prisma);
     const kelas = await prisma.kelas_pelatihan.findUnique({
       where: { id_kelas: idKelas },
       select: { id_kelas: true, nama_kelas: true, jenis_pelatihan: true, tipe_kelas: true, status: true, jumlah_pertemuan: true, tanggal_mulai: true },
@@ -58,6 +61,12 @@ export const getRuangKelas = async (req, res, next) => {
             id_pendaftaran: true,
             nilai_pretest: true,
             nilai_akhir: true,
+            pre_raw_listening: true,
+            pre_raw_structure: true,
+            pre_raw_reading: true,
+            post_raw_listening: true,
+            post_raw_structure: true,
+            post_raw_reading: true,
             kuesioner_pengajar: { select: { id_pengajar: true } },
           },
         })
@@ -114,10 +123,10 @@ export const getRuangKelas = async (req, res, next) => {
       ...materi.map((m) => ({ tipe: 'materi', id: m.id_materi, waktu: m.tanggal_unggah, materi: materiResponse(m) })),
     ].sort((a, b) => new Date(b.waktu) - new Date(a.waktu));
 
-    // Status kuesioner peserta: wajib melengkapi kuesioner seluruh pengajar kelas sebelum bisa melihat hasil post-test
+    // Status kuesioner peserta: wajib melengkapi kuesioner pengajar utama kelas sebelum bisa melihat hasil post-test
     let nilaiSaya = null;
     if (pesertaSaya) {
-      const pengajarIds = pengajar.map((pg) => pg.id);
+      const pengajarIds = pengajarWajibKuesioner(pertemuan).map((pg) => pg.id_pengajar);
       const terisiSet = new Set((pesertaSaya.kuesioner_pengajar || []).map((k) => k.id_pengajar));
       const kuesionerTerisi = pengajarIds.filter((pid) => terisiSet.has(pid)).length;
       const kuesionerLengkap = pengajarIds.length === 0 || kuesionerTerisi >= pengajarIds.length;
@@ -127,6 +136,18 @@ export const getRuangKelas = async (req, res, next) => {
       nilaiSaya = {
         nilai_pretest: pesertaSaya.nilai_pretest !== null ? Number(pesertaSaya.nilai_pretest) : null,
         nilai_akhir: perluKuesioner ? null : (adaNilaiAkhir ? Number(pesertaSaya.nilai_akhir) : null),
+        rincian_pretest: bangunRincianToefl(
+          pesertaSaya.pre_raw_listening,
+          pesertaSaya.pre_raw_structure,
+          pesertaSaya.pre_raw_reading,
+        ),
+        rincian_akhir: perluKuesioner
+          ? null
+          : bangunRincianToefl(
+            pesertaSaya.post_raw_listening,
+            pesertaSaya.post_raw_structure,
+            pesertaSaya.post_raw_reading,
+          ),
         ada_nilai_akhir: adaNilaiAkhir,
         perlu_kuesioner: perluKuesioner,
         kuesioner_lengkap: kuesionerLengkap,

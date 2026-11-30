@@ -252,18 +252,21 @@ function TabPresensi({ data, idKelas }) {
       </header>
 
       {data.pertemuan.length > 0 && (
-        <div className="presensi-ringkas">
-          <div className="presensi-ringkas-item is-naik">
+        <div className="nilai-stat-strip" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <div className="nilai-stat-box is-brand">
+            <span>Total Pertemuan</span>
             <strong>{ringkasan.total}</strong>
-            <span>Total pertemuan</span>
+            <small>Jadwal pertemuan kelas</small>
           </div>
-          <div className="presensi-ringkas-item is-hadir">
+          <div className="nilai-stat-box is-success">
+            <span>Sudah Diabsen</span>
             <strong>{ringkasan.tercatat}</strong>
-            <span>Sudah diabsen{ringkasan.dibuka > 0 ? ` (${ringkasan.dibuka} QR aktif)` : ''}</span>
+            <small>{ringkasan.dibuka > 0 ? `${ringkasan.dibuka} sesi QR sedang aktif` : 'Sesi presensi tercatat'}</small>
           </div>
-          <div className="presensi-ringkas-item is-belum">
+          <div className="nilai-stat-box is-range">
+            <span>Akan Datang</span>
             <strong>{ringkasan.akanDatang}</strong>
-            <span>Akan datang</span>
+            <small>Pertemuan belum berlangsung</small>
           </div>
         </div>
       )}
@@ -378,6 +381,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const [pageMateri, setPageMateri] = useState(1);
   const [pageSizeMateri, setPageSizeMateri] = useState(10);
   const [modalUnggahMateri, setModalUnggahMateri] = useState(false);
+  const [modalRincianNilai, setModalRincianNilai] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -465,6 +469,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
   const { kelas, akses } = data;
   const kelola = akses === 'kelola';
+  const isPeserta = user?.role === 'peserta';
   const kelasDibatalkan = kelas.status === 'dibatalkan';
   const bisaKelolaMateri = kelola && !kelasDibatalkan;
   const status = STATUS_KELAS[kelas.status];
@@ -492,7 +497,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
     { id: 'materi', label: 'Materi', icon: 'book', count: data.ringkasan.materi },
     { id: 'presensi', label: 'Presensi', icon: 'qr' },
     ...(kelola ? [{ id: 'nilai', label: 'Nilai', icon: 'clipboard' }] : []),
-    { id: 'kuesioner', label: 'Kuesioner', icon: 'award' },
+    ...(isPeserta ? [{ id: 'kuesioner', label: 'Kuesioner', icon: 'award' }] : []),
     ...(data.peserta ? [{ id: 'peserta', label: 'Peserta', icon: 'users', count: data.ringkasan.peserta }] : []),
   ];
 
@@ -576,6 +581,16 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                         <dd style={{ color: 'var(--accent-600)' }}>Terkunci</dd>
                       </div>
                     </dl>
+                    {data.nilai_saya.rincian_pretest && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ width: '100%', justifyContent: 'center', marginBottom: 8 }}
+                        onClick={() => setModalRincianNilai(true)}
+                      >
+                        <Icon name="eye" size={14} /> Lihat rincian Pre-test
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -614,6 +629,16 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                         </div>
                       )}
                     </dl>
+                    {(data.nilai_saya.rincian_pretest || data.nilai_saya.rincian_akhir) && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+                        onClick={() => setModalRincianNilai(true)}
+                      >
+                        <Icon name="eye" size={14} /> Lihat rincian keseluruhan nilai
+                      </button>
+                    )}
                   </>
                 )}
               </section>
@@ -763,7 +788,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
       {tab === 'nilai' && kelola && <NilaiKelas idKelas={kelas.id_kelas} onTersimpan={load} />}
 
-      {tab === 'kuesioner' && (
+      {tab === 'kuesioner' && isPeserta && (
         <KuesionerKelas
           idKelas={kelas.id_kelas}
           isDosen={kelola}
@@ -824,6 +849,61 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
             )}
           </section>
         </div>
+      )}
+
+      {modalRincianNilai && data.nilai_saya && (
+        <Modal
+          title="Rincian Nilai Evaluasi TOEFL"
+          subtitle={kelas.nama_kelas}
+          size="md"
+          onClose={() => setModalRincianNilai(false)}
+          footer={<button type="button" className="btn btn-primary" onClick={() => setModalRincianNilai(false)}>Tutup</button>}
+        >
+          <div className="toefl-rincian-grid">
+            {[
+              { judul: 'Pre-test (Awal)', r: data.nilai_saya.rincian_pretest },
+              ...(!data.nilai_saya.perlu_kuesioner ? [{ judul: 'Post-test (Akhir)', r: data.nilai_saya.rincian_akhir }] : []),
+            ].filter((b) => b.r).map((blok) => (
+              <div key={blok.judul}>
+                <h4 className="toefl-rincian-title">{blok.judul}</h4>
+                <div className="toefl-modal-table-wrap">
+                  <table className="toefl-modal-table">
+                    <thead>
+                      <tr>
+                        <th>Section</th>
+                        <th className="num">Raw</th>
+                        <th className="num">Converted</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>Listening</strong></td>
+                        <td className="num">{blok.r.raw_listening}</td>
+                        <td className="num"><strong>{blok.r.nilai_listening}</strong></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Structure and Written Expression</strong></td>
+                        <td className="num">{blok.r.raw_structure}</td>
+                        <td className="num"><strong>{blok.r.nilai_structure}</strong></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Reading Comprehension</strong></td>
+                        <td className="num">{blok.r.raw_reading}</td>
+                        <td className="num"><strong>{blok.r.nilai_reading}</strong></td>
+                      </tr>
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colSpan={2}><strong>FINAL SCORE</strong></td>
+                        <td className="num"><strong className="toefl-final-val">{blok.r.final_score}</strong></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
       )}
 
       {modalUnggahMateri && bisaKelolaMateri && (
