@@ -39,17 +39,17 @@ function useQrDataUrl(token) {
 
 function Ringkasan({ r }) {
   const isi = [
-    ['hadir', 'Hadir', r.hadir],
-    ['izin', 'Izin', r.izin],
-    ['sakit', 'Sakit', r.sakit],
-    ['alpha', 'Alpha', r.alpha],
+    ['is-success', 'Hadir', r.hadir],
+    ['is-delta', 'Izin', r.izin],
+    ['is-brand', 'Sakit', r.sakit],
+    ['is-danger', 'Alpha', r.alpha],
   ];
   return (
-    <div className="presensi-ringkas">
-      {isi.map(([k, label, n]) => (
-        <div key={k} className={`presensi-ringkas-item is-${k}`}>
-          <strong>{n}</strong>
+    <div className="nilai-stat-strip">
+      {isi.map(([cls, label, n]) => (
+        <div key={label} className={`nilai-stat-box ${cls}`}>
           <span>{label}</span>
+          <strong>{n}</strong>
         </div>
       ))}
     </div>

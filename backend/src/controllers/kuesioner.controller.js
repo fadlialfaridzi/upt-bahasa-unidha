@@ -4,6 +4,8 @@ import { catatAudit } from '../utils/audit.js';
 import { persen } from '../services/pelatihan.service.js';
 import { aksesKelas } from '../services/ruang-kelas.service.js';
 import { fmtTanggal, sekarangWIB } from '../utils/waktu.js';
+import { mengandungKataKasar } from '../utils/filter-bahasa.js';
+import { buatPdfLaporanKuesioner, buatPdfRekapKuesionerAdmin } from '../services/laporan-dosen-pdf.service.js';
 
 const SKOR_MIN = 1;
 const SKOR_MAKS = 5;
@@ -51,6 +53,33 @@ export function statusPeriodeKuesioner(kelas) {
     mulai: null,
     selesai: null,
   };
+}
+
+/**
+ * Saring pengajar yang wajib dievaluasi di kuesioner kelas:
+ * - Pengajar pengganti sementara (< 3 pertemuan atau < 20% pertemuan kelas) tidak diwajibkan.
+ * - Team teaching (pembagian merata) semuanya wajib dievaluasi.
+ */
+export function pengajarWajibKuesioner(pertemuanList) {
+  const totalPertemuan = pertemuanList.length;
+  if (totalPertemuan === 0) return [];
+
+  const peta = new Map();
+  for (const p of pertemuanList) {
+    const id = p.id_pengajar ?? p.pengajar?.id_pengguna;
+    const nama = p.pengajar?.nama_lengkap ?? '';
+    if (!id) continue;
+    const cur = peta.get(id) || { id_pengajar: id, nama_lengkap: nama, jumlah_pertemuan: 0 };
+    cur.jumlah_pertemuan += 1;
+    peta.set(id, cur);
+  }
+
+  const semua = [...peta.values()];
+  if (semua.length <= 1) return semua;
+
+  const ambang = Math.min(3, Math.max(1, Math.ceil(totalPertemuan * 0.2)));
+  const memenuhi = semua.filter((pg) => pg.jumlah_pertemuan >= ambang);
+  return memenuhi.length > 0 ? memenuhi : semua;
 }
 
 /** Pastikan tabel pertanyaan_kuesioner memiliki instrumen pertanyaan aktif. */
@@ -144,6 +173,118 @@ function olahHasilKuesioner(pertanyaanList, kuesionerList) {
   };
 }
 
+async function muatRekapKuesionerDosen(idPengajar, filterKelasId) {
+  const now = sekarangWIB();
+  const [pertanyaanList, kelasList, semuaKuesioner] = await Promise.all([
+    pastikanPertanyaanAktif(prisma),
+    prisma.kelas_pelatihan.findMany({
+      where: {
+        status: { not: 'dibatalkan' },
+        pertemuan_kelas: { some: { id_pengajar: idPengajar } },
+      },
+      select: {
+        id_kelas: true,
+        nama_kelas: true,
+        jenis_pelatihan: true,
+        tipe_kelas: true,
+        status: true,
+        jumlah_pertemuan: true,
+        _count: {
+          select: {
+            pendaftaran_pelatihan: { where: { status: 'terverifikasi' } },
+            pertemuan_kelas: { where: { id_pengajar: idPengajar } },
+          },
+        },
+      },
+      orderBy: [{ status: 'asc' }, { nama_kelas: 'asc' }],
+    }),
+    prisma.kuesioner_pengajar.findMany({
+      where: {
+        id_pengajar: idPengajar,
+        pendaftaran_pelatihan: {
+          status: 'terverifikasi',
+          kelas_pelatihan: { status: { not: 'dibatalkan' } },
+        },
+      },
+      include: {
+        jawaban_kuesioner: true,
+        pendaftaran_pelatihan: {
+          select: {
+            id_kelas: true,
+            kelas_pelatihan: { select: { nama_kelas: true } },
+          },
+        },
+      },
+      orderBy: { tanggal_isi: 'desc' },
+    }),
+  ]);
+
+  if (filterKelasId && !kelasList.some((k) => k.id_kelas === filterKelasId)) {
+    return null;
+  }
+
+  const kelas = kelasList.map((k) => {
+    const kuesionerKelas = semuaKuesioner.filter((x) => x.pendaftaran_pelatihan.id_kelas === k.id_kelas);
+    const peserta = k._count.pendaftaran_pelatihan;
+    const responden = kuesionerKelas.length;
+    const skorKelas = kuesionerKelas.flatMap((x) => x.jawaban_kuesioner.map((j) => Number(j.skor)));
+    const rerata_skor = rataRata2(skorKelas);
+    const jumlah_komentar = kuesionerKelas.filter((x) => String(x.komentar ?? '').trim().length > 0).length;
+    const periode = statusPeriodeKuesioner(k, now);
+
+    return {
+      id_kelas: k.id_kelas,
+      nama_kelas: k.nama_kelas,
+      jenis_pelatihan: k.jenis_pelatihan,
+      tipe_kelas: k.tipe_kelas,
+      status: k.status,
+      jumlah_pertemuan: k.jumlah_pertemuan,
+      pertemuan_diampu: k._count.pertemuan_kelas,
+      peserta,
+      responden,
+      belum_mengisi: Math.max(0, peserta - responden),
+      partisipasi_persen: persen(responden, peserta),
+      rerata_skor,
+      persen_kepuasan: rerata_skor !== null ? Math.round((rerata_skor / SKOR_MAKS) * 100) : null,
+      predikat: predikatSkor(rerata_skor),
+      jumlah_komentar,
+      periode,
+    };
+  });
+
+  const kuesionerTarget = filterKelasId
+    ? semuaKuesioner.filter((x) => x.pendaftaran_pelatihan.id_kelas === filterKelasId)
+    : semuaKuesioner;
+  const kelasTarget = filterKelasId
+    ? kelas.filter((k) => k.id_kelas === filterKelasId)
+    : kelas;
+
+  const totalPeserta = kelasTarget.reduce((n, k) => n + k.peserta, 0);
+  const totalResponden = kuesionerTarget.length;
+  const hasil = olahHasilKuesioner(pertanyaanList, kuesionerTarget);
+
+  return {
+    filter_id_kelas: filterKelasId,
+    kelas_aktif: filterKelasId ? kelas.find((k) => k.id_kelas === filterKelasId) ?? null : null,
+    kelas,
+    ringkasan: {
+      jumlah_kelas: kelasTarget.length,
+      total_peserta: totalPeserta,
+      total_responden: totalResponden,
+      belum_mengisi: Math.max(0, totalPeserta - totalResponden),
+      partisipasi_persen: persen(totalResponden, totalPeserta),
+      rerata_skor: hasil.rerata_skor,
+      persen_kepuasan: hasil.persen_kepuasan,
+      predikat: hasil.predikat,
+      jumlah_komentar: hasil.komentar.length,
+      total_jawaban_item: hasil.total_jawaban_item,
+    },
+    distribusi: hasil.distribusi,
+    instrumen: hasil.instrumen,
+    komentar: hasil.komentar,
+  };
+}
+
 /**
  * GET /api/dosen/kuesioner?idKelas=<opsional>
  * Rekapitulasi hasil kuesioner evaluasi pengajar milik dosen yang sedang login
@@ -151,126 +292,54 @@ function olahHasilKuesioner(pertanyaanList, kuesionerList) {
  */
 export const getKuesionerDosen = async (req, res, next) => {
   try {
-    const idPengajar = req.user.id;
     const filterKelasId = req.query.idKelas ? parseId(req.query.idKelas) : null;
     if (req.query.idKelas && !filterKelasId) {
       return res.status(400).json({ message: 'Filter ID kelas tidak valid' });
     }
-
-    const now = sekarangWIB();
-    const [pertanyaanList, kelasList, semuaKuesioner] = await Promise.all([
-      pastikanPertanyaanAktif(prisma),
-      prisma.kelas_pelatihan.findMany({
-        where: {
-          status: { not: 'dibatalkan' },
-          pertemuan_kelas: { some: { id_pengajar: idPengajar } },
-        },
-        select: {
-          id_kelas: true,
-          nama_kelas: true,
-          jenis_pelatihan: true,
-          tipe_kelas: true,
-          status: true,
-          jumlah_pertemuan: true,
-          _count: {
-            select: {
-              pendaftaran_pelatihan: { where: { status: 'terverifikasi' } },
-              pertemuan_kelas: { where: { id_pengajar: idPengajar } },
-            },
-          },
-        },
-        orderBy: [{ status: 'asc' }, { nama_kelas: 'asc' }],
-      }),
-      prisma.kuesioner_pengajar.findMany({
-        where: {
-          id_pengajar: idPengajar,
-          pendaftaran_pelatihan: {
-            status: 'terverifikasi',
-            kelas_pelatihan: { status: { not: 'dibatalkan' } },
-          },
-        },
-        include: {
-          jawaban_kuesioner: true,
-          pendaftaran_pelatihan: {
-            select: {
-              id_kelas: true,
-              kelas_pelatihan: { select: { nama_kelas: true } },
-            },
-          },
-        },
-        orderBy: { tanggal_isi: 'desc' },
-      }),
-    ]);
-
-    if (filterKelasId && !kelasList.some((k) => k.id_kelas === filterKelasId)) {
+    const data = await muatRekapKuesionerDosen(req.user.id, filterKelasId);
+    if (!data) {
       return res.status(404).json({ message: 'Kelas tidak ditemukan atau bukan kelas yang Anda ampu' });
     }
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    // Ringkasan per kelas
-    const kelas = kelasList.map((k) => {
-      const kuesionerKelas = semuaKuesioner.filter((x) => x.pendaftaran_pelatihan.id_kelas === k.id_kelas);
-      const peserta = k._count.pendaftaran_pelatihan;
-      const responden = kuesionerKelas.length;
-      const skorKelas = kuesionerKelas.flatMap((x) => x.jawaban_kuesioner.map((j) => Number(j.skor)));
-      const rerata_skor = rataRata2(skorKelas);
-      const jumlah_komentar = kuesionerKelas.filter((x) => String(x.komentar ?? '').trim().length > 0).length;
-      const periode = statusPeriodeKuesioner(k, now);
-
-      return {
-        id_kelas: k.id_kelas,
-        nama_kelas: k.nama_kelas,
-        jenis_pelatihan: k.jenis_pelatihan,
-        tipe_kelas: k.tipe_kelas,
-        status: k.status,
-        jumlah_pertemuan: k.jumlah_pertemuan,
-        pertemuan_diampu: k._count.pertemuan_kelas,
-        peserta,
-        responden,
-        belum_mengisi: Math.max(0, peserta - responden),
-        partisipasi_persen: persen(responden, peserta),
-        rerata_skor,
-        persen_kepuasan: rerata_skor !== null ? Math.round((rerata_skor / SKOR_MAKS) * 100) : null,
-        predikat: predikatSkor(rerata_skor),
-        jumlah_komentar,
-        periode,
-      };
+/**
+ * GET /api/dosen/kuesioner/pdf?idKelas=<opsional>
+ * Unduh laporan kuesioner evaluasi pengajar (PDF siap cetak).
+ */
+export const unduhLaporanKuesionerPdf = async (req, res, next) => {
+  try {
+    const filterKelasId = req.query.idKelas ? parseId(req.query.idKelas) : null;
+    if (req.query.idKelas && !filterKelasId) {
+      return res.status(400).json({ message: 'Filter ID kelas tidak valid' });
+    }
+    const [data, dosen] = await Promise.all([
+      muatRekapKuesionerDosen(req.user.id, filterKelasId),
+      prisma.pengguna.findUnique({ where: { id_pengguna: req.user.id }, select: { nama_lengkap: true } }),
+    ]);
+    if (!data) {
+      return res.status(404).json({ message: 'Kelas tidak ditemukan atau bukan kelas yang Anda ampu' });
+    }
+    const lingkup = data.kelas_aktif ? data.kelas_aktif.nama_kelas : `Semua Kelas (${data.ringkasan.jumlah_kelas} kelas)`;
+    const pdfBuffer = await buatPdfLaporanKuesioner({
+      namaPengajar: dosen?.nama_lengkap || 'Dosen Pengajar',
+      lingkup,
+      ringkasan: data.ringkasan,
+      distribusi: data.distribusi,
+      instrumen: data.instrumen,
+      komentar: data.komentar,
     });
-
-    // Data yang dianalisis: semua kelas atau kelas terpilih
-    const kuesionerTarget = filterKelasId
-      ? semuaKuesioner.filter((x) => x.pendaftaran_pelatihan.id_kelas === filterKelasId)
-      : semuaKuesioner;
-
-    const kelasTarget = filterKelasId
-      ? kelas.filter((k) => k.id_kelas === filterKelasId)
-      : kelas;
-
-    const totalPeserta = kelasTarget.reduce((n, k) => n + k.peserta, 0);
-    const totalResponden = kuesionerTarget.length;
-    const hasil = olahHasilKuesioner(pertanyaanList, kuesionerTarget);
-
-    res.json({
-      data: {
-        filter_id_kelas: filterKelasId,
-        kelas_aktif: filterKelasId ? kelas.find((k) => k.id_kelas === filterKelasId) ?? null : null,
-        kelas,
-        ringkasan: {
-          jumlah_kelas: kelasTarget.length,
-          total_peserta: totalPeserta,
-          total_responden: totalResponden,
-          belum_mengisi: Math.max(0, totalPeserta - totalResponden),
-          partisipasi_persen: persen(totalResponden, totalPeserta),
-          rerata_skor: hasil.rerata_skor,
-          persen_kepuasan: hasil.persen_kepuasan,
-          predikat: hasil.predikat,
-          jumlah_komentar: hasil.komentar.length,
-          total_jawaban_item: hasil.total_jawaban_item,
-        },
-        distribusi: hasil.distribusi,
-        instrumen: hasil.instrumen,
-        komentar: hasil.komentar,
-      },
-    });
+    const slug = (data.kelas_aktif ? data.kelas_aktif.nama_kelas : 'semua-kelas')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'kuesioner';
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="laporan-kuesioner-${slug}.pdf"`);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(pdfBuffer);
   } catch (err) {
     next(err);
   }
@@ -313,17 +382,7 @@ export const getKuesionerRuangKelas = async (req, res, next) => {
     if (!kelas) return res.status(404).json({ message: 'Kelas tidak ditemukan' });
 
     const periode = statusPeriodeKuesioner(kelas);
-    const pengajarMap = new Map();
-    for (const p of pertemuan) {
-      const cur = pengajarMap.get(p.id_pengajar) || {
-        id_pengajar: p.pengajar.id_pengguna,
-        nama_lengkap: p.pengajar.nama_lengkap,
-        jumlah_pertemuan: 0,
-      };
-      cur.jumlah_pertemuan += 1;
-      pengajarMap.set(p.id_pengajar, cur);
-    }
-    const daftarPengajar = [...pengajarMap.values()];
+    const daftarPengajar = pengajarWajibKuesioner(pertemuan);
 
     if (req.user.role === 'peserta') {
       const pendaftaran = await prisma.pendaftaran_pelatihan.findFirst({
@@ -334,28 +393,17 @@ export const getKuesionerRuangKelas = async (req, res, next) => {
 
       const isianSaya = await prisma.kuesioner_pengajar.findMany({
         where: { id_pendaftaran: pendaftaran.id_pendaftaran },
-        include: { jawaban_kuesioner: true },
+        select: { id_pengajar: true, tanggal_isi: true },
       });
 
       const isianPerPengajar = new Map(isianSaya.map((k) => [k.id_pengajar, k]));
 
       const pengajar = daftarPengajar.map((pg) => {
         const isian = isianPerPengajar.get(pg.id_pengajar);
-        const jawaban = {};
-        if (isian) {
-          for (const j of isian.jawaban_kuesioner) {
-            jawaban[j.id_pertanyaan] = j.skor;
-          }
-        }
         return {
           ...pg,
           sudah_diisi: Boolean(isian),
           tanggal_isi: isian?.tanggal_isi ?? null,
-          komentar: isian?.komentar ?? '',
-          jawaban,
-          rerata_skor: isian
-            ? rataRata2(isian.jawaban_kuesioner.map((j) => Number(j.skor)))
-            : null,
         };
       });
 
@@ -462,6 +510,11 @@ export const simpanKuesionerPeserta = async (req, res, next) => {
     if (komentar.length > MAKS_KOMENTAR) {
       return res.status(400).json({ message: `Komentar maksimal ${MAKS_KOMENTAR} karakter` });
     }
+    if (komentar && mengandungKataKasar(komentar)) {
+      return res.status(400).json({
+        message: 'Komentar mengandung kata yang kurang pantas. Mohon gunakan bahasa yang sopan dan membangun.',
+      });
+    }
 
     const daftarJawaban = Array.isArray(req.body?.jawaban) ? req.body.jawaban : [];
     const mapJawaban = new Map();
@@ -480,27 +533,28 @@ export const simpanKuesionerPeserta = async (req, res, next) => {
       }
     }
 
+    const sudahAda = await prisma.kuesioner_pengajar.findUnique({
+      where: {
+        id_pendaftaran_id_pengajar: {
+          id_pendaftaran: pendaftaran.id_pendaftaran,
+          id_pengajar: idPengajar,
+        },
+      },
+      select: { id_kuesioner: true },
+    });
+    if (sudahAda) {
+      return res.status(409).json({
+        message: 'Anda sudah mengisi kuesioner evaluasi untuk dosen ini. Kuesioner hanya dapat diisi satu kali.',
+      });
+    }
+
     await prisma.$transaction(async (tx) => {
-      const kuesioner = await tx.kuesioner_pengajar.upsert({
-        where: {
-          id_pendaftaran_id_pengajar: {
-            id_pendaftaran: pendaftaran.id_pendaftaran,
-            id_pengajar: idPengajar,
-          },
-        },
-        update: {
-          komentar: komentar || null,
-          tanggal_isi: new Date(),
-        },
-        create: {
+      const kuesioner = await tx.kuesioner_pengajar.create({
+        data: {
           id_pendaftaran: pendaftaran.id_pendaftaran,
           id_pengajar: idPengajar,
           komentar: komentar || null,
         },
-      });
-
-      await tx.jawaban_kuesioner.deleteMany({
-        where: { id_kuesioner: kuesioner.id_kuesioner },
       });
 
       await tx.jawaban_kuesioner.createMany({
@@ -569,6 +623,132 @@ function validasiInputPertanyaan(body, { partial = false } = {}) {
   return { data, errors };
 }
 
+async function muatDataAdminKuesioner() {
+  const totalDb = await prisma.pertanyaan_kuesioner.count();
+  if (totalDb === 0) {
+    await pastikanPertanyaanAktif(prisma);
+  } else {
+    await rapikanUrutanPertanyaan(prisma);
+  }
+
+  const now = sekarangWIB();
+  const [pertanyaanList, kuesionerList, kelasList] = await Promise.all([
+    prisma.pertanyaan_kuesioner.findMany({
+      include: {
+        jawaban_kuesioner: { select: { skor: true } },
+      },
+      orderBy: [{ urutan: 'asc' }, { id_pertanyaan: 'asc' }],
+    }),
+    prisma.kuesioner_pengajar.findMany({
+      include: {
+        pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
+        jawaban_kuesioner: { select: { skor: true } },
+        pendaftaran_pelatihan: {
+          select: {
+            id_kelas: true,
+            kelas_pelatihan: { select: { nama_kelas: true } },
+          },
+        },
+      },
+      orderBy: { tanggal_isi: 'desc' },
+    }),
+    prisma.kelas_pelatihan.findMany({
+      where: { status: { not: 'dibatalkan' } },
+      select: {
+        id_kelas: true,
+        nama_kelas: true,
+        jenis_pelatihan: true,
+        tipe_kelas: true,
+        status: true,
+        _count: { select: { pendaftaran_pelatihan: { where: { status: 'terverifikasi' } } } },
+        pertemuan_kelas: {
+          select: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } } },
+        },
+      },
+      orderBy: [{ status: 'asc' }, { nama_kelas: 'asc' }],
+    }),
+  ]);
+
+  const pertanyaan = pertanyaanList.map((q) => {
+    const skorList = q.jawaban_kuesioner.map((j) => Number(j.skor));
+    const rata_rata = rataRata2(skorList);
+    return {
+      id_pertanyaan: q.id_pertanyaan,
+      teks_pertanyaan: q.teks_pertanyaan,
+      urutan: q.urutan,
+      aktif: q.aktif,
+      jumlah_jawaban: skorList.length,
+      rata_rata,
+      predikat: predikatSkor(rata_rata),
+    };
+  });
+
+  const pengajarMap = new Map();
+  for (const k of kuesionerList) {
+    const idP = k.pengajar.id_pengguna;
+    const cur = pengajarMap.get(idP) || {
+      id_pengajar: idP,
+      nama_lengkap: k.pengajar.nama_lengkap,
+      responden: 0,
+      komentar: 0,
+      skor_list: [],
+      kelas_set: new Set(),
+    };
+    cur.responden += 1;
+    if (String(k.komentar ?? '').trim()) cur.komentar += 1;
+    for (const j of k.jawaban_kuesioner) cur.skor_list.push(Number(j.skor));
+    cur.kelas_set.add(k.pendaftaran_pelatihan.kelas_pelatihan?.nama_kelas ?? '');
+    pengajarMap.set(idP, cur);
+  }
+
+  const rekap_pengajar = [...pengajarMap.values()]
+    .map(({ skor_list, kelas_set, ...p }) => {
+      const rerata_skor = rataRata2(skor_list);
+      return {
+        ...p,
+        kelas: [...kelas_set].filter(Boolean),
+        rerata_skor,
+        persen_kepuasan: rerata_skor !== null ? Math.round((rerata_skor / SKOR_MAKS) * 100) : null,
+        predikat: predikatSkor(rerata_skor),
+      };
+    })
+    .sort((a, b) => (b.rerata_skor ?? 0) - (a.rerata_skor ?? 0));
+
+  const rekap_kelas = kelasList.map((k) => {
+    const kuesionerKelas = kuesionerList.filter((x) => x.pendaftaran_pelatihan.id_kelas === k.id_kelas);
+    const skorKelas = kuesionerKelas.flatMap((x) => x.jawaban_kuesioner.map((j) => Number(j.skor)));
+    const rerata_skor = rataRata2(skorKelas);
+    const pengajar = [...new Set(k.pertemuan_kelas.map((p) => p.pengajar.nama_lengkap))];
+    const targetIsian = k._count.pendaftaran_pelatihan * Math.max(1, pengajar.length);
+    return {
+      id_kelas: k.id_kelas,
+      nama_kelas: k.nama_kelas,
+      jenis_pelatihan: k.jenis_pelatihan,
+      tipe_kelas: k.tipe_kelas,
+      status: k.status,
+      pengajar,
+      peserta: k._count.pendaftaran_pelatihan,
+      isian_kuesioner: kuesionerKelas.length,
+      partisipasi_persen: k._count.pendaftaran_pelatihan > 0 ? Math.min(100, persen(kuesionerKelas.length, targetIsian)) : 0,
+      rerata_skor,
+      predikat: predikatSkor(rerata_skor),
+      periode: statusPeriodeKuesioner(k, now),
+    };
+  });
+
+  return {
+    pertanyaan,
+    ringkasan: {
+      total_pertanyaan: pertanyaan.length,
+      pertanyaan_aktif: pertanyaan.filter((q) => q.aktif).length,
+      pertanyaan_nonaktif: pertanyaan.filter((q) => !q.aktif).length,
+      total_isian_kuesioner: kuesionerList.length,
+    },
+    rekap_pengajar,
+    rekap_kelas,
+  };
+}
+
 /**
  * GET /api/admin-pelatihan/kuesioner
  * Daftar seluruh instrumen pertanyaan kuesioner (aktif & nonaktif) beserta statistik penggunaan
@@ -576,24 +756,137 @@ function validasiInputPertanyaan(body, { partial = false } = {}) {
  */
 export const getAdminKuesioner = async (req, res, next) => {
   try {
-    // Pastikan minimal ada instrumen default bila tabel benar-benar kosong
-    const totalDb = await prisma.pertanyaan_kuesioner.count();
-    if (totalDb === 0) {
-      await pastikanPertanyaanAktif(prisma);
-    }
+    const data = await muatDataAdminKuesioner();
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    const now = sekarangWIB();
-    const [pertanyaanList, kuesionerList, kelasList] = await Promise.all([
+/**
+ * GET /api/admin-pelatihan/kuesioner/pengajar/:idPengajar
+ * Detail evaluasi kuesioner untuk satu dosen pengajar (skor per pertanyaan + masukan anonim).
+ * Identitas mahasiswa tetap dirahasiakan.
+ */
+export const getDetailKuesionerPengajarAdmin = async (req, res, next) => {
+  try {
+    const idPengajar = parseId(req.params.idPengajar);
+    if (!idPengajar) return res.status(400).json({ message: 'ID pengajar tidak valid' });
+
+    const idKelasFilter = req.query.id_kelas ? parseId(req.query.id_kelas) : null;
+
+    const [pengajar, pertanyaanList, semuaKuesioner] = await Promise.all([
+      prisma.pengguna.findUnique({
+        where: { id_pengguna: idPengajar },
+        select: { id_pengguna: true, nama_lengkap: true },
+      }),
       prisma.pertanyaan_kuesioner.findMany({
-        include: {
-          jawaban_kuesioner: { select: { skor: true } },
-        },
         orderBy: [{ urutan: 'asc' }, { id_pertanyaan: 'asc' }],
       }),
       prisma.kuesioner_pengajar.findMany({
+        where: { id_pengajar: idPengajar },
+        include: {
+          jawaban_kuesioner: { select: { id_pertanyaan: true, skor: true } },
+          pendaftaran_pelatihan: {
+            select: {
+              id_kelas: true,
+              kelas_pelatihan: {
+                select: { id_kelas: true, nama_kelas: true, jenis_pelatihan: true, status: true },
+              },
+            },
+          },
+        },
+        orderBy: { tanggal_isi: 'desc' },
+      }),
+    ]);
+
+    if (!pengajar) return res.status(404).json({ message: 'Pengajar tidak ditemukan' });
+
+    const kelasMap = new Map();
+    for (const k of semuaKuesioner) {
+      const kls = k.pendaftaran_pelatihan.kelas_pelatihan;
+      if (!kls) continue;
+      const cur = kelasMap.get(kls.id_kelas) || {
+        id_kelas: kls.id_kelas,
+        nama_kelas: kls.nama_kelas,
+        jenis_pelatihan: kls.jenis_pelatihan,
+        status: kls.status,
+        responden: 0,
+      };
+      cur.responden += 1;
+      kelasMap.set(kls.id_kelas, cur);
+    }
+
+    const terpilih = idKelasFilter
+      ? semuaKuesioner.filter((k) => k.pendaftaran_pelatihan.id_kelas === idKelasFilter)
+      : semuaKuesioner;
+
+    const hasil = olahHasilKuesioner(pertanyaanList, terpilih);
+    const aktifSet = new Set(pertanyaanList.filter((p) => p.aktif).map((p) => p.id_pertanyaan));
+    const instrumen = hasil.instrumen.filter((q) => q.jumlah_jawaban > 0 || aktifSet.has(q.id_pertanyaan));
+
+    res.json({
+      data: {
+        pengajar,
+        daftar_kelas: [...kelasMap.values()],
+        total_responden: terpilih.length,
+        rerata_skor: hasil.rerata_skor,
+        persen_kepuasan: hasil.persen_kepuasan,
+        predikat: hasil.predikat,
+        instrumen,
+        komentar: hasil.komentar,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/admin-pelatihan/kuesioner/kelas/:idKelas
+ * Detail evaluasi kuesioner untuk satu kelas (skor per pertanyaan, masukan anonim, dan status partisipasi peserta).
+ * Jawaban & komentar tetap anonim; daftar peserta hanya menampilkan status sudah/belum mengisi.
+ */
+export const getDetailKuesionerKelasAdmin = async (req, res, next) => {
+  try {
+    const idKelas = parseId(req.params.idKelas);
+    if (!idKelas) return res.status(400).json({ message: 'ID kelas tidak valid' });
+
+    const idPengajarFilter = req.query.id_pengajar ? parseId(req.query.id_pengajar) : null;
+
+    const [kelas, pertanyaanList, pendaftaranList, semuaKuesioner] = await Promise.all([
+      prisma.kelas_pelatihan.findUnique({
+        where: { id_kelas: idKelas },
+        select: {
+          id_kelas: true,
+          nama_kelas: true,
+          jenis_pelatihan: true,
+          tipe_kelas: true,
+          status: true,
+          pertemuan_kelas: {
+            select: {
+              id_pengajar: true,
+              pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
+            },
+          },
+        },
+      }),
+      prisma.pertanyaan_kuesioner.findMany({
+        orderBy: [{ urutan: 'asc' }, { id_pertanyaan: 'asc' }],
+      }),
+      prisma.pendaftaran_pelatihan.findMany({
+        where: { id_kelas: idKelas, status: 'terverifikasi' },
+        select: {
+          id_pendaftaran: true,
+          pengguna: { select: { nama_lengkap: true, nim: true } },
+        },
+        orderBy: { pengguna: { nama_lengkap: 'asc' } },
+      }),
+      prisma.kuesioner_pengajar.findMany({
+        where: { pendaftaran_pelatihan: { id_kelas: idKelas } },
         include: {
           pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
-          jawaban_kuesioner: { select: { skor: true } },
+          jawaban_kuesioner: { select: { id_pertanyaan: true, skor: true } },
           pendaftaran_pelatihan: {
             select: {
               id_kelas: true,
@@ -603,106 +896,131 @@ export const getAdminKuesioner = async (req, res, next) => {
         },
         orderBy: { tanggal_isi: 'desc' },
       }),
-      prisma.kelas_pelatihan.findMany({
-        where: { status: { not: 'dibatalkan' } },
-        select: {
-          id_kelas: true,
-          nama_kelas: true,
-          jenis_pelatihan: true,
-          tipe_kelas: true,
-          status: true,
-          _count: { select: { pendaftaran_pelatihan: { where: { status: 'terverifikasi' } } } },
-          pertemuan_kelas: {
-            select: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } } },
-          },
-        },
-        orderBy: [{ status: 'asc' }, { nama_kelas: 'asc' }],
-      }),
     ]);
 
-    const pertanyaan = pertanyaanList.map((q) => {
-      const skorList = q.jawaban_kuesioner.map((j) => Number(j.skor));
-      const rata_rata = rataRata2(skorList);
-      return {
-        id_pertanyaan: q.id_pertanyaan,
-        teks_pertanyaan: q.teks_pertanyaan,
-        urutan: q.urutan,
-        aktif: q.aktif,
-        jumlah_jawaban: skorList.length,
-        rata_rata,
-        predikat: predikatSkor(rata_rata),
-      };
-    });
+    if (!kelas) return res.status(404).json({ message: 'Kelas pelatihan tidak ditemukan' });
 
-    // Rekap per pengajar
-    const pengajarMap = new Map();
-    for (const k of kuesionerList) {
-      const idP = k.pengajar.id_pengguna;
-      const cur = pengajarMap.get(idP) || {
-        id_pengajar: idP,
+    const wajibPengajar = pengajarWajibKuesioner(kelas.pertemuan_kelas);
+    const pengajarMap = new Map(
+      wajibPengajar.map((pg) => [pg.id_pengajar, { id_pengajar: pg.id_pengajar, nama_lengkap: pg.nama_lengkap, responden: 0 }])
+    );
+    for (const k of semuaKuesioner) {
+      const cur = pengajarMap.get(k.id_pengajar) || {
+        id_pengajar: k.id_pengajar,
         nama_lengkap: k.pengajar.nama_lengkap,
         responden: 0,
-        komentar: 0,
-        skor_list: [],
-        kelas_set: new Set(),
       };
       cur.responden += 1;
-      if (String(k.komentar ?? '').trim()) cur.komentar += 1;
-      for (const j of k.jawaban_kuesioner) cur.skor_list.push(Number(j.skor));
-      cur.kelas_set.add(k.pendaftaran_pelatihan.kelas_pelatihan?.nama_kelas ?? '');
-      pengajarMap.set(idP, cur);
+      pengajarMap.set(k.id_pengajar, cur);
     }
 
-    const rekap_pengajar = [...pengajarMap.values()]
-      .map(({ skor_list, kelas_set, ...p }) => {
-        const rerata_skor = rataRata2(skor_list);
-        return {
-          ...p,
-          kelas: [...kelas_set].filter(Boolean),
-          rerata_skor,
-          persen_kepuasan: rerata_skor !== null ? Math.round((rerata_skor / SKOR_MAKS) * 100) : null,
-          predikat: predikatSkor(rerata_skor),
-        };
-      })
-      .sort((a, b) => (b.rerata_skor ?? 0) - (a.rerata_skor ?? 0));
+    const terpilih = idPengajarFilter
+      ? semuaKuesioner.filter((k) => k.id_pengajar === idPengajarFilter)
+      : semuaKuesioner;
 
-    const rekap_kelas = kelasList.map((k) => {
-      const kuesionerKelas = kuesionerList.filter((x) => x.pendaftaran_pelatihan.id_kelas === k.id_kelas);
-      const skorKelas = kuesionerKelas.flatMap((x) => x.jawaban_kuesioner.map((j) => Number(j.skor)));
-      const rerata_skor = rataRata2(skorKelas);
-      const pengajar = [...new Set(k.pertemuan_kelas.map((p) => p.pengajar.nama_lengkap))];
+    const hasil = olahHasilKuesioner(pertanyaanList, terpilih);
+    const aktifSet = new Set(pertanyaanList.filter((p) => p.aktif).map((p) => p.id_pertanyaan));
+    const instrumen = hasil.instrumen.filter((q) => q.jumlah_jawaban > 0 || aktifSet.has(q.id_pertanyaan));
+
+    const pengajarByKuesioner = new Map(terpilih.map((k) => [k.id_kuesioner, k.pengajar.nama_lengkap]));
+    const komentar = hasil.komentar.map((km) => ({
+      ...km,
+      nama_pengajar: pengajarByKuesioner.get(km.id_kuesioner) || '',
+    }));
+
+    const jumlahWajib = Math.max(1, wajibPengajar.length);
+    const isianPerPendaftaran = new Map();
+    for (const k of semuaKuesioner) {
+      isianPerPendaftaran.set(k.id_pendaftaran, (isianPerPendaftaran.get(k.id_pendaftaran) || 0) + 1);
+    }
+
+    const partisipasi_peserta = pendaftaranList.map((p) => {
+      const jumlahIsi = isianPerPendaftaran.get(p.id_pendaftaran) || 0;
       return {
-        id_kelas: k.id_kelas,
-        nama_kelas: k.nama_kelas,
-        jenis_pelatihan: k.jenis_pelatihan,
-        tipe_kelas: k.tipe_kelas,
-        status: k.status,
-        pengajar,
-        peserta: k._count.pendaftaran_pelatihan,
-        isian_kuesioner: kuesionerKelas.length,
-        rerata_skor,
-        predikat: predikatSkor(rerata_skor),
-        periode: statusPeriodeKuesioner(k, now),
+        id_pendaftaran: p.id_pendaftaran,
+        nama_lengkap: p.pengguna.nama_lengkap,
+        nim: p.pengguna.nim,
+        jumlah_isi: jumlahIsi,
+        target_isi: jumlahWajib,
+        lengkap: jumlahIsi >= jumlahWajib,
       };
     });
 
     res.json({
       data: {
-        pertanyaan,
-        ringkasan: {
-          total_pertanyaan: pertanyaan.length,
-          pertanyaan_aktif: pertanyaan.filter((q) => q.aktif).length,
-          pertanyaan_nonaktif: pertanyaan.filter((q) => !q.aktif).length,
-          total_isian_kuesioner: kuesionerList.length,
+        kelas: {
+          id_kelas: kelas.id_kelas,
+          nama_kelas: kelas.nama_kelas,
+          jenis_pelatihan: kelas.jenis_pelatihan,
+          tipe_kelas: kelas.tipe_kelas,
+          status: kelas.status,
         },
-        rekap_pengajar,
-        rekap_kelas,
+        daftar_pengajar: [...pengajarMap.values()],
+        total_responden: terpilih.length,
+        total_peserta: pendaftaranList.length,
+        rerata_skor: hasil.rerata_skor,
+        persen_kepuasan: hasil.persen_kepuasan,
+        predikat: hasil.predikat,
+        instrumen,
+        komentar,
+        partisipasi_peserta,
       },
     });
   } catch (err) {
     next(err);
   }
 };
+
+/**
+ * GET /api/admin-pelatihan/kuesioner/pdf
+ * Unduh laporan rekapitulasi kuesioner evaluasi pengajar (PDF siap cetak) untuk Admin UPT.
+ */
+export const unduhLaporanKuesionerAdminPdf = async (req, res, next) => {
+  try {
+    const data = await muatDataAdminKuesioner();
+    const pdfBuffer = await buatPdfRekapKuesionerAdmin(data);
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', 'attachment; filename="rekap-kuesioner-evaluasi-upt-bahasa.pdf"');
+    res.set('Cache-Control', 'private, no-store');
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Rapikan urutan seluruh pertanyaan kuesioner agar selalu berurutan 1..N tanpa nomor kembar.
+ * Bila `targetId` & `targetUrutan` diisi, pertanyaan tersebut dipindahkan ke posisi tersebut dan lainnya digeser.
+ */
+async function rapikanUrutanPertanyaan(tx, { targetId = null, targetUrutan = null } = {}) {
+  const semua = await tx.pertanyaan_kuesioner.findMany({
+    select: { id_pertanyaan: true, urutan: true },
+    orderBy: [{ urutan: 'asc' }, { id_pertanyaan: 'asc' }],
+  });
+  let daftar = semua;
+  if (targetId !== null && targetUrutan !== null) {
+    const target = semua.find((q) => q.id_pertanyaan === targetId);
+    if (target) {
+      const lainnya = semua.filter((q) => q.id_pertanyaan !== targetId);
+      const pos = Math.min(Math.max(1, Number(targetUrutan)), lainnya.length + 1) - 1;
+      lainnya.splice(pos, 0, target);
+      daftar = lainnya;
+    }
+  }
+  const pembaruan = daftar
+    .map((q, idx) => ({ id_pertanyaan: q.id_pertanyaan, baru: idx + 1, lama: q.urutan }))
+    .filter((u) => u.baru !== u.lama);
+  if (pembaruan.length > 0) {
+    await Promise.all(
+      pembaruan.map((u) =>
+        tx.pertanyaan_kuesioner.update({
+          where: { id_pertanyaan: u.id_pertanyaan },
+          data: { urutan: u.baru },
+        }),
+      ),
+    );
+  }
+}
 
 /**
  * POST /api/admin-pelatihan/kuesioner
@@ -721,13 +1039,15 @@ export const createPertanyaanKuesioner = async (req, res, next) => {
 
     const created = await prisma.$transaction(async (tx) => {
       const q = await tx.pertanyaan_kuesioner.create({ data });
+      await rapikanUrutanPertanyaan(tx, { targetId: q.id_pertanyaan, targetUrutan: data.urutan });
+      const segar = await tx.pertanyaan_kuesioner.findUnique({ where: { id_pertanyaan: q.id_pertanyaan } });
       await catatAudit(tx, req, {
         aksi: 'tambah_pertanyaan_kuesioner',
         entitas: 'pertanyaan_kuesioner',
         idEntitas: q.id_pertanyaan,
-        detail: { urutan: q.urutan, aktif: q.aktif, teks: q.teks_pertanyaan },
+        detail: { urutan: segar.urutan, aktif: segar.aktif, teks: segar.teks_pertanyaan },
       });
-      return q;
+      return segar;
     });
 
     res.status(201).json({
@@ -803,16 +1123,25 @@ export const updatePertanyaanKuesioner = async (req, res, next) => {
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
     const updated = await prisma.$transaction(async (tx) => {
-      const q = await tx.pertanyaan_kuesioner.update({
+      const { urutan: targetUrutan, ...dataLain } = data;
+      if (Object.keys(dataLain).length > 0) {
+        await tx.pertanyaan_kuesioner.update({
+          where: { id_pertanyaan: id },
+          data: dataLain,
+        });
+      }
+      if (targetUrutan !== undefined) {
+        await rapikanUrutanPertanyaan(tx, { targetId: id, targetUrutan });
+      }
+      const q = await tx.pertanyaan_kuesioner.findUnique({
         where: { id_pertanyaan: id },
-        data,
         include: { jawaban_kuesioner: { select: { skor: true } } },
       });
       await catatAudit(tx, req, {
         aksi: 'ubah_pertanyaan_kuesioner',
         entitas: 'pertanyaan_kuesioner',
         idEntitas: id,
-        detail: data,
+        detail: { ...data, urutan: q.urutan },
       });
       return q;
     });

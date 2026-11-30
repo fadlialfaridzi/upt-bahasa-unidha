@@ -36,6 +36,7 @@ import MahasiswaKelasSayaPage from './pages/dashboard/mahasiswa/MahasiswaKelasSa
 import ToeflDaftarPage from './pages/toefl/ToeflDaftarPage.jsx';
 import KelasAdminPage from './pages/dashboard/admin/KelasAdminPage.jsx';
 import KuesionerAdminPage from './pages/dashboard/admin/KuesionerAdminPage.jsx';
+import DetailKuesionerAdminPage from './pages/dashboard/admin/DetailKuesionerAdminPage.jsx';
 import JadwalKelasPage from './pages/dashboard/admin/JadwalKelasPage.jsx';
 import ToeflSesiPage from './pages/dashboard/admin/ToeflSesiPage.jsx';
 import ToeflSesiFormPage from './pages/dashboard/admin/ToeflSesiFormPage.jsx';
@@ -80,6 +81,8 @@ function App() {
             <Route path="admin"       element={<RoleRoute dashboard="admin"><AdminDashboard /></RoleRoute>} />
             <Route path="admin/kelas" element={<RoleRoute dashboard="admin"><KelasAdminPage /></RoleRoute>} />
             <Route path="admin/kuesioner" element={<RoleRoute dashboard="admin"><KuesionerAdminPage /></RoleRoute>} />
+            <Route path="admin/kuesioner/pengajar/:idPengajar" element={<RoleRoute dashboard="admin"><DetailKuesionerAdminPage mode="pengajar" /></RoleRoute>} />
+            <Route path="admin/kuesioner/kelas/:idKelas" element={<RoleRoute dashboard="admin"><DetailKuesionerAdminPage mode="kelas" /></RoleRoute>} />
             <Route path="admin/kelas/:id/jadwal" element={<RoleRoute dashboard="admin"><JadwalKelasPage /></RoleRoute>} />
             <Route path="admin/kelas/:idKelas/ruang" element={<RoleRoute dashboard="admin"><RuangKelasPage /></RoleRoute>} />
             <Route path="admin/toefl/kuota" element={<RoleRoute dashboard="admin"><ToeflKuotaPage /></RoleRoute>} />

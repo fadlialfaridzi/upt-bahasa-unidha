@@ -364,9 +364,15 @@ model pendaftaran_pelatihan {
   id_sertifikat    Int?               @unique
   tanggal_daftar   DateTime           @default(now())
   status           status_pendaftaran @default(menunggu_pembayaran)
-  nilai_pretest    Decimal?           @db.Decimal(5, 2)
-  nilai_akhir      Decimal?           @db.Decimal(5, 2)
-  status_kelulusan status_kelulusan   @default(belum_dinilai)
+  nilai_pretest      Decimal?           @db.Decimal(5, 2)
+  nilai_akhir        Decimal?           @db.Decimal(5, 2)
+  pre_raw_listening  Int?               @db.SmallInt
+  pre_raw_structure  Int?               @db.SmallInt
+  pre_raw_reading    Int?               @db.SmallInt
+  post_raw_listening Int?               @db.SmallInt
+  post_raw_structure Int?               @db.SmallInt
+  post_raw_reading   Int?               @db.SmallInt
+  status_kelulusan   status_kelulusan   @default(belum_dinilai)
 
   pengguna           pengguna             @relation(fields: [id_pengguna], references: [id_pengguna])
   kelas_pelatihan    kelas_pelatihan      @relation(fields: [id_kelas], references: [id_kelas])

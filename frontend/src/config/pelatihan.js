@@ -71,6 +71,16 @@ export const STATUS_KEHADIRAN = {
   alpha: { label: 'Alpha', badge: 'badge-danger' },
 };
 
+export function skalaNilaiPelatihan(jenis) {
+  if (jenis === 'toefl_preparation' || jenis === 'toefl') {
+    return { min: 217, maks: 677, step: 1, label: '217–677', mode: 'toefl' };
+  }
+  if (jenis === 'ielts') {
+    return { min: 0, maks: 9, step: 0.5, label: '0–9', mode: 'angka' };
+  }
+  return { min: 0, maks: 100, step: 0.01, label: '0–100', mode: 'angka' };
+}
+
 /**
  * Status pencatatan nilai evaluasi pelatihan (tanpa indikator Lulus / Tidak lulus,
  * karena pelatihan bersifat persiapan/bimbel opsional).

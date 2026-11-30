@@ -41,8 +41,8 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
 
   useEffect(() => {
     if (!dosenAktif) return;
-    setJawaban(dosenAktif.jawaban || {});
-    setKomentar(dosenAktif.komentar || '');
+    setJawaban({});
+    setKomentar('');
   }, [dosenAktif]);
 
   if (pengajar.length === 0) {
@@ -60,14 +60,18 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
   const semuaTerjawab = pertanyaan.every((q) => Number.isInteger(jawaban[q.id_pertanyaan]));
   const infoPeriode = BADGE_PERIODE[periode.status] || BADGE_PERIODE.dibuka;
 
+  const sudahTerkirim = Boolean(dosenAktif?.sudah_diisi);
+  const bisaEditForm = periode.bisa_isi && !sudahTerkirim;
+
   const pilihSkor = (idPertanyaan, skor) => {
-    if (!periode.bisa_isi || sibuk) return;
+    if (!bisaEditForm || sibuk) return;
     setJawaban((prev) => ({ ...prev, [idPertanyaan]: skor }));
   };
 
   const kirim = async (e) => {
     e.preventDefault();
-    if (!dosenAktif || !semuaTerjawab) {
+    if (!dosenAktif || !bisaEditForm) return;
+    if (!semuaTerjawab) {
       toast.warning('Mohon pilih skor 1–5 untuk seluruh pertanyaan');
       return;
     }
@@ -149,7 +153,7 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
                   <div className="nilai-kelas-card-top">
                     <span className="nilai-kelas-card-eyebrow">{pg.jumlah_pertemuan} pertemuan</span>
                     <span className={`badge ${pg.sudah_diisi ? 'badge-success' : 'badge-warning'}`}>
-                      {pg.sudah_diisi ? `★ ${fmtSkor(pg.rerata_skor)}` : 'Belum diisi'}
+                      {pg.sudah_diisi ? 'Sudah diisi' : 'Belum diisi'}
                     </span>
                   </div>
                   <strong>{pg.nama_lengkap}</strong>
@@ -160,21 +164,25 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
         )}
       </section>
 
-      {/* Formulir Pertanyaan Skala 1-5 */}
+      {/* Formulir Pertanyaan Skala 1-5 (atau konfirmasi selesai jika sudah diisi) */}
       {dosenAktif && (
+        sudahTerkirim ? (
+          <section className="panel">
+            <EmptyState
+              icon="checkCircle"
+              title={`Evaluasi untuk ${dosenAktif.nama_lengkap} sudah terkirim`}
+              text={`Terima kasih telah mengisi kuesioner pada ${formatTanggal(dosenAktif.tanggal_isi)}. Untuk menjaga kerahasiaan, jawaban yang sudah dikirim tidak ditampilkan kembali dan tidak dapat diubah.`}
+            />
+          </section>
+        ) : (
         <form className="panel" onSubmit={kirim}>
           <header className="panel-head">
             <div>
               <h3 className="panel-title">Evaluasi untuk {dosenAktif.nama_lengkap}</h3>
               <p className="panel-sub">
-                Identitas Anda dirahasiakan (anonim). Pilih nilai 1 (Sangat Kurang) sampai 5 (Sangat Baik).
+                Identitas Anda dirahasiakan dari dosen. Pilih nilai 1 (Sangat Kurang) sampai 5 (Sangat Baik).
               </p>
             </div>
-            {dosenAktif.sudah_diisi && (
-              <span className="badge badge-success">
-                Tersimpan {formatTanggal(dosenAktif.tanggal_isi)} (★ {fmtSkor(dosenAktif.rerata_skor)})
-              </span>
-            )}
           </header>
 
           <ol className="kuesioner-form-pertanyaan">
@@ -197,7 +205,7 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
                           aria-checked={aktif}
                           className={`kuesioner-likert-btn${aktif ? ' is-selected' : ''}`}
                           onClick={() => pilihSkor(q.id_pertanyaan, s.skor)}
-                          disabled={!periode.bisa_isi || sibuk}
+                          disabled={!bisaEditForm || sibuk}
                         >
                           <strong>★ {s.skor}</strong>
                           <small>{s.label}</small>
@@ -222,25 +230,26 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
               placeholder="Tuliskan kesan atau masukan membangun mengenai metode pengajaran dosen..."
               value={komentar}
               onChange={(e) => setKomentar(e.target.value)}
-              disabled={!periode.bisa_isi || sibuk}
+              disabled={!bisaEditForm || sibuk}
             />
-            <span className="field-hint">{komentar.length}/1000 karakter · ditampilkan secara anonim kepada dosen</span>
+            <span className="field-hint">{komentar.length}/1000 karakter · Gunakan bahasa yang sopan &amp; membangun</span>
           </div>
 
           {periode.bisa_isi && (
             <footer className="presensi-simpan">
               <span>
                 {semuaTerjawab
-                  ? 'Seluruh pertanyaan sudah diisi'
+                  ? 'Seluruh pertanyaan sudah diisi · Kuesioner hanya dapat dikirim satu kali'
                   : 'Lengkapi seluruh butir pertanyaan sebelum menyimpan'}
               </span>
               <button type="submit" className="btn btn-primary btn-sm" disabled={sibuk || !semuaTerjawab}>
                 <Icon name="check" size={15} />
-                {sibuk ? 'Menyimpan...' : dosenAktif.sudah_diisi ? 'Perbarui evaluasi' : 'Kirim evaluasi'}
+                {sibuk ? 'Menyimpan...' : 'Kirim evaluasi'}
               </button>
             </footer>
           )}
         </form>
+        )
       )}
     </div>
   );
@@ -267,7 +276,7 @@ function RingkasanKuesionerPengajar({ idKelas, data, isDosen }) {
           <span className={`badge ${infoPeriode.badge}`}>{infoPeriode.label}</span>
           {isDosen && (
             <Link to={`/dashboard/dosen/kuesioner/${idKelas}`} className="btn btn-primary btn-sm">
-              <Icon name="chart" size={15} /> Analisis lengkap & CSV
+              <Icon name="chart" size={15} /> Analisis lengkap &amp; PDF
             </Link>
           )}
         </div>
@@ -324,7 +333,14 @@ function RingkasanKuesionerPengajar({ idKelas, data, isDosen }) {
 
           {komentar.length > 0 && (
             <div style={{ marginTop: 18 }}>
-              <h3 className="panel-title" style={{ marginBottom: 10 }}>Masukan terbaru peserta (anonim)</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+                <h3 className="panel-title" style={{ margin: 0 }}>Masukan terbaru peserta (anonim)</h3>
+                {isDosen && ringkasan.jumlah_komentar > komentar.length && (
+                  <Link to={`/dashboard/dosen/kuesioner/${idKelas}`} className="link-btn">
+                    Lihat semua {ringkasan.jumlah_komentar} masukan →
+                  </Link>
+                )}
+              </div>
               <div className="kuesioner-komentar-grid">
                 {komentar.map((item) => (
                   <article key={item.id_kuesioner} className="kuesioner-komentar-card">
