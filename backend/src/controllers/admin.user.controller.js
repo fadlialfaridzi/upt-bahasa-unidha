@@ -35,6 +35,9 @@ async function validasiRole({ idRole, idRoleEkstra, existing = null }) {
 
   if (!byId.has(roleBaru)) return 'Role utama tidak valid';
   if (ekstraBaru !== null && !byId.has(ekstraBaru)) return 'Role tambahan tidak valid';
+  if (byId.get(roleBaru) === 'penerjemah' || byId.get(ekstraBaru) === 'penerjemah') {
+    return 'Role penerjemah sudah dihapus. Gunakan role Dosen (pengajar).';
+  }
 
   if (existing?.id_role === superAdminId) {
     if (roleBaru !== superAdminId) return 'Role akun Super Admin tidak dapat diubah';
@@ -53,6 +56,7 @@ async function validasiRole({ idRole, idRoleEkstra, existing = null }) {
 export const getAllRoles = async (req, res) => {
   try {
     const roles = await prisma.role.findMany({
+      where: { nama_role: { not: 'penerjemah' } },
       orderBy: { id_role: 'asc' },
     });
     res.json({ data: roles });

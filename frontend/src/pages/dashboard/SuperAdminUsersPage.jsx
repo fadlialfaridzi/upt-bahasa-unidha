@@ -13,7 +13,6 @@ const ROLE_BADGE_CLASS = {
   super_admin: 'badge-accent',
   staf_upt: 'badge-muted',
   pengajar: 'badge-muted',
-  penerjemah: 'badge-accent',
   peserta: 'badge-muted',
 };
 

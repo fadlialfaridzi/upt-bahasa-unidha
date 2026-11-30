@@ -51,12 +51,12 @@ router.get('/admin/penerjemah', authenticate, authorizeAdmin, getDaftarPenerjema
 router.get('/admin/orders', authenticate, authorizeAdmin, getHasilTerjemahanUntukAdmin);
 router.get('/admin/orders/:id/hasil', authenticate, authorizeAdmin, unduhHasilTerjemahanUntukAdmin);
 
-// Job order dapat dilihat dan dikelola dosen (pengajar) maupun akun penerjemah yang ditugaskan.
-router.get('/job-orders', authenticate, authorizeRole('pengajar', 'penerjemah'), getJobOrderSaya);
-router.get('/job-orders/:id/dokumen-asli', authenticate, authorizeRole('pengajar', 'penerjemah'), getDokumenAsliJobOrder);
-router.get('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar', 'penerjemah'), getHasilJobOrder);
-router.post('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar', 'penerjemah'), uploadHasilTerjemahan, uploadHasilJobOrder);
-router.patch('/job-orders/:id/status', authenticate, authorizeRole('pengajar', 'penerjemah'), ubahStatusJobOrder);
+// Job order dikelola oleh Dosen (role pengajar) yang ditugaskan.
+router.get('/job-orders', authenticate, authorizeRole('pengajar'), getJobOrderSaya);
+router.get('/job-orders/:id/dokumen-asli', authenticate, authorizeRole('pengajar'), getDokumenAsliJobOrder);
+router.get('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar'), getHasilJobOrder);
+router.post('/job-orders/:id/hasil', authenticate, authorizeRole('pengajar'), uploadHasilTerjemahan, uploadHasilJobOrder);
+router.patch('/job-orders/:id/status', authenticate, authorizeRole('pengajar'), ubahStatusJobOrder);
 
 // Super Admin only - monitoring penerjemahan read-only (Issue #76).
 router.get('/monitoring', authenticate, authorizeSuperAdmin, getMonitoringTerjemahan);
