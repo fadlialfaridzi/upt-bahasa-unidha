@@ -2,6 +2,7 @@
 // beserta presensi, dan peserta. Dosen pengampu menulis pengumuman; peserta terverifikasi & admin membaca.
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import { mengandungKataKasar } from '../utils/filter-bahasa.js';
 import { sekarangWIB } from '../utils/waktu.js';
 import { persen, pertemuanRingkas, sinkronStatusKelas } from '../services/pelatihan.service.js';
 import { aksesKelas, notifikasiPesertaKelas } from '../services/ruang-kelas.service.js';
@@ -10,13 +11,26 @@ import { bangunRincianToefl } from './nilai.controller.js';
 import { pengajarWajibKuesioner } from './kuesioner.controller.js';
 
 const MAKS_ISI = 2000;
+const MAKS_KOMENTAR = 1000;
 
 const parseId = (raw) => {
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-const pengumumanResponse = (p, akses) => ({
+const komentarResponse = (k, akses, userId) => ({
+  id: k.id_komentar,
+  isi: k.isi,
+  waktu: k.dibuat_pada,
+  penulis: {
+    id: k.pengguna.id_pengguna,
+    nama: k.pengguna.nama_lengkap,
+    role: k.pengguna.role?.nama_role || 'peserta',
+  },
+  bisa_hapus: akses === 'kelola' || k.id_pengguna === userId,
+});
+
+const pengumumanResponse = (p, akses, userId = null) => ({
   tipe: 'pengumuman',
   id: p.id_pengumuman,
   isi: p.isi,
@@ -24,6 +38,7 @@ const pengumumanResponse = (p, akses) => ({
   diubah: p.diperbarui_pada.getTime() - p.dibuat_pada.getTime() > 60000 ? p.diperbarui_pada : null,
   penulis: { id: p.pengajar.id_pengguna, nama: p.pengajar.nama_lengkap },
   bisa_kelola: akses === 'kelola',
+  komentar: (p.komentar_pengumuman || []).map((k) => komentarResponse(k, akses, userId)),
 });
 
 /** Validasi isi pengumuman; kirim 400 dan kembalikan null bila tidak valid. */
@@ -75,7 +90,17 @@ export const getRuangKelas = async (req, res, next) => {
     const [pengumuman, materi, pertemuan, peserta] = await Promise.all([
       prisma.pengumuman_kelas.findMany({
         where: { id_kelas: idKelas },
-        include: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } } },
+        include: {
+          pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
+          komentar_pengumuman: {
+            include: {
+              pengguna: {
+                select: { id_pengguna: true, nama_lengkap: true, role: { select: { nama_role: true } } },
+              },
+            },
+            orderBy: { dibuat_pada: 'asc' },
+          },
+        },
         orderBy: { dibuat_pada: 'desc' },
       }),
       prisma.materi.findMany({ where: { id_kelas: idKelas }, orderBy: { tanggal_unggah: 'desc' } }),
@@ -119,7 +144,7 @@ export const getRuangKelas = async (req, res, next) => {
     }
 
     const stream = [
-      ...pengumuman.map((p) => pengumumanResponse(p, akses)),
+      ...pengumuman.map((p) => pengumumanResponse(p, akses, req.user.id)),
       ...materi.map((m) => ({ tipe: 'materi', id: m.id_materi, waktu: m.tanggal_unggah, materi: materiResponse(m) })),
     ].sort((a, b) => new Date(b.waktu) - new Date(a.waktu));
 
@@ -270,6 +295,102 @@ export const hapusPengumuman = async (req, res, next) => {
       await catatAudit(tx, req, { aksi: 'hapus_pengumuman_kelas', entitas: 'pengumuman_kelas', idEntitas: p.id_pengumuman, detail: { id_kelas: p.id_kelas } });
     });
     res.json({ message: 'Pengumuman dihapus' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/ruang-kelas/pengumuman/:id/komentar  body: { isi }
+export const buatKomentarPengumuman = async (req, res, next) => {
+  try {
+    const idPengumuman = parseId(req.params.id);
+    if (!idPengumuman) return res.status(400).json({ message: 'ID pengumuman tidak valid' });
+
+    const pengumuman = await prisma.pengumuman_kelas.findUnique({
+      where: { id_pengumuman: idPengumuman },
+      include: {
+        kelas_pelatihan: { select: { id_kelas: true, nama_kelas: true, status: true } },
+        komentar_pengumuman: { select: { id_pengguna: true } },
+      },
+    });
+    if (!pengumuman) return res.status(404).json({ message: 'Pengumuman tidak ditemukan' });
+    if (pengumuman.kelas_pelatihan.status === 'dibatalkan') {
+      return res.status(409).json({ message: 'Komentar dinonaktifkan karena kelas dibatalkan' });
+    }
+
+    const akses = await aksesKelas(prisma, req.user, pengumuman.id_kelas);
+    if (!akses) return res.status(403).json({ message: 'Anda tidak terdaftar di kelas ini' });
+
+    const isi = String(req.body?.isi ?? '').replace(/\r\n/g, '\n').trim();
+    if (!isi) return res.status(400).json({ message: 'Komentar tidak boleh kosong' });
+    if (isi.length > MAKS_KOMENTAR) return res.status(400).json({ message: `Komentar maksimal ${MAKS_KOMENTAR} karakter` });
+    if (mengandungKataKasar(isi)) {
+      return res.status(400).json({ message: 'Mohon gunakan bahasa yang sopan pada komentar forum kelas' });
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const k = await tx.komentar_pengumuman.create({
+        data: { id_pengumuman: idPengumuman, id_pengguna: req.user.id, isi },
+        include: {
+          pengguna: { select: { id_pengguna: true, nama_lengkap: true, role: { select: { nama_role: true } } } },
+        },
+      });
+
+      const namaPenulis = k.pengguna.nama_lengkap;
+      const judulNotif = `Komentar forum · ${pengumuman.kelas_pelatihan.nama_kelas}`;
+      const pesanNotif = `${namaPenulis}: ${isi}`.slice(0, 255);
+      const jenisNotif = `kelas:${pengumuman.id_kelas}:pengumuman`;
+
+      // Notifikasi dua arah: mahasiswa -> dosen penulis pengumuman; dosen -> komentator sebelumnya
+      const targetIds = new Set();
+      if (pengumuman.id_pengajar !== req.user.id) targetIds.add(pengumuman.id_pengajar);
+      for (const prev of pengumuman.komentar_pengumuman) {
+        if (prev.id_pengguna !== req.user.id) targetIds.add(prev.id_pengguna);
+      }
+
+      if (targetIds.size > 0) {
+        await tx.notifikasi.createMany({
+          data: [...targetIds].map((uid) => ({
+            id_pengguna: uid,
+            jenis: jenisNotif,
+            judul: judulNotif.slice(0, 100),
+            pesan: pesanNotif,
+          })),
+        });
+      }
+
+      return k;
+    });
+
+    res.status(201).json({
+      message: 'Komentar ditambahkan',
+      data: komentarResponse(created, akses, req.user.id),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// DELETE /api/ruang-kelas/komentar/:id
+export const hapusKomentarPengumuman = async (req, res, next) => {
+  try {
+    const idKomentar = parseId(req.params.id);
+    if (!idKomentar) return res.status(400).json({ message: 'ID komentar tidak valid' });
+
+    const komentar = await prisma.komentar_pengumuman.findUnique({
+      where: { id_komentar: idKomentar },
+      include: { pengumuman_kelas: { select: { id_kelas: true } } },
+    });
+    if (!komentar) return res.status(404).json({ message: 'Komentar tidak ditemukan' });
+
+    const akses = await aksesKelas(prisma, req.user, komentar.pengumuman_kelas.id_kelas);
+    if (!akses) return res.status(403).json({ message: 'Anda tidak memiliki akses ke kelas ini' });
+    if (akses !== 'kelola' && komentar.id_pengguna !== req.user.id) {
+      return res.status(403).json({ message: 'Anda hanya dapat menghapus komentar sendiri' });
+    }
+
+    await prisma.komentar_pengumuman.delete({ where: { id_komentar: idKomentar } });
+    res.json({ message: 'Komentar dihapus' });
   } catch (err) {
     next(err);
   }

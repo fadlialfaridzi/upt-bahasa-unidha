@@ -284,6 +284,14 @@ const PATHS = {
       <circle cx="12" cy="13" r="3" />
     </>
   ),
+  chevronDown: <polyline points="6 9 12 15 18 9" />,
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  panelLeft: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <line x1="9" y1="3" x2="9" y2="21" />
+    </>
+  ),
 };
 
 function Icon({ name, size = 20, strokeWidth = 1.8, className, ...rest }) {

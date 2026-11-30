@@ -105,10 +105,16 @@ function Komposer({ idKelas, nama, onTerkirim }) {
   );
 }
 
-function KartuPengumuman({ item, baru, onUbah, onHapus }) {
+function KartuPengumuman({ item, baru, namaSaya, bisaKomentar, onUbah, onHapus, onKomentarBerubah }) {
   const [edit, setEdit] = useState(false);
   const [isi, setIsi] = useState(item.isi);
   const [sibuk, setSibuk] = useState(false);
+  const [bukaKomentar, setBukaKomentar] = useState(false);
+  const [teksKomentar, setTeksKomentar] = useState('');
+  const [kirimKomentar, setKirimKomentar] = useState(false);
+  const [hapusKomentarId, setHapusKomentarId] = useState(null);
+
+  const komentarList = item.komentar || [];
 
   const simpan = async () => {
     setSibuk(true);
@@ -117,6 +123,34 @@ function KartuPengumuman({ item, baru, onUbah, onHapus }) {
       setEdit(false);
     } finally {
       setSibuk(false);
+    }
+  };
+
+  const tambahKomentar = async (e) => {
+    e.preventDefault();
+    const bersih = teksKomentar.trim();
+    if (!bersih) return;
+    setKirimKomentar(true);
+    try {
+      const res = await api.post(`/ruang-kelas/pengumuman/${item.id}/komentar`, { isi: bersih });
+      setTeksKomentar('');
+      onKomentarBerubah(item.id, [...komentarList, res.data.data]);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal mengirim komentar');
+    } finally {
+      setKirimKomentar(false);
+    }
+  };
+
+  const hapusKomentar = async (idKomentar) => {
+    setHapusKomentarId(idKomentar);
+    try {
+      await api.delete(`/ruang-kelas/komentar/${idKomentar}`);
+      onKomentarBerubah(item.id, komentarList.filter((k) => k.id !== idKomentar));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal menghapus komentar');
+    } finally {
+      setHapusKomentarId(null);
     }
   };
 
@@ -133,8 +167,8 @@ function KartuPengumuman({ item, baru, onUbah, onHapus }) {
         {baru && <span className="badge badge-accent">Baru</span>}
         {item.bisa_kelola && !edit && (
           <div className="stream-menu">
-            <button type="button" className="icon-btn" onClick={() => setEdit(true)} aria-label="Edit pengumuman"><Icon name="pencil" size={15} /></button>
-            <button type="button" className="icon-btn" onClick={() => onHapus(item)} aria-label="Hapus pengumuman"><Icon name="trash" size={15} /></button>
+            <button type="button" className="icon-btn" onClick={() => setEdit(true)} aria-label="Edit pengumuman" title="Edit"><Icon name="pencil" size={15} /></button>
+            <button type="button" className="icon-btn" onClick={() => onHapus(item)} aria-label="Hapus pengumuman" title="Hapus"><Icon name="trash" size={15} /></button>
           </div>
         )}
       </header>
@@ -148,6 +182,82 @@ function KartuPengumuman({ item, baru, onUbah, onHapus }) {
         </div>
       ) : (
         <p className="stream-isi">{item.isi}</p>
+      )}
+
+      {(komentarList.length > 0 || bisaKomentar) && (
+        <div className="forum-komentar-wrap">
+          <button
+            type="button"
+            className={`forum-komentar-toggle${bukaKomentar ? ' is-open' : ''}`}
+            onClick={() => setBukaKomentar((v) => !v)}
+            aria-expanded={bukaKomentar}
+          >
+            <Icon name="chat" size={15} />
+            <span>
+              {komentarList.length > 0
+                ? `${komentarList.length} komentar kelas`
+                : 'Tulis komentar kelas'}
+            </span>
+            <Icon name="chevronDown" size={15} className="forum-komentar-chevron" />
+          </button>
+
+          {bukaKomentar && (
+            <div className="forum-komentar-panel">
+              {komentarList.length > 0 && (
+                <ul className="forum-komentar-list">
+                  {komentarList.map((k) => (
+                    <li key={k.id} className="forum-komentar-item">
+                      <span className="avatar forum-komentar-avatar">{inisial(k.penulis.nama)}</span>
+                      <div className="forum-komentar-body">
+                        <div className="forum-komentar-meta">
+                          <strong>{k.penulis.nama}</strong>
+                          {k.penulis.role === 'pengajar' && <span className="badge badge-accent">Dosen</span>}
+                          <span className="forum-komentar-time" title={waktuLengkap(k.waktu)}>{waktuRelatif(k.waktu)}</span>
+                          {k.bisa_hapus && (
+                            <button
+                              type="button"
+                              className="forum-komentar-del"
+                              onClick={() => hapusKomentar(k.id)}
+                              disabled={hapusKomentarId === k.id}
+                              aria-label="Hapus komentar"
+                              title="Hapus komentar"
+                            >
+                              <Icon name="trash" size={13} />
+                            </button>
+                          )}
+                        </div>
+                        <p>{k.isi}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {bisaKomentar && (
+                <form className="forum-komentar-form" onSubmit={tambahKomentar}>
+                  <span className="avatar forum-komentar-avatar">{inisial(namaSaya)}</span>
+                  <input
+                    type="text"
+                    className="input input-plain"
+                    maxLength={1000}
+                    placeholder="Tambahkan komentar kelas..."
+                    value={teksKomentar}
+                    onChange={(e) => setTeksKomentar(e.target.value)}
+                    disabled={kirimKomentar}
+                    aria-label="Tambahkan komentar kelas"
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={kirimKomentar || !teksKomentar.trim()}
+                  >
+                    {kirimKomentar ? '...' : 'Kirim'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </article>
   );
@@ -380,6 +490,9 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const [filterTipeMateri, setFilterTipeMateri] = useState('semua');
   const [pageMateri, setPageMateri] = useState(1);
   const [pageSizeMateri, setPageSizeMateri] = useState(10);
+  const [filterForum, setFilterForum] = useState('semua');
+  const [cariForum, setCariForum] = useState('');
+  const [batasForum, setBatasForum] = useState(10);
   const [modalUnggahMateri, setModalUnggahMateri] = useState(false);
   const [modalRincianNilai, setModalRincianNilai] = useState(false);
 
@@ -541,7 +654,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                       {b.status_presensi === 'dibuka' ? 'Lihat QR presensi' : 'Buka halaman presensi'}
                     </Link>
                   )}
-                  {!kelola && b.status_presensi === 'dibuka' && !b.kehadiran_saya && (
+                  {isPeserta && b.status_presensi === 'dibuka' && !b.kehadiran_saya && (
                     <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-primary btn-sm">Presensi dibuka · scan sekarang</Link>
                   )}
                 </>
@@ -654,37 +767,139 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
           </aside>
 
           <div className="forum-stream">
-            {kelola && (
-              <>
-                <Komposer idKelas={kelas.id_kelas} nama={user?.nama_lengkap} onTerkirim={load} />
-                {bisaKelolaMateri && (
-                  <button type="button" className="link-btn forum-unggah" onClick={() => setModalUnggahMateri(true)}>
-                    <Icon name="upload" size={15} /> Unggah materi untuk kelas ini
-                  </button>
-                )}
-              </>
+            {kelola && !kelasDibatalkan && (
+              <Komposer idKelas={kelas.id_kelas} nama={user?.nama_lengkap} onTerkirim={load} />
             )}
-            {data.stream.length === 0 ? (
-              <section className="panel">
-                <EmptyState
-                  icon="megaphone"
-                  title="Belum ada aktivitas"
-                  text={kelola ? 'Posting pengumuman atau unggah materi pertama untuk peserta kelas ini.' : 'Pengumuman dan materi dari dosen akan muncul di sini.'}
-                />
-              </section>
-            ) : (
-              data.stream.map((item) => (item.tipe === 'pengumuman' ? (
-                <KartuPengumuman key={`p${item.id}`} item={item} baru={isBaru(item)} onUbah={ubahPengumuman} onHapus={(it) => setHapus({ tipe: 'pengumuman', item: it })} />
-              ) : (
-                <KartuMateri
-                  key={`m${item.id}`}
-                  item={item}
-                  baru={isBaru(item)}
-                  onUbah={bisaKelolaMateri ? ubahMateri : undefined}
-                  onHapus={bisaKelolaMateri ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined}
-                />
-              )))
+
+            {(data.stream.length > 0 || bisaKelolaMateri) && (
+              <div className="forum-toolbar">
+                <div className="forum-filter-pills" role="group" aria-label="Filter jenis aktivitas forum">
+                  {[
+                    { id: 'semua', label: 'Semua', count: data.stream.length },
+                    { id: 'pengumuman', label: 'Pengumuman', count: data.ringkasan.pengumuman },
+                    { id: 'materi', label: 'Materi', count: data.ringkasan.materi },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`forum-pill${filterForum === f.id ? ' active' : ''}`}
+                      onClick={() => { setFilterForum(f.id); setBatasForum(10); }}
+                    >
+                      {f.label} <span>{f.count}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="forum-toolbar-right">
+                  {data.stream.length > 0 && (
+                    <div className="input-wrap forum-search">
+                      <Icon name="search" size={15} className="input-icon" />
+                      <input
+                        type="search"
+                        className="input"
+                        placeholder="Cari di forum..."
+                        value={cariForum}
+                        onChange={(e) => { setCariForum(e.target.value); setBatasForum(10); }}
+                        aria-label="Cari aktivitas forum"
+                      />
+                    </div>
+                  )}
+                  {bisaKelolaMateri && (
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setModalUnggahMateri(true)}>
+                      <Icon name="upload" size={15} /> Unggah materi
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
+
+            {(() => {
+              const qF = cariForum.trim().toLowerCase();
+              const streamTampil = data.stream.filter((item) => {
+                if (filterForum !== 'semua' && item.tipe !== filterForum) return false;
+                if (!qF) return true;
+                if (item.tipe === 'pengumuman') {
+                  return (
+                    item.isi.toLowerCase().includes(qF)
+                    || item.penulis.nama.toLowerCase().includes(qF)
+                    || (item.komentar || []).some((k) => k.isi.toLowerCase().includes(qF) || k.penulis.nama.toLowerCase().includes(qF))
+                  );
+                }
+                return (
+                  item.materi.judul.toLowerCase().includes(qF)
+                  || (item.materi.nama_file || '').toLowerCase().includes(qF)
+                );
+              });
+
+              const updateKomentarPengumuman = (idPengumuman, komentarBaru) => {
+                setData((prev) => {
+                  if (!prev) return prev;
+                  return {
+                    ...prev,
+                    stream: prev.stream.map((it) =>
+                      it.tipe === 'pengumuman' && it.id === idPengumuman ? { ...it, komentar: komentarBaru } : it
+                    ),
+                  };
+                });
+              };
+
+              if (data.stream.length === 0) {
+                return (
+                  <section className="panel">
+                    <EmptyState
+                      icon="megaphone"
+                      title="Belum ada aktivitas"
+                      text={kelola ? 'Posting pengumuman atau unggah materi pertama untuk peserta kelas ini.' : 'Pengumuman dan materi dari dosen akan muncul di sini.'}
+                    />
+                  </section>
+                );
+              }
+              if (streamTampil.length === 0) {
+                return (
+                  <section className="panel">
+                    <EmptyState
+                      icon="search"
+                      title="Tidak ada aktivitas yang cocok"
+                      text="Ubah filter jenis atau kata kunci pencarian."
+                    />
+                  </section>
+                );
+              }
+              return (
+                <>
+                  {streamTampil.slice(0, batasForum).map((item) => (item.tipe === 'pengumuman' ? (
+                    <KartuPengumuman
+                      key={`p${item.id}`}
+                      item={item}
+                      baru={isBaru(item)}
+                      namaSaya={user?.nama_lengkap}
+                      bisaKomentar={!kelasDibatalkan}
+                      onUbah={ubahPengumuman}
+                      onHapus={(it) => setHapus({ tipe: 'pengumuman', item: it })}
+                      onKomentarBerubah={updateKomentarPengumuman}
+                    />
+                  ) : (
+                    <KartuMateri
+                      key={`m${item.id}`}
+                      item={item}
+                      baru={isBaru(item)}
+                      onUbah={bisaKelolaMateri ? ubahMateri : undefined}
+                      onHapus={bisaKelolaMateri ? (m) => setHapus({ tipe: 'materi', item: m }) : undefined}
+                    />
+                  )))}
+                  {streamTampil.length > batasForum && (
+                    <div style={{ textAlign: 'center', paddingTop: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setBatasForum((n) => n + 10)}
+                      >
+                        Tampilkan lebih banyak ({streamTampil.length - batasForum} tersisa)
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -815,11 +1030,6 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                 <h2 className="panel-title">Peserta</h2>
                 <span className="panel-sub">{data.peserta.length} terverifikasi</span>
               </div>
-              {kelola && data.peserta.length > 0 && (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => pilihTab('nilai')}>
-                  <Icon name="clipboard" size={15} /> Input nilai peserta
-                </button>
-              )}
             </header>
             {data.peserta.length === 0 ? (
               <EmptyState icon="users" title="Belum ada peserta" text="Peserta muncul setelah pembayarannya diverifikasi admin." />
