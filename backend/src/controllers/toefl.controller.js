@@ -237,25 +237,6 @@ export const daftarTes = async (req, res) => {
       return res.status(400).json({ message: 'Batas pendaftaran sesi telah berakhir' });
     }
 
-    const existing = await prisma.pendaftaran_toefl.findFirst({
-      where: { id_pengguna: req.user.id, id_sesi: jadwalId, status: { not: 'dibatalkan' } },
-    });
-    if (existing) {
-      const lengkap = await prisma.pendaftaran_toefl.findUnique({
-        where: { id_pendaftaran: existing.id_pendaftaran },
-        include: includePendaftaran,
-      });
-      return res.status(409).json({
-        message: 'Anda sudah terdaftar di sesi ini',
-        data: serializePendaftaran(lengkap),
-      });
-    }
-
-    const terdaftar = await prisma.pendaftaran_toefl.count({
-      where: { id_sesi: jadwalId, status: { not: 'dibatalkan' } },
-    });
-    if (terdaftar >= jadwal.kuota_maks) return res.status(400).json({ message: 'Kuota sesi sudah penuh' });
-
     const peserta = req.body.data_peserta || {};
     const namaLengkap = String(peserta.nama_lengkap ?? '').trim();
     if (namaLengkap && namaLengkap.length < 3) {
@@ -269,6 +250,24 @@ export const daftarTes = async (req, res) => {
     }
 
     const hasil = await prisma.$transaction(async (tx) => {
+      // Kunci baris sesi agar pengecekan duplikasi & kuota bersifat atomik terhadap request paralel
+      await tx.$queryRaw`SELECT id_sesi FROM sesi_toefl WHERE id_sesi = ${jadwalId} FOR UPDATE`;
+
+      const existing = await tx.pendaftaran_toefl.findFirst({
+        where: { id_pengguna: req.user.id, id_sesi: jadwalId, status: { not: 'dibatalkan' } },
+        include: includePendaftaran,
+      });
+      if (existing) {
+        return { duplicate: true, pendaftaran: existing };
+      }
+
+      const terdaftar = await tx.pendaftaran_toefl.count({
+        where: { id_sesi: jadwalId, status: { not: 'dibatalkan' } },
+      });
+      if (terdaftar >= jadwal.kuota_maks) {
+        return { full: true };
+      }
+
       if (namaLengkap) {
         await tx.pengguna.update({
           where: { id_pengguna: req.user.id },
@@ -313,12 +312,22 @@ export const daftarTes = async (req, res) => {
           pesan: `Unduh slip tagihan ${tagihan.kode_tagihan}, lakukan pembayaran melalui teller, lalu unggah bukti transfer.`,
         },
       });
-      return pendaftaran;
+      return { pendaftaran };
     });
+
+    if (hasil.duplicate) {
+      return res.status(409).json({
+        message: 'Anda sudah terdaftar di sesi ini',
+        data: serializePendaftaran(hasil.pendaftaran),
+      });
+    }
+    if (hasil.full) {
+      return res.status(400).json({ message: 'Kuota sesi sudah penuh' });
+    }
 
     res.status(201).json({
       message: 'Pendaftaran berhasil. Silakan lakukan pembayaran.',
-      data: serializePendaftaran(hasil),
+      data: serializePendaftaran(hasil.pendaftaran),
     });
   } catch (error) {
     res.status(500).json({ message: 'Gagal mendaftar', error: error.message });

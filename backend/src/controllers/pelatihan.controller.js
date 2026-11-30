@@ -9,12 +9,12 @@ const generateKodeTagihan = () => {
   return `TAG-PLT-${tgl}-${rand}`;
 };
 
-// GET /api/pelatihan - Daftar kelas pelatihan yang dibuka untuk pendaftaran
+// GET /api/pelatihan - Daftar kelas pelatihan yang dibuka atau sedang berjalan
 export const getAllPelatihan = async (req, res) => {
   try {
     await sinkronStatusKelas(prisma);
     const listKelas = await prisma.kelas_pelatihan.findMany({
-      where: { status: 'dibuka' },
+      where: { status: { in: ['dibuka', 'berjalan'] } },
       include: {
         _count: {
           select: {

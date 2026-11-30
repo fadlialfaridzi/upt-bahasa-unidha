@@ -63,6 +63,7 @@ function App() {
       <Routes>
         {/* Halaman auth berdiri sendiri (tanpa navbar publik) */}
         <Route path="/login"           element={<LoginPage />} />
+        <Route path="/register"        element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/verify-otp"      element={<VerifyOtpPage />} />
         <Route path="/reset-password"  element={<ResetPasswordPage />} />
@@ -128,7 +129,6 @@ function App() {
         {/* Situs publik */}
         <Route path="/" element={<Layout />}>
           <Route index element={<HomePage />} />
-          <Route path="register" element={<RegisterPage />} />
           <Route path="toefl" element={<ToeflJadwalPage />} />
           <Route path="pelatihan" element={<PelatihanPage />} />
           <Route path="validasi-sertifikat" element={<ValidasiSertifikatPage />} />

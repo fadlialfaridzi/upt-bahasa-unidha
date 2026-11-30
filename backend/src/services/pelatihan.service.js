@@ -14,19 +14,13 @@ export const ambangEws = (db) => bacaParamAngka(db, 'ambang_ews_persen', AMBANG_
 
 /**
  * Sinkronisasi otomatis status kelas pelatihan:
- * 1. `dibuka` -> `berjalan` jika `tanggal_mulai` sudah tiba (<= hari ini WIB).
- * 2. `dibuka` / `ditutup` / `berjalan` -> `selesai` jika seluruh pertemuan yang dijadwalkan
- *    sudah genap (>= `jumlah_pertemuan`) dan semuanya telah terlaksana (`statusWaktu === 'selesai'`).
+ * `dibuka` / `ditutup` / `berjalan` -> `selesai` jika seluruh pertemuan yang dijadwalkan
+ * sudah genap (>= `jumlah_pertemuan`) dan semuanya telah terlaksana (`statusWaktu === 'selesai'`).
+ * Catatan: Transisi `dibuka` <-> `berjalan` dikelola manual oleh Admin UPT agar kelas baru
+ * maupun kelas yang dibuka kembali pendaftarannya tidak langsung tertutup otomatis oleh `tanggal_mulai`.
  */
 export async function sinkronStatusKelas(db) {
   const now = sekarangWIB();
-  await db.kelas_pelatihan.updateMany({
-    where: {
-      status: 'dibuka',
-      tanggal_mulai: { not: null, lte: now.tanggal },
-    },
-    data: { status: 'berjalan' },
-  });
 
   const kelasAktif = await db.kelas_pelatihan.findMany({
     where: { status: { in: ['dibuka', 'ditutup', 'berjalan'] } },
