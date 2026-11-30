@@ -8,18 +8,39 @@ import Icon from '../../components/ui/Icon.jsx';
 const initialsOf = (name = '') =>
   name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
+const formatLogTimeWib = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Jakarta',
+  }).format(date)} WIB`;
+};
+
+const formatLogLabel = (raw) => (raw
+  ? String(raw).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  : '—');
+
 function SuperAdminDashboard() {
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, byRole: {} });
   const [recentUsers, setRecentUsers] = useState([]);
   const [pendingOverrides, setPendingOverrides] = useState([]);
+  const [recentAuditLogs, setRecentAuditLogs] = useState([]);
+  const [auditSummary, setAuditSummary] = useState({ aktivitas_hari_ini: null, total_log: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.allSettled([
       api.get('/admin/users'),
       api.get('/toefl/override', { params: { status: 'diajukan' } }),
+      api.get('/admin/audit-logs', { params: { limit: 5 } }),
     ])
-      .then(([usersRes, overrideRes]) => {
+      .then(([usersRes, overrideRes, auditRes]) => {
         if (usersRes.status === 'fulfilled') {
           if (usersRes.value.data?.stats) setStats(usersRes.value.data.stats);
           if (usersRes.value.data?.data) setRecentUsers(usersRes.value.data.data.slice(0, 4));
@@ -32,6 +53,16 @@ function SuperAdminDashboard() {
           setPendingOverrides(rows);
         } else {
           console.error('Gagal mengambil ringkasan override TOEFL:', overrideRes.reason);
+        }
+
+        if (auditRes.status === 'fulfilled') {
+          const rows = Array.isArray(auditRes.value.data?.data) ? auditRes.value.data.data : [];
+          setRecentAuditLogs(rows);
+          if (auditRes.value.data?.ringkasan) {
+            setAuditSummary(auditRes.value.data.ringkasan);
+          }
+        } else {
+          console.error('Gagal mengambil ringkasan audit log:', auditRes.reason);
         }
       })
       .finally(() => setLoading(false));
@@ -63,7 +94,12 @@ function SuperAdminDashboard() {
         items={[
           { label: 'Total pengguna', value: stats.total, icon: 'users', hint: 'Seluruh role' },
           { label: 'Override TOEFL menunggu', value: pendingOverrides.length, icon: 'shield', hint: pendingOverrides.length > 0 ? 'Perlu keputusan Kepala UPT' : 'Tidak ada antrean' },
-          { label: 'Aktivitas hari ini', value: '—', icon: 'history', hint: 'Dari audit log' },
+          {
+            label: 'Aktivitas hari ini',
+            value: loading ? '...' : (auditSummary.aktivitas_hari_ini ?? '—'),
+            icon: 'history',
+            hint: auditSummary.total_log > 0 ? `Dari ${auditSummary.total_log} total log (WIB)` : 'Dari audit log (WIB)',
+          },
           { label: 'Akun nonaktif', value: stats.inactive, icon: 'user', hint: stats.inactive > 0 ? 'Perlu ditinjau' : 'Semua akun aktif' },
         ]}
       />
@@ -192,8 +228,52 @@ function SuperAdminDashboard() {
         >
           <EmptyState icon="sliders" text="Nilai dari tabel parameter_sistem akan tampil di sini." />
         </Panel>
-        <Panel title="Audit log terbaru" subtitle="Jejak aksi seluruh pengguna (read-only)" icon="history">
-          <EmptyState icon="history" title="Belum ada aktivitas" text="Setiap aksi penting pengguna akan tercatat di sini." />
+        <Panel
+          title="Audit log terbaru"
+          subtitle="Jejak aksi seluruh pengguna (read-only)"
+          icon="history"
+          footer={(
+            <Link to="/dashboard/super-admin/audit-log" className="btn btn-soft btn-block">
+              <Icon name="history" size={18} />
+              Lihat semua audit log
+            </Link>
+          )}
+        >
+          {loading ? (
+            <p style={{ padding: '16px', color: 'var(--muted)', textAlign: 'center' }}>Memuat audit log terbaru...</p>
+          ) : recentAuditLogs.length === 0 ? (
+            <EmptyState icon="history" title="Belum ada aktivitas" text="Setiap aksi penting pengguna akan tercatat di sini." />
+          ) : (
+            <div style={{ display: 'grid', gap: '10px' }}>
+              {recentAuditLogs.map((log) => (
+                <div
+                  key={log.id_log}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: '0.86rem', display: 'block', color: 'var(--ink)' }}>
+                      {log.pelaku?.nama_lengkap || 'Pengguna'} · {formatLogLabel(log.aksi)}
+                    </strong>
+                    <small style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>
+                      {formatLogLabel(log.entitas)}
+                      {log.id_entitas ? ` #${log.id_entitas}` : ''} · {formatLogTimeWib(log.waktu)}
+                    </small>
+                  </div>
+                  <span className="badge badge-muted" style={{ fontSize: '0.7rem', flexShrink: 0 }}>
+                    {ROLE_LABELS[log.pelaku?.role] || formatLogLabel(log.pelaku?.role)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </Panel>
       </div>
 
