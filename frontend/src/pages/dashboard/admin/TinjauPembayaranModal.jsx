@@ -19,6 +19,8 @@ const waktu = (iso) =>
 function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
   const [fileUrl, setFileUrl] = useState(null);
   const [gagalFile, setGagalFile] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [rotasi, setRotasi] = useState(0);
   const [mode, setMode] = useState(null); // null | 'tolak'
   const [catatan, setCatatan] = useState('');
   const [error, setError] = useState('');
@@ -64,6 +66,10 @@ function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
   // Sistem tidak tahu jumlah yang benar-benar ditransfer (peserta tidak mengisinya);
   // admin mencocokkan jumlah di foto bukti dengan jumlah yang harus dibayar ini.
   const harusDibayar = p.cicilan ? p.cicilan.nominal : p.tagihan.total_tagihan;
+  const batasTanggal = p.cicilan ? p.cicilan.jatuh_tempo : p.tagihan.batas_bayar;
+  const lewatBatas = Boolean(
+    batasTanggal && p.tanggal_unggah && p.tanggal_unggah.slice(0, 10) > batasTanggal
+  );
 
   return (
     <Modal
@@ -95,20 +101,71 @@ function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
       }
     >
       <div className="review-grid">
-        <div className="bukti-frame">
-          {gagalFile ? (
-            <p className="table-message">File bukti tidak dapat dibuka.</p>
-          ) : !fileUrl ? (
-            <p className="table-message">Memuat bukti...</p>
-          ) : p.jenis_bukti === 'pdf' ? (
-            <iframe src={fileUrl} title="Bukti pembayaran (PDF)" />
-          ) : (
-            <img src={fileUrl} alt={`Bukti pembayaran ${p.tagihan.kode_tagihan}`} />
-          )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="bukti-frame" style={{ maxHeight: '48vh', minHeight: 260 }}>
+            {gagalFile ? (
+              <p className="table-message">File bukti tidak dapat dibuka.</p>
+            ) : !fileUrl ? (
+              <p className="table-message">Memuat bukti...</p>
+            ) : p.jenis_bukti === 'pdf' ? (
+              <iframe src={fileUrl} title="Bukti pembayaran (PDF)" />
+            ) : (
+              <img
+                src={fileUrl}
+                alt={`Bukti pembayaran ${p.tagihan.kode_tagihan}`}
+                style={{
+                  transform: `scale(${zoom}) rotate(${rotasi}deg)`,
+                  transformOrigin: 'center center',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            )}
+          </div>
           {fileUrl && (
-            <a href={fileUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm bukti-open">
-              Buka ukuran penuh
-            </a>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+              {p.jenis_bukti !== 'pdf' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                    disabled={zoom <= 0.5}
+                    title="Perkecil"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                    disabled={zoom >= 2.5}
+                    title="Perbesar"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setRotasi((r) => (r + 90) % 360)}
+                    title="Putar 90°"
+                  >
+                    Putar 90°
+                  </button>
+                  {(zoom !== 1 || rotasi !== 0) && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => { setZoom(1); setRotasi(0); }}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </>
+              )}
+              <a href={fileUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+                Buka ukuran penuh
+              </a>
+            </div>
           )}
         </div>
 
@@ -133,7 +190,14 @@ function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
               </span>
             </dd>
             <dt>Diunggah</dt>
-            <dd>{waktu(p.tanggal_unggah)}</dd>
+            <dd>
+              {waktu(p.tanggal_unggah)}
+              {lewatBatas && (
+                <span className="badge badge-warning" style={{ marginLeft: 8 }}>
+                  Melewati batas bayar
+                </span>
+              )}
+            </dd>
             {!bisaDiproses && (
               <>
                 <dt>Diproses</dt>
@@ -174,12 +238,6 @@ function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
               />
               {error ? <span className="field-error">{error}</span> : <span className="field-hint">Alasan dikirim ke peserta sebagai notifikasi.</span>}
             </div>
-          )}
-          {bisaDiproses && mode !== 'tolak' && (
-            <p className="field-hint">
-              Cocokkan jumlah transfer dan rekening tujuan pada foto bukti dengan jumlah yang harus dibayar. Menerima pembayaran akan memverifikasi pendaftaran peserta
-              {p.cicilan ? ' dan menerbitkan termin cicilan berikutnya' : ''}.
-            </p>
           )}
         </div>
       </div>

@@ -22,6 +22,7 @@ const toResponse = (p) => ({
   status_presensi: p.status_presensi,
   pengajar: { id_pengguna: p.pengajar.id_pengguna, nama_lengkap: p.pengajar.nama_lengkap },
   jumlah_presensi: p._count.presensi,
+  bentrok_kegiatan: p._bentrok_kegiatan ?? [],
 });
 
 const parseId = (raw) => {
@@ -95,12 +96,46 @@ const urutkanUlang = async (tx, id_kelas) => {
   }
 };
 
-const daftarPertemuan = (id_kelas, db = prisma) =>
-  db.pertemuan_kelas.findMany({
+const daftarPertemuan = async (id_kelas, db = prisma) => {
+  const rows = await db.pertemuan_kelas.findMany({
     where: { id_kelas },
     include: includePertemuan,
     orderBy: [{ tanggal: 'asc' }, { jam_mulai: 'asc' }],
   });
+  if (!rows.length) return rows;
+
+  const pengajarIds = [...new Set(rows.map((r) => r.id_pengajar))];
+  const minTgl = new Date(Math.min(...rows.map((r) => r.tanggal.getTime())));
+  const maxTgl = new Date(Math.max(...rows.map((r) => r.tanggal.getTime())));
+  const kegiatan = await db.kegiatan_dosen.findMany({
+    where: {
+      id_pengajar: { in: pengajarIds },
+      tanggal_mulai: { lte: maxTgl },
+      tanggal_selesai: { gte: minTgl },
+    },
+  });
+
+  for (const p of rows) {
+    const hari = p.tanggal.getUTCDay();
+    p._bentrok_kegiatan = kegiatan
+      .filter(
+        (k) =>
+          k.id_pengajar === p.id_pengajar &&
+          k.hari === hari &&
+          k.tanggal_mulai <= p.tanggal &&
+          k.tanggal_selesai >= p.tanggal &&
+          menit(k.jam_mulai) < menit(p.jam_selesai) &&
+          menit(p.jam_mulai) < menit(k.jam_selesai)
+      )
+      .map((k) => {
+        const jm = fmtJam(k.jam_mulai);
+        const js = fmtJam(k.jam_selesai);
+        const jamTeks = jm === '00:00' && js === '23:59' ? 'Seharian penuh' : `${jm}–${js}`;
+        return `${k.judul} (${jamTeks})`;
+      });
+  }
+  return rows;
+};
 
 /** Pesan error jika jadwal melanggar batas pertemuan per minggu (kelas reguler), atau null. */
 const cekFrekuensi = async (kelas, tanggalBaru, abaikanId = []) => {

@@ -6,6 +6,7 @@ import fs from 'fs';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { fmtTanggal } from '../utils/waktu.js';
+import { buatPdfRekapPembayaran } from '../services/laporan-pembayaran-pdf.service.js';
 
 const STATUS = ['menunggu', 'terverifikasi', 'ditolak'];
 const JENIS_LAYANAN = ['toefl', 'pelatihan', 'penerjemahan'];
@@ -93,29 +94,62 @@ const toResponse = (p) => {
   };
 };
 
-// GET /api/pembayaran?status=menunggu&q=nadia
+/** Parse parameter bulan (YYYY-MM) menjadi rentang UTC untuk tanggal WIB. */
+const parseRentangBulan = (raw) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(raw ?? '').trim());
+  if (!m) return null;
+  const tahun = Number(m[1]);
+  const bulan = Number(m[2]);
+  if (bulan < 1 || bulan > 12) return null;
+  // Awal & akhir bulan dalam WIB (UTC+7)
+  const awal = new Date(Date.UTC(tahun, bulan - 1, 1, -7, 0, 0, 0));
+  const akhir = new Date(Date.UTC(tahun, bulan, 1, -7, 0, 0, 0));
+  return { awal, akhir, kode: `${m[1]}-${m[2]}` };
+};
+
+const bangunFilterQuery = ({ q, jenisLayanan, bulan, status }) => {
+  const filters = [];
+  if (q) {
+    filters.push({
+      OR: [
+        { tagihan: { kode_tagihan: { contains: q, mode: 'insensitive' } } },
+        { cicilan: { kode_tagihan_termin: { contains: q, mode: 'insensitive' } } },
+        { tagihan: { pendaftaran_pelatihan: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pendaftaran_pelatihan: { pengguna: { nim: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pendaftaran_pelatihan: { kelas_pelatihan: { nama_kelas: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pendaftaran_toefl: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pendaftaran_toefl: { pengguna: { nim: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pendaftaran_toefl: { sesi_toefl: { nama_sesi: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pesanan_terjemahan: { pemohon: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
+        { tagihan: { pesanan_terjemahan: { pemohon: { nim: { contains: q, mode: 'insensitive' } } } } },
+      ],
+    });
+  }
+  if (jenisLayanan) filters.push({ tagihan: { jenis_layanan: jenisLayanan } });
+  if (bulan) {
+    const kolomTanggal = status === 'terverifikasi' || status === 'ditolak' ? 'tanggal_verifikasi' : 'tanggal_unggah';
+    filters.push({ [kolomTanggal]: { gte: bulan.awal, lt: bulan.akhir } });
+  }
+  return filters;
+};
+
+// GET /api/pembayaran?status=menunggu&q=nadia&bulan=2026-11
 export const getDaftarPembayaran = async (req, res) => {
   try {
     const status = STATUS.includes(req.query.status) ? req.query.status : 'menunggu';
     const jenisLayanan = JENIS_LAYANAN.includes(req.query.jenis_layanan) ? req.query.jenis_layanan : null;
+    const bulan = parseRentangBulan(req.query.bulan);
     const q = String(req.query.q ?? '').trim();
-    const filters = [];
-    if (q) {
-      filters.push({
-        OR: [
-          { tagihan: { kode_tagihan: { contains: q, mode: 'insensitive' } } },
-          { tagihan: { pendaftaran_pelatihan: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
-          { tagihan: { pendaftaran_pelatihan: { kelas_pelatihan: { nama_kelas: { contains: q, mode: 'insensitive' } } } } },
-          { tagihan: { pendaftaran_toefl: { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
-          { tagihan: { pesanan_terjemahan: { pemohon: { nama_lengkap: { contains: q, mode: 'insensitive' } } } } },
-        ],
-      });
-    }
-    if (jenisLayanan) filters.push({ tagihan: { jenis_layanan: jenisLayanan } });
-    const where = { status, ...(filters.length ? { AND: filters } : {}) };
-    const whereSummary = jenisLayanan ? { tagihan: { jenis_layanan: jenisLayanan } } : {};
 
-    const [list, jumlah] = await Promise.all([
+    const filters = bangunFilterQuery({ q, jenisLayanan, bulan, status });
+    const where = { status, ...(filters.length ? { AND: filters } : {}) };
+
+    const summaryFilters = [];
+    if (jenisLayanan) summaryFilters.push({ tagihan: { jenis_layanan: jenisLayanan } });
+    if (bulan) summaryFilters.push({ tanggal_unggah: { gte: bulan.awal, lt: bulan.akhir } });
+    const whereSummary = summaryFilters.length ? { AND: summaryFilters } : {};
+
+    const [list, jumlah, nominalMenunggu] = await Promise.all([
       prisma.pembayaran.findMany({
         where,
         include: includePembayaran,
@@ -124,13 +158,55 @@ export const getDaftarPembayaran = async (req, res) => {
         take: 200,
       }),
       prisma.pembayaran.groupBy({ by: ['status'], where: whereSummary, _count: { _all: true } }),
+      prisma.pembayaran.aggregate({
+        where: { ...whereSummary, status: 'menunggu' },
+        _sum: { nominal: true },
+      }),
     ]);
 
     const hitung = Object.fromEntries(STATUS.map((s) => [s, 0]));
     for (const j of jumlah) hitung[j.status] = j._count._all;
-    res.json({ data: list.map(toResponse), jumlah: hitung });
+    res.json({
+      data: list.map(toResponse),
+      jumlah: hitung,
+      total_nominal_menunggu: Number(nominalMenunggu._sum.nominal ?? 0),
+    });
   } catch (error) {
     res.status(500).json({ message: 'Gagal mengambil data pembayaran', error: error.message });
+  }
+};
+
+// GET /api/pembayaran/pdf?status=terverifikasi&jenis_layanan=toefl&bulan=2026-11&q=...
+export const unduhRekapPembayaranPdf = async (req, res) => {
+  try {
+    const statusRaw = String(req.query.status ?? 'semua');
+    const status = STATUS.includes(statusRaw) ? statusRaw : null;
+    const jenisLayanan = JENIS_LAYANAN.includes(req.query.jenis_layanan) ? req.query.jenis_layanan : null;
+    const bulan = parseRentangBulan(req.query.bulan);
+    const q = String(req.query.q ?? '').trim();
+
+    const filters = bangunFilterQuery({ q, jenisLayanan, bulan, status });
+    const where = { ...(status ? { status } : {}), ...(filters.length ? { AND: filters } : {}) };
+
+    const list = await prisma.pembayaran.findMany({
+      where,
+      include: includePembayaran,
+      orderBy: status === 'menunggu' ? { tanggal_unggah: 'asc' } : { tanggal_unggah: 'desc' },
+      take: 500,
+    });
+
+    const pdfBuffer = await buatPdfRekapPembayaran({
+      daftar: list.map(toResponse),
+      filter: { status: status || 'semua', jenisLayanan, bulan: bulan?.kode || null, q },
+    });
+
+    const suffix = [jenisLayanan || 'semua', status || 'semua', bulan?.kode].filter(Boolean).join('-');
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `attachment; filename="rekap-pembayaran-${suffix}.pdf"`);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(pdfBuffer);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal membuat PDF rekap pembayaran', error: error.message });
   }
 };
 
