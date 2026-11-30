@@ -52,7 +52,7 @@ import ToeflKuotaPage from './pages/dashboard/admin/ToeflKuotaPage.jsx';
 import KegiatanDosenPage from './pages/dashboard/dosen/KegiatanDosenPage.jsx';
 import KelasSayaPage from './pages/dashboard/dosen/KelasSayaPage.jsx';
 import KuesionerDosenPage from './pages/dashboard/dosen/KuesionerDosenPage.jsx';
-import JobOrderTerjemahanPage from './pages/dashboard/penerjemah/JobOrderTerjemahanPage.jsx';
+import JobOrderTerjemahanPage from './pages/dashboard/dosen/JobOrderTerjemahanPage.jsx';
 import PresensiPertemuanPage from './pages/dashboard/dosen/PresensiPertemuanPage.jsx';
 import RuangKelasPage from './pages/dashboard/kelas/RuangKelasPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
@@ -105,7 +105,6 @@ function App() {
             <Route path="dosen/kuesioner/:idKelas" element={<RoleRoute dashboard="dosen"><KuesionerDosenPage /></RoleRoute>} />
             <Route path="dosen/toefl/nilai" element={<RoleRoute dashboard="dosen"><ToeflNilaiListPage /></RoleRoute>} />
             <Route path="dosen/toefl/sesi/:id/nilai" element={<RoleRoute dashboard="dosen"><ToeflNilaiSesiPage /></RoleRoute>} />
-            <Route path="penerjemah" element={<RoleRoute dashboard="penerjemah"><JobOrderTerjemahanPage /></RoleRoute>} />
             <Route path="dosen/penerjemahan" element={<RoleRoute dashboard="dosen"><JobOrderTerjemahanPage /></RoleRoute>} />
             <Route path="dosen/kelas/:idKelas/presensi/:idPertemuan" element={<RoleRoute dashboard="dosen"><PresensiPertemuanPage /></RoleRoute>} />
             <Route path="dosen/kelas/:idKelas" element={<RoleRoute dashboard="dosen"><RuangKelasPage /></RoleRoute>} />

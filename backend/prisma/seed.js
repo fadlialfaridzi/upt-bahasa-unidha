@@ -6,9 +6,8 @@ const prisma = new PrismaClient();
 
 const ROLES = [
   { id_role: 1, nama_role: 'peserta', keterangan: 'Mahasiswa atau peserta umum' },
-  { id_role: 3, nama_role: 'pengajar', keterangan: 'Dosen: mengajar kelas pelatihan' },
+  { id_role: 3, nama_role: 'pengajar', keterangan: 'Dosen: mengajar kelas pelatihan dan mengelola job order penerjemahan' },
   { id_role: 4, nama_role: 'staf_upt', keterangan: 'Admin UPT: kelola layanan, jadwal, pembayaran, sertifikat, dan persetujuan' },
-  { id_role: 5, nama_role: 'penerjemah', keterangan: 'Dosen penerjemah: mengelola job order layanan penerjemahan' },
   { id_role: 6, nama_role: 'super_admin', keterangan: 'Tim IT: kelola akun, hak akses, dan pemeliharaan sistem' },
 ];
 
@@ -33,12 +32,11 @@ const PERTANYAAN_KUESIONER = [
 
 const DEMO_PASSWORD = 'password123';
 
-// id_role: 1 peserta, 3 pengajar, 4 staf_upt, 5 penerjemah, 6 super_admin
+// id_role: 1 peserta, 3 pengajar, 4 staf_upt, 6 super_admin
 const DEMO_ACCOUNTS = [
   { email: 'superadmin@uptbahasa.ac.id', username: 'superadmin', nama_lengkap: 'Tim IT UPT Bahasa', id_role: 6, tipe_pengguna: 'internal', no_hp: '081200000001' },
   { email: 'admin@uptbahasa.ac.id', username: 'admin', nama_lengkap: 'Rina Kartika', id_role: 4, tipe_pengguna: 'internal', no_hp: '081200000002' },
   { email: 'dosen@uptbahasa.ac.id', username: 'dosen', nama_lengkap: 'Rizki Pratama', id_role: 3, tipe_pengguna: 'internal', no_hp: '081200000003' },
-  { email: 'penerjemah@uptbahasa.ac.id', username: 'penerjemah', nama_lengkap: 'Dosen Penerjemah UPT', id_role: 5, tipe_pengguna: 'internal', no_hp: '081200000005' },
   {
     email: 'mahasiswa@uptbahasa.ac.id', username: 'mahasiswa', nama_lengkap: 'Nadia Amelia', id_role: 1,
     tipe_pengguna: 'mahasiswa', nim: '2024102018', program_studi: 'Sistem Informasi', no_hp: '081200000004',
@@ -57,6 +55,14 @@ async function main() {
 
   for (const r of ROLES) {
     await prisma.role.upsert({ where: { id_role: r.id_role }, update: r, create: r });
+  }
+  // Bersihkan role penerjemah secara aman bila masih ada di DB lokal
+  const rolePenerjemah = await prisma.role.findUnique({ where: { nama_role: 'penerjemah' } });
+  if (rolePenerjemah) {
+    await prisma.pengguna.updateMany({ where: { id_role: rolePenerjemah.id_role }, data: { id_role: 3 } });
+    await prisma.pengguna.updateMany({ where: { id_role_ekstra: rolePenerjemah.id_role }, data: { id_role_ekstra: 3 } });
+    await prisma.pengguna.updateMany({ where: { id_role: 3, id_role_ekstra: 3 }, data: { id_role_ekstra: null } });
+    await prisma.role.delete({ where: { id_role: rolePenerjemah.id_role } });
   }
   await syncSequence('role', 'id_role');
   console.log(`Role: ${ROLES.length}`);

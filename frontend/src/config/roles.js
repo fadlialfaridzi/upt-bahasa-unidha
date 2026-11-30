@@ -4,7 +4,6 @@ export const ROLE_LABELS = {
   super_admin: 'Super Admin',
   staf_upt: 'Admin UPT',
   pengajar: 'Dosen',
-  penerjemah: 'Penerjemah',
   peserta: 'Mahasiswa',
 };
 
@@ -120,20 +119,6 @@ export const DASHBOARDS = {
       },
     ],
   },
-  penerjemah: {
-    path: '/dashboard/penerjemah',
-    label: 'Penerjemah',
-    menu: [
-      {
-        key: 'penerjemahan',
-        label: 'Penerjemahan',
-        icon: 'languages',
-        children: [
-          { label: 'Job order', icon: 'languages', path: '/dashboard/penerjemah' },
-        ],
-      },
-    ],
-  },
   mahasiswa: {
     path: '/dashboard/mahasiswa',
     label: 'Mahasiswa',
@@ -177,7 +162,6 @@ const ROLE_TO_DASHBOARD = {
   super_admin: 'superadmin',
   staf_upt: 'admin',
   pengajar: 'dosen',
-  penerjemah: 'penerjemah',
   peserta: 'mahasiswa',
 };
 

@@ -3,10 +3,10 @@
  *
  * Tab 1 · Pesanan Baru       — unduh dok mentah, input biaya final → terbitkan tagihan
  * Tab 2 · Verifikasi Bayar   — tinjau bukti bayar & putuskan via /api/pembayaran/:id/verifikasi (#66)
- * Tab 3 · Alokasi Penerjemah — distribusi job order 1:1 ke penerjemah/pengajar aktif (#35)
+ * Tab 3 · Alokasi Dosen      — distribusi job order 1:1 ke Dosen (pengajar) aktif dengan jadwal gabungan & rekomendasi (#35)
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
@@ -24,9 +24,27 @@ const tgl = (iso) => (iso
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
   : '—');
 
+const tglWaktu = (iso) => (iso
+  ? `${new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date(iso))} WIB`
+  : '—');
+
 const todayIso = () => {
   const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
   return nowWib.toISOString().slice(0, 10);
+};
+
+const addDaysIso = (baseIso, days) => {
+  const d = new Date(`${baseIso}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + Math.max(1, Number(days) || 1));
+  return d.toISOString().slice(0, 10);
 };
 
 const STATUS_CFG = {
@@ -39,6 +57,12 @@ const STATUS_CFG = {
   revisi:              { label: 'Revisi Diajukan', cls: 'badge-warning' },
   selesai:             { label: 'Selesai', cls: 'badge-success' },
   dibatalkan:          { label: 'Dibatalkan', cls: 'badge-danger' },
+};
+
+const SUMBER_JADWAL_META = {
+  kegiatan_dosen:  { label: 'Kegiatan Dosen', badge: 'badge-warning' },
+  pertemuan_kelas: { label: 'Mengajar Pelatihan', badge: 'badge-accent' },
+  job_order:       { label: 'Job Order Terjemahan', badge: 'badge-success' },
 };
 
 function Badge({ status }) {
@@ -494,14 +518,90 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   TAB 3 — ALOKASI PENERJEMAH (#35, relasi 1:1)
+   TAB 3 — ALOKASI DOSEN (#35, relasi 1:1 + jadwal gabungan + rekomendasi)
    ═══════════════════════════════════════════════════════════════════════════*/
-function TabAlokasi({ pesanan, penerjemah, onRefresh }) {
+function TabAlokasi({ pesanan, onRefresh }) {
   const [pilihan, setPilihan] = useState({});
   const [tenggatMap, setTenggatMap] = useState({});
   const [loadingId, setLoadingId] = useState(null);
+  const [jadwalCache, setJadwalCache] = useState({});
+  const [cacheVersion, setCacheVersion] = useState(0);
+  const [jadwalModal, setJadwalModal] = useState(null);
+  const requestedRangesRef = useRef(new Set());
+  const mountedRef = useRef(true);
 
-  const list = pesanan.filter((p) => p.status === 'terverifikasi');
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const list = useMemo(
+    () => pesanan.filter((p) => p.status === 'terverifikasi'),
+    [pesanan],
+  );
+  const startIso = todayIso();
+
+  const getEndIsoFor = useCallback((p) => {
+    const manual = tenggatMap[p.id_pesanan];
+    if (manual && manual >= startIso) return manual;
+    return addDaysIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1));
+  }, [startIso, tenggatMap]);
+
+  const activeRangeKeys = useMemo(() => {
+    const keys = new Set();
+    for (const p of list) {
+      keys.add(`${startIso}..${getEndIsoFor(p)}`);
+    }
+    return [...keys].sort().join('|');
+  }, [list, startIso, getEndIsoFor]);
+
+  // Muat daftar dosen & jadwal gabungan untuk setiap rentang tanggal yang aktif
+  useEffect(() => {
+    if (!activeRangeKeys) return;
+    const keys = activeRangeKeys.split('|').filter(Boolean);
+
+    for (const key of keys) {
+      if (requestedRangesRef.current.has(key)) continue;
+      requestedRangesRef.current.add(key);
+
+      const [mulai, selesai] = key.split('..');
+      setJadwalCache((prev) => ({
+        ...prev,
+        [key]: { loading: true, data: [], rentang: { tanggal_mulai: mulai, tanggal_selesai: selesai }, error: null },
+      }));
+
+      api.get('/terjemahan/admin/penerjemah', {
+        params: { tanggal_mulai: mulai, tanggal_selesai: selesai },
+      })
+        .then((res) => {
+          if (!mountedRef.current) return;
+          setJadwalCache((prev) => ({
+            ...prev,
+            [key]: {
+              loading: false,
+              data: Array.isArray(res.data?.data) ? res.data.data : [],
+              rentang: res.data?.rentang || { tanggal_mulai: mulai, tanggal_selesai: selesai },
+              error: null,
+            },
+          }));
+        })
+        .catch((err) => {
+          requestedRangesRef.current.delete(key);
+          if (!mountedRef.current) return;
+          setJadwalCache((prev) => ({
+            ...prev,
+            [key]: {
+              loading: false,
+              data: [],
+              rentang: { tanggal_mulai: mulai, tanggal_selesai: selesai },
+              error: err.response?.data?.message || 'Gagal memuat jadwal dosen.',
+            },
+          }));
+        });
+    }
+  }, [activeRangeKeys, cacheVersion]);
 
   const alokasi = async (pesananId) => {
     const pid = pilihan[pesananId];
@@ -511,12 +611,15 @@ function TabAlokasi({ pesanan, penerjemah, onRefresh }) {
       const payload = { id_penerjemah: Number(pid) };
       if (tenggatMap[pesananId]) payload.tenggat = tenggatMap[pesananId];
       const res = await api.post(`/terjemahan/admin/pesanan/${pesananId}/alokasi`, payload);
-      toast.success(res.data?.message || 'Penerjemah berhasil dialokasikan!');
+      toast.success(res.data?.message || 'Job order berhasil dialokasikan kepada dosen!');
       setPilihan((prev) => { const n = { ...prev }; delete n[pesananId]; return n; });
       setTenggatMap((prev) => { const n = { ...prev }; delete n[pesananId]; return n; });
+      requestedRangesRef.current.clear();
+      setJadwalCache({});
+      setCacheVersion((v) => v + 1);
       await onRefresh();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal mengalokasikan penerjemah.');
+      toast.error(err.response?.data?.message || 'Gagal mengalokasikan dosen.');
     } finally {
       setLoadingId(null);
     }
@@ -527,91 +630,284 @@ function TabAlokasi({ pesanan, penerjemah, onRefresh }) {
       <EmptyState
         icon="users"
         title="Belum ada pesanan siap dialokasikan"
-        text="Pesanan yang sudah diverifikasi pembayarannya akan tampil di sini."
+        text="Pesanan yang sudah diverifikasi pembayarannya (atau dikembalikan karena penolakan dosen) akan tampil di sini."
       />
     );
   }
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
+    <div style={{ display: 'grid', gap: 16 }}>
       {list.map((p) => {
-        const selectedPj = penerjemah.find((x) => String(x.id_pengguna) === String(pilihan[p.id_pesanan]));
+        const endIso = getEndIsoFor(p);
+        const rangeKey = `${startIso}..${endIso}`;
+        const rangeEntry = jadwalCache[rangeKey] || { loading: true, data: [], rentang: { tanggal_mulai: startIso, tanggal_selesai: endIso } };
+        const penolakSet = new Set(p.penolak_ids || []);
+
+        // Hitung rekomendasi khusus pesanan ini: dosen yang pernah menolak TIDAK ditandai Disarankan
+        const eligibleNonReject = rangeEntry.data.filter((d) => !penolakSet.has(d.id_pengguna));
+        const minSkorEligible = eligibleNonReject.length > 0 ? eligibleNonReject[0].skor_kepadatan : null;
+
+        const kandidatDosen = [
+          ...eligibleNonReject.map((d) => ({
+            ...d,
+            pernahMenolak: false,
+            disarankanPesanan: minSkorEligible !== null && d.skor_kepadatan === minSkorEligible,
+          })),
+          ...rangeEntry.data
+            .filter((d) => penolakSet.has(d.id_pengguna))
+            .map((d) => ({
+              ...d,
+              pernahMenolak: true,
+              disarankanPesanan: false,
+            })),
+        ];
+
+        const selectedDosen = kandidatDosen.find((x) => String(x.id_pengguna) === String(pilihan[p.id_pesanan]));
         const halamanDokumen = Number(p.jumlah_halaman) || 0;
         const dokumenBesar = halamanDokumen > 10;
-        const totalBebanTerpilih = selectedPj ? (selectedPj.halaman_aktif + halamanDokumen) : 0;
-        const melebihiKapasitas = selectedPj && totalBebanTerpilih > 10;
+        const totalBebanTerpilih = selectedDosen ? (selectedDosen.halaman_aktif + halamanDokumen) : 0;
+        const melebihiKapasitas = selectedDosen && totalBebanTerpilih > 10;
 
         return (
           <div key={p.id_pesanan} style={{
             background: 'var(--bg)', border: '1px solid #bbf7d0', borderRadius: 'var(--radius)',
-            padding: '14px 16px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14,
+            padding: '16px', display: 'grid', gap: 14,
           }}>
-            <div style={{ display: 'grid', gap: 5, flex: 1, minWidth: 240 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ color: 'var(--brand-900)' }}>
-                  Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
-                </strong>
-                <Badge status={p.status} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'grid', gap: 5, flex: 1, minWidth: 240 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ color: 'var(--brand-900)' }}>
+                    Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
+                  </strong>
+                  <Badge status={p.status} />
+                </div>
+                <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
+                <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
+                <RowKV label="Halaman & Estimasi" value={`${p.jumlah_halaman ?? '—'} hal. · est. ${p.estimasi_hari ?? 1} hari kerja`} />
+                {p.tagihan?.total_tagihan != null && (
+                  <RowKV label="Tagihan Lunas" value={`${rupiah(p.tagihan.total_tagihan)} (${p.tagihan.kode_tagihan})`} />
+                )}
               </div>
-              <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
-              <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
-              <RowKV label="Halaman & Estimasi" value={`${p.jumlah_halaman ?? '—'} hal. · est. ${p.estimasi_hari ?? 1} hari kerja`} />
-              {p.tagihan?.total_tagihan != null && (
-                <RowKV label="Tagihan Lunas" value={`${rupiah(p.tagihan.total_tagihan)} (${p.tagihan.kode_tagihan})`} />
-              )}
 
-              {(dokumenBesar || melebihiKapasitas) && (
-                <div className="notice notice-warning" style={{ marginTop: 6 }}>
-                  <Icon name="alert" size={16} />
-                  <p style={{ margin: 0, fontSize: '0.8rem' }}>
-                    {dokumenBesar
-                      ? `Dokumen berjumlah ${halamanDokumen} lembar (melebihi kapasitas ideal 10 lembar/penerjemah). Pertimbangkan tenggat lebih panjang atau koordinasi tim.`
-                      : `Total beban ${selectedPj.nama_lengkap} akan menjadi ${totalBebanTerpilih} lembar aktif (melebihi batas ideal 10 lembar).`}
+              <div style={{ display: 'grid', gap: 6, minWidth: 230 }}>
+                <label htmlFor={`tenggat-${p.id_pesanan}`} style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--muted)' }}>
+                  Tenggat pengerjaan (default +{p.estimasi_hari ?? 1} hari)
+                </label>
+                <input
+                  id={`tenggat-${p.id_pesanan}`}
+                  type="date"
+                  min={startIso}
+                  value={tenggatMap[p.id_pesanan] || ''}
+                  onChange={(e) => setTenggatMap((prev) => ({ ...prev, [p.id_pesanan]: e.target.value }))}
+                  className="input input-plain"
+                  style={{ height: 38, fontSize: '0.84rem' }}
+                />
+                <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                  Rentang cek jadwal: <strong>{tgl(startIso)}</strong> – <strong>{tgl(endIso)}</strong>
+                </span>
+              </div>
+            </div>
+
+            {p.riwayat_penolakan?.length > 0 && (
+              <div className="notice notice-warning" style={{ margin: 0 }}>
+                <Icon name="alert" size={17} />
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <p style={{ margin: 0, fontSize: '0.82rem' }}>
+                    <strong>Riwayat penolakan dosen sebelumnya:</strong>
                   </p>
+                  {p.riwayat_penolakan.map((item) => (
+                    <p key={item.id_log} style={{ margin: 0, fontSize: '0.8rem' }}>
+                      • <strong>{item.nama_dosen}</strong> ({tglWaktu(item.waktu)}): {item.alasan}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(dokumenBesar || melebihiKapasitas) && (
+              <div className="notice notice-warning" style={{ margin: 0 }}>
+                <Icon name="alert" size={16} />
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>
+                  {dokumenBesar
+                    ? `Dokumen berjumlah ${halamanDokumen} lembar (melebihi kapasitas ideal 10 lembar/dosen). Pertimbangkan tenggat lebih panjang atau koordinasi tim.`
+                    : `Total beban ${selectedDosen.nama_lengkap} akan menjadi ${totalBebanTerpilih} lembar aktif (melebihi batas ideal 10 lembar).`}
+                </p>
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <strong style={{ fontSize: '0.84rem', color: 'var(--brand-900)' }}>
+                  Pilih Dosen (diurutkan dari jadwal paling longgar ke padat)
+                </strong>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                  {kandidatDosen.length} dosen aktif tersedia
+                </span>
+              </div>
+
+              {rangeEntry.loading ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)' }}>Memuat ketersediaan jadwal dosen...</p>
+              ) : rangeEntry.error ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--danger)' }}>{rangeEntry.error}</p>
+              ) : kandidatDosen.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)' }}>Belum ada akun Dosen (pengajar) aktif.</p>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {kandidatDosen.map((d) => {
+                    const isSelected = String(pilihan[p.id_pesanan]) === String(d.id_pengguna);
+                    const ring = d.ringkasan_jadwal || {};
+                    return (
+                      <div
+                        key={d.id_pengguna}
+                        onClick={() => setPilihan((prev) => ({ ...prev, [p.id_pesanan]: String(d.id_pengguna) }))}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 10,
+                          padding: '10px 12px',
+                          borderRadius: 'var(--radius-sm)',
+                          background: isSelected ? 'var(--brand-50)' : 'var(--surface)',
+                          border: isSelected ? '1.5px solid var(--brand-700)' : '1px solid var(--line)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 220 }}>
+                          <input
+                            type="radio"
+                            name={`alokasi-dosen-${p.id_pesanan}`}
+                            checked={isSelected}
+                            onChange={() => setPilihan((prev) => ({ ...prev, [p.id_pesanan]: String(d.id_pengguna) }))}
+                            style={{ marginTop: 3 }}
+                          />
+                          <div style={{ display: 'grid', gap: 3 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: '0.86rem', color: 'var(--brand-900)' }}>{d.nama_lengkap}</strong>
+                              {d.disarankanPesanan && (
+                                <span className="badge badge-success" style={{ fontSize: '0.68rem' }}>Disarankan</span>
+                              )}
+                              {d.pernahMenolak && (
+                                <span className="badge badge-danger" style={{ fontSize: '0.68rem' }}>Pernah menolak pesanan ini</span>
+                              )}
+                            </div>
+                            <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                              {ring.total_agenda ?? 0} agenda ({ring.total_jam ?? 0} jam: {ring.pertemuan_kelas ?? 0} mengajar, {ring.kegiatan_dosen ?? 0} kegiatan) · {d.job_aktif} job aktif ({d.halaman_aktif} hal.)
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setJadwalModal({ dosen: d, rentang: rangeEntry.rentang, idPesanan: p.id_pesanan });
+                          }}
+                        >
+                          <Icon name="calendar" size={14} /> Lihat Jadwal
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 260 }}>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Pilih Penerjemah (1:1)</label>
-              <select
-                value={pilihan[p.id_pesanan] || ''}
-                onChange={(e) => setPilihan((prev) => ({ ...prev, [p.id_pesanan]: e.target.value }))}
-                style={{ padding: '8px 10px', border: '1.5px solid var(--line)', borderRadius: 8, fontSize: '0.82rem', background: '#fff' }}
-              >
-                <option value="">— Pilih penerjemah —</option>
-                {penerjemah.map((pj) => (
-                  <option key={pj.id_pengguna} value={pj.id_pengguna}>
-                    {pj.nama_lengkap} · {pj.label_role} ({pj.job_aktif} job, {pj.halaman_aktif} hal.)
-                  </option>
-                ))}
-              </select>
-
-              <label style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--muted)' }}>
-                Tenggat (opsional, default +{p.estimasi_hari ?? 1} hari)
-              </label>
-              <input
-                type="date"
-                min={todayIso()}
-                value={tenggatMap[p.id_pesanan] || ''}
-                onChange={(e) => setTenggatMap((prev) => ({ ...prev, [p.id_pesanan]: e.target.value }))}
-                style={{ padding: '7px 10px', border: '1.5px solid var(--line)', borderRadius: 8, fontSize: '0.82rem', background: '#fff' }}
-              />
-
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              {selectedDosen?.pernahMenolak && (
+                <span style={{ fontSize: '0.78rem', color: 'var(--danger)' }}>
+                  Perhatian: {selectedDosen.nama_lengkap} sebelumnya menolak pesanan ini.
+                </span>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ fontSize: '0.8rem' }}
+                style={{ fontSize: '0.84rem' }}
                 disabled={!pilihan[p.id_pesanan] || loadingId === p.id_pesanan}
                 onClick={() => alokasi(p.id_pesanan)}
               >
-                <Icon name="user" size={14} />
-                {loadingId === p.id_pesanan ? 'Mengalokasikan...' : 'Alokasikan Penerjemah'}
+                <Icon name="user" size={15} />
+                {loadingId === p.id_pesanan
+                  ? 'Mengalokasikan...'
+                  : selectedDosen
+                    ? `Alokasikan ke ${selectedDosen.nama_lengkap}`
+                    : 'Alokasikan Dosen'}
               </button>
             </div>
           </div>
         );
       })}
+
+      {jadwalModal && (
+        <Modal
+          title={`Jadwal Gabungan · ${jadwalModal.dosen.nama_lengkap}`}
+          subtitle={`Rentang ${tgl(jadwalModal.rentang?.tanggal_mulai)} – ${tgl(jadwalModal.rentang?.tanggal_selesai)} (Pesanan #${jadwalModal.idPesanan})`}
+          onClose={() => setJadwalModal(null)}
+          size="md"
+          footer={(
+            <button type="button" className="btn btn-outline" onClick={() => setJadwalModal(null)}>
+              Tutup
+            </button>
+          )}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg)', border: '1px solid var(--line)' }}>
+              <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--muted)' }}>Kegiatan Dosen</span>
+              <strong style={{ color: 'var(--brand-900)' }}>{jadwalModal.dosen.ringkasan_jadwal?.kegiatan_dosen ?? 0} agenda</strong>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg)', border: '1px solid var(--line)' }}>
+              <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--muted)' }}>Mengajar Pelatihan</span>
+              <strong style={{ color: 'var(--brand-900)' }}>{jadwalModal.dosen.ringkasan_jadwal?.pertemuan_kelas ?? 0} sesi</strong>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg)', border: '1px solid var(--line)' }}>
+              <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--muted)' }}>Job Order Aktif</span>
+              <strong style={{ color: 'var(--brand-900)' }}>{jadwalModal.dosen.job_aktif} tugas ({jadwalModal.dosen.halaman_aktif} hal.)</strong>
+            </div>
+          </div>
+
+          {!jadwalModal.dosen.jadwal?.length ? (
+            <EmptyState
+              icon="calendar"
+              title="Jadwal kosong pada rentang ini"
+              text="Dosen ini tidak memiliki agenda kegiatan, kelas pelatihan, maupun job order aktif pada rentang tanggal pengerjaan."
+            />
+          ) : (
+            <div style={{ display: 'grid', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
+              {jadwalModal.dosen.jadwal.map((item) => {
+                const meta = SUMBER_JADWAL_META[item.sumber] || { label: item.sumber, badge: 'badge-muted' };
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid var(--line)',
+                      background: '#fbfcfb',
+                    }}
+                  >
+                    <div style={{ display: 'grid', gap: 2 }}>
+                      <strong style={{ fontSize: '0.85rem', color: 'var(--ink)' }}>{item.judul}</strong>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                        {tgl(item.tanggal)}
+                        {item.jam_mulai && item.jam_selesai ? ` · ${item.jam_mulai}–${item.jam_selesai} WIB` : ''}
+                        {item.keterangan ? ` · ${item.keterangan}` : ''}
+                      </span>
+                    </div>
+                    <span className={`badge ${meta.badge}`} style={{ fontSize: '0.68rem', flexShrink: 0 }}>
+                      {meta.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }
@@ -621,7 +917,6 @@ function TabAlokasi({ pesanan, penerjemah, onRefresh }) {
    ═══════════════════════════════════════════════════════════════════════════*/
 function ManajemenTerjemahanPage() {
   const [pesanan, setPesanan] = useState([]);
-  const [penerjemah, setPenerjemah] = useState([]);
   const [activeTab, setActiveTab] = useState('baru');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -630,12 +925,8 @@ function ManajemenTerjemahanPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [resPesanan, resPenerjemah] = await Promise.all([
-        api.get('/terjemahan/admin/pesanan'),
-        api.get('/terjemahan/admin/penerjemah'),
-      ]);
+      const resPesanan = await api.get('/terjemahan/admin/pesanan');
       setPesanan(Array.isArray(resPesanan.data?.data) ? resPesanan.data.data : []);
-      setPenerjemah(Array.isArray(resPenerjemah.data?.data) ? resPenerjemah.data.data : []);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Gagal memuat data manajemen penerjemahan.');
     } finally {
@@ -651,9 +942,9 @@ function ManajemenTerjemahanPage() {
   const dalamProses = pesanan.filter((p) => ['dialokasikan', 'dikerjakan', 'revisi'].includes(p.status));
 
   const TABS = [
-    { id: 'baru',    label: 'Pesanan Baru',       icon: 'file',   count: cBaru },
-    { id: 'verif',   label: 'Verifikasi Bayar',   icon: 'wallet', count: cVerif },
-    { id: 'alokasi', label: 'Alokasi Penerjemah', icon: 'users',  count: cAlokasi },
+    { id: 'baru',    label: 'Pesanan Baru',     icon: 'file',   count: cBaru },
+    { id: 'verif',   label: 'Verifikasi Bayar', icon: 'wallet', count: cVerif },
+    { id: 'alokasi', label: 'Alokasi Dosen',    icon: 'users',  count: cAlokasi },
   ];
 
   return (
@@ -661,7 +952,7 @@ function ManajemenTerjemahanPage() {
       <PageHeader
         eyebrow="Workspace Staf UPT / Penerjemahan"
         title="Manajemen Penerjemahan"
-        subtitle="Tinjau dokumen pesanan baru, terbitkan tagihan biaya final, verifikasi pembayaran, dan alokasikan penerjemah."
+        subtitle="Tinjau dokumen pesanan baru, terbitkan tagihan biaya final, verifikasi pembayaran, dan alokasikan ke dosen."
         action={(
           <button type="button" className="btn btn-soft btn-sm" onClick={loadData} disabled={loading}>
             <Icon name="refresh" size={15} />
@@ -673,14 +964,14 @@ function ManajemenTerjemahanPage() {
       <StatGrid items={[
         { label: 'Pesanan Baru',        icon: 'file',      value: cBaru,              hint: 'Menunggu pengecekan staf' },
         { label: 'Menunggu Verifikasi', icon: 'wallet',    value: cVerif,             hint: 'Bukti bayar masuk' },
-        { label: 'Siap Dialokasikan',   icon: 'users',     value: cAlokasi,           hint: 'Pembayaran lunas' },
+        { label: 'Siap Dialokasikan',   icon: 'users',     value: cAlokasi,           hint: 'Siap dialokasikan ke dosen' },
         { label: 'Sedang Diproses',     icon: 'languages', value: dalamProses.length, hint: 'Dalam pengerjaan / revisi' },
       ]} />
 
       <Panel
         title="Daftar Pesanan Penerjemahan"
         icon="languages"
-        subtitle="Kelola seluruh alur pesanan dari masuk hingga dialokasikan ke penerjemah"
+        subtitle="Kelola seluruh alur pesanan dari masuk hingga dialokasikan ke dosen"
       >
         {loading ? (
           <p style={{ padding: 16, color: 'var(--muted)', textAlign: 'center' }}>Memuat data pesanan...</p>
@@ -694,13 +985,13 @@ function ManajemenTerjemahanPage() {
             <TabBar tabs={TABS} active={activeTab} onChange={setActiveTab} />
             {activeTab === 'baru' && <TabPesananBaru pesanan={pesanan} onRefresh={loadData} />}
             {activeTab === 'verif' && <TabVerifikasiBayar pesanan={pesanan} onRefresh={loadData} />}
-            {activeTab === 'alokasi' && <TabAlokasi pesanan={pesanan} penerjemah={penerjemah} onRefresh={loadData} />}
+            {activeTab === 'alokasi' && <TabAlokasi pesanan={pesanan} onRefresh={loadData} />}
           </>
         )}
       </Panel>
 
       {dalamProses.length > 0 && (
-        <Panel title="Sedang Diproses" icon="languages" subtitle="Job order yang sudah diteruskan ke penerjemah">
+        <Panel title="Sedang Diproses" icon="languages" subtitle="Job order yang sudah diteruskan ke dosen">
           <div style={{ display: 'grid', gap: 10 }}>
             {dalamProses.map((p) => (
               <div key={p.id_pesanan} style={{
@@ -718,7 +1009,7 @@ function ManajemenTerjemahanPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   {p.job_order?.penerjemah && (
                     <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                      Penerjemah: <strong>{p.job_order.penerjemah.nama_lengkap}</strong>
+                      Dosen: <strong>{p.job_order.penerjemah.nama_lengkap}</strong>
                       {p.job_order.tenggat ? ` · Tenggat ${tgl(p.job_order.tenggat)}` : ''}
                     </span>
                   )}

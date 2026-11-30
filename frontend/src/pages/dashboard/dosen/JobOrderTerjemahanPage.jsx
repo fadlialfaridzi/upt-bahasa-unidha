@@ -4,6 +4,7 @@ import api from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { ROLE_LABELS } from '../../../config/roles.js';
 import Icon from '../../../components/ui/Icon.jsx';
+import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../../components/dashboard/Widgets.jsx';
 
 const STATUS = {
@@ -20,20 +21,22 @@ const RIWAYAT_STATUS = {
   selesai: 'Terjemahan selesai',
 };
 
-const formatTanggal = (value) => value
+const formatTanggal = (value) => (value
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
-  : '—';
+  : '—');
 
-const formatWaktu = (value) => value
+const formatWaktu = (value) => (value
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
-  : '—';
+  : '—');
 
-const formatRupiah = (value) => value == null
+const formatRupiah = (value) => (value == null
   ? '—'
-  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value));
+  : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value)));
 
 const formatUkuran = (bytes) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 const BATAS_UKURAN_HASIL = 10 * 1024 * 1024;
+const MIN_ALASAN_TOLAK = 5;
+const MAX_ALASAN_TOLAK = 500;
 
 const tenggatLabel = (value) => {
   if (!value) return 'Tenggat belum ditentukan';
@@ -61,6 +64,8 @@ function JobOrderTerjemahanPage() {
   const [loading, setLoading] = useState(true);
   const [gagal, setGagal] = useState(false);
   const [aksiBerjalan, setAksiBerjalan] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
   const [unduhBerjalan, setUnduhBerjalan] = useState(false);
   const [fileHasil, setFileHasil] = useState(null);
   const [unggahBerjalan, setUnggahBerjalan] = useState(false);
@@ -79,7 +84,7 @@ function JobOrderTerjemahanPage() {
       setSelectedId((current) => (
         nextJobs.some((job) => job.id_job === current) ? current : nextJobs[0]?.id_job ?? null
       ));
-    } catch (error) {
+    } catch {
       setGagal(true);
     } finally {
       setLoading(false);
@@ -103,9 +108,9 @@ function JobOrderTerjemahanPage() {
         job.bahasa_asal,
         job.bahasa_tujuan,
       ].some((value) => String(value || '').toLocaleLowerCase('id-ID').includes(needle)))
-      .sort((a, b) => urutan === 'terbaru'
+      .sort((a, b) => (urutan === 'terbaru'
         ? new Date(b.tanggal_alokasi) - new Date(a.tanggal_alokasi)
-        : new Date(a.tenggat) - new Date(b.tenggat));
+        : new Date(a.tenggat) - new Date(b.tenggat)));
   }, [jobs, query, statusFilter, tab, urutan]);
 
   useEffect(() => {
@@ -119,6 +124,8 @@ function JobOrderTerjemahanPage() {
   useEffect(() => {
     setFileHasil(null);
     setPreviewUrl(null);
+    setRejectModalOpen(false);
+    setRejectReason('');
     if (inputHasilRef.current) inputHasilRef.current.value = '';
   }, [selectedId]);
 
@@ -135,6 +142,35 @@ function JobOrderTerjemahanPage() {
       await load();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Gagal memperbarui job order.');
+    } finally {
+      setAksiBerjalan(false);
+    }
+  };
+
+  const kirimPenolakan = async (event) => {
+    event?.preventDefault();
+    if (!selectedJob || aksiBerjalan) return;
+    const alasan = rejectReason.trim();
+    if (alasan.length < MIN_ALASAN_TOLAK) {
+      toast.error(`Alasan penolakan wajib diisi minimal ${MIN_ALASAN_TOLAK} karakter.`);
+      return;
+    }
+    if (alasan.length > MAX_ALASAN_TOLAK) {
+      toast.error(`Alasan penolakan maksimal ${MAX_ALASAN_TOLAK} karakter.`);
+      return;
+    }
+    setAksiBerjalan(true);
+    try {
+      const res = await api.patch(`/terjemahan/job-orders/${selectedJob.id_job}/status`, {
+        action: 'tolak',
+        alasan,
+      });
+      toast.success(res.data?.message || 'Penugasan berhasil ditolak dan dikembalikan ke Staf UPT.');
+      setRejectModalOpen(false);
+      setRejectReason('');
+      await load();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Gagal menolak penugasan job order.');
     } finally {
       setAksiBerjalan(false);
     }
@@ -237,6 +273,8 @@ function JobOrderTerjemahanPage() {
     { label: 'Selesai', value: ringkasan.selesai, icon: 'checkCircle', hint: 'Terjemahan yang telah selesai' },
   ];
 
+  const canReject = selectedJob?.status_job === 'ditugaskan' && selectedJob?.status_pesanan === 'dialokasikan';
+
   const aksiWorkspace = selectedJob?.kategori === 'baru'
     ? { action: 'terima', label: 'Terima penugasan' }
     : selectedJob?.kategori === 'revisi' && selectedJob.status_job === 'selesai'
@@ -244,6 +282,11 @@ function JobOrderTerjemahanPage() {
       : selectedJob?.status_job === 'diterima'
         ? { action: 'mulai', label: 'Mulai pengerjaan' }
         : null;
+
+  const trimmedRejectReason = rejectReason.trim();
+  const canSubmitReject = !aksiBerjalan
+    && trimmedRejectReason.length >= MIN_ALASAN_TOLAK
+    && trimmedRejectReason.length <= MAX_ALASAN_TOLAK;
 
   return (
     <>
@@ -463,7 +506,7 @@ function JobOrderTerjemahanPage() {
             <div className="job-order-status-summary">
               <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
               <p>{selectedJob.kategori === 'baru'
-                ? 'Tinjau detail penugasan, lalu konfirmasi jika Anda siap mengerjakannya.'
+                ? 'Tinjau detail penugasan, lalu terima jika siap mengerjakan atau tolak disertai alasan jika berhalangan.'
                 : selectedJob.kategori === 'revisi'
                   ? 'Periksa catatan revisi sebelum melanjutkan pekerjaan.'
                   : selectedJob.kategori === 'selesai'
@@ -474,6 +517,17 @@ function JobOrderTerjemahanPage() {
             {aksiWorkspace && (
               <button type="button" className="btn btn-primary btn-block" onClick={() => jalankanAksi(aksiWorkspace.action)} disabled={aksiBerjalan}>
                 {aksiBerjalan ? 'Memproses...' : aksiWorkspace.label}
+              </button>
+            )}
+            {canReject && (
+              <button
+                type="button"
+                className="btn btn-danger btn-block"
+                style={{ marginTop: 8 }}
+                onClick={() => { setRejectReason(''); setRejectModalOpen(true); }}
+                disabled={aksiBerjalan}
+              >
+                <Icon name="x" size={15} /> Tolak tugas
               </button>
             )}
             {(selectedJob.status_job === 'dikerjakan' && selectedJob.status_pesanan === 'dikerjakan')
@@ -527,6 +581,70 @@ function JobOrderTerjemahanPage() {
             )}
           </aside>
         </section>
+      )}
+
+      {rejectModalOpen && selectedJob && (
+        <Modal
+          title="Tolak Penugasan Penerjemahan"
+          subtitle={`${selectedJob.kode_job} · ${selectedJob.jenis_dokumen}`}
+          onClose={() => !aksiBerjalan && setRejectModalOpen(false)}
+          busy={aksiBerjalan}
+          size="md"
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setRejectModalOpen(false)}
+                disabled={aksiBerjalan}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                form="reject-job-order-form"
+                className="btn btn-danger"
+                disabled={!canSubmitReject}
+              >
+                <Icon name="x" size={15} />
+                {aksiBerjalan ? 'Memproses...' : 'Tolak Tugas'}
+              </button>
+            </>
+          )}
+        >
+          <form id="reject-job-order-form" onSubmit={kirimPenolakan} className="form-grid">
+            <div className="field field-full">
+              <div className="notice" style={{ display: 'block', marginBottom: 0 }}>
+                <p style={{ margin: 0 }}>
+                  Pesanan <strong>#{selectedJob.id_pesanan}</strong> akan dikembalikan ke Staf UPT agar dapat dialokasikan ulang ke dosen lain.
+                </p>
+              </div>
+            </div>
+            <div className="field field-full">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label htmlFor="alasan-tolak-job" className="field-label">Alasan penolakan *</label>
+                <span className="field-hint">{trimmedRejectReason.length} / {MAX_ALASAN_TOLAK} karakter</span>
+              </div>
+              <textarea
+                id="alasan-tolak-job"
+                className="input input-plain"
+                rows={4}
+                maxLength={MAX_ALASAN_TOLAK}
+                placeholder="Contoh: Jadwal mengajar dan rapat minggu ini padat, tidak dapat menyelesaikan sebelum tenggat."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                disabled={aksiBerjalan}
+                autoFocus
+              />
+              {rejectReason.length > 0 && trimmedRejectReason.length < MIN_ALASAN_TOLAK && (
+                <p className="field-error">
+                  Alasan penolakan minimal {MIN_ALASAN_TOLAK} karakter.
+                </p>
+              )}
+              <p className="field-hint">Alasan ini akan dikirim sebagai notifikasi ke Staf UPT.</p>
+            </div>
+          </form>
+        </Modal>
       )}
     </>
   );

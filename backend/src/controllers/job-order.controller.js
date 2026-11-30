@@ -254,11 +254,24 @@ export const uploadHasilJobOrder = async (req, res) => {
   });
 };
 
+const MIN_ALASAN_TOLAK = 5;
+const MAX_ALASAN_TOLAK = 500;
+
 export const ubahStatusJobOrder = async (req, res) => {
   const idJob = parseId(req.params.id);
   if (!idJob) return res.status(400).json({ message: 'ID job order tidak valid' });
-  if (!['terima', 'mulai'].includes(req.body.action)) {
+  if (!['terima', 'mulai', 'tolak'].includes(req.body.action)) {
     return res.status(400).json({ message: 'Aksi job order tidak valid' });
+  }
+
+  const alasanTolak = typeof req.body?.alasan === 'string' ? req.body.alasan.trim() : '';
+  if (req.body.action === 'tolak') {
+    if (alasanTolak.length < MIN_ALASAN_TOLAK) {
+      return res.status(400).json({ message: `Alasan penolakan wajib diisi minimal ${MIN_ALASAN_TOLAK} karakter` });
+    }
+    if (alasanTolak.length > MAX_ALASAN_TOLAK) {
+      return res.status(400).json({ message: `Alasan penolakan maksimal ${MAX_ALASAN_TOLAK} karakter` });
+    }
   }
 
   try {
@@ -266,6 +279,82 @@ export const ubahStatusJobOrder = async (req, res) => {
       const job = await jobMilikPenerjemah(idJob, req.user.id, tx);
       if (!job || job.pesanan_terjemahan.status === 'dibatalkan') {
         throw Object.assign(new Error('Job order tidak ditemukan'), { status: 404 });
+      }
+
+      if (req.body.action === 'tolak') {
+        if (job.status !== 'ditugaskan' || job.pesanan_terjemahan.status !== 'dialokasikan') {
+          throw Object.assign(new Error('Hanya penugasan baru yang dapat ditolak'), { status: 409 });
+        }
+
+        const dosen = await tx.pengguna.findUnique({
+          where: { id_pengguna: req.user.id },
+          select: { nama_lengkap: true },
+        });
+        const namaDosen = dosen?.nama_lengkap || 'Dosen';
+
+        const deletedJob = await tx.job_order.deleteMany({
+          where: { id_job: idJob, id_penerjemah: req.user.id, status: 'ditugaskan' },
+        });
+        if (!deletedJob.count) {
+          throw Object.assign(new Error('Status job order sudah berubah. Muat ulang halaman.'), { status: 409 });
+        }
+
+        const updatedPesanan = await tx.pesanan_terjemahan.updateMany({
+          where: { id_pesanan: job.id_pesanan, status: 'dialokasikan' },
+          data: { status: 'terverifikasi' },
+        });
+        if (!updatedPesanan.count) {
+          throw Object.assign(new Error('Status pesanan sudah berubah. Muat ulang halaman.'), { status: 409 });
+        }
+
+        await tx.riwayat_status_terjemahan.create({
+          data: {
+            id_pesanan: job.id_pesanan,
+            status: 'terverifikasi',
+            keterangan: 'Penugasan sedang dijadwalkan ulang oleh Staf UPT.',
+          },
+        });
+
+        await catatAudit(tx, req, {
+          aksi: 'tolak_job_order',
+          entitas: 'job_order',
+          idEntitas: idJob,
+          detail: {
+            id_pesanan: job.id_pesanan,
+            id_dosen: req.user.id,
+            nama_dosen: namaDosen,
+            alasan: alasanTolak,
+          },
+        });
+
+        const stafUpt = await tx.pengguna.findMany({
+          where: {
+            status_aktif: true,
+            OR: [
+              { role: { nama_role: 'staf_upt' } },
+              { role_ekstra: { nama_role: 'staf_upt' } },
+            ],
+          },
+          select: { id_pengguna: true },
+        });
+        if (stafUpt.length > 0) {
+          await tx.notifikasi.createMany({
+            data: stafUpt.map(({ id_pengguna }) => ({
+              id_pengguna,
+              jenis: 'terjemahan_ditolak',
+              judul: 'Penugasan terjemahan ditolak dosen',
+              pesan: `${namaDosen} menolak pesanan #${job.id_pesanan} (${job.pesanan_terjemahan.tarif_penerjemahan.jenis_dokumen}). Alasan: ${alasanTolak}`.slice(0, 255),
+            })),
+          });
+        }
+
+        return {
+          ditolak: true,
+          id_job: idJob,
+          id_pesanan: job.id_pesanan,
+          status_pesanan: 'terverifikasi',
+          alasan: alasanTolak,
+        };
       }
 
       if (req.body.action === 'terima') {
@@ -351,6 +440,13 @@ export const ubahStatusJobOrder = async (req, res) => {
 
       return jobMilikPenerjemah(idJob, req.user.id, tx);
     });
+
+    if (hasil?.ditolak) {
+      return res.json({
+        message: 'Penugasan berhasil ditolak dan dikembalikan ke Staf UPT untuk dialokasikan ulang',
+        data: hasil,
+      });
+    }
 
     res.json({
       message: req.body.action === 'terima' ? 'Job order berhasil diterima' : 'Pengerjaan job order dimulai',

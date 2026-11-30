@@ -5,10 +5,11 @@ import { catatAudit } from '../utils/audit.js';
 
 const UPLOADS_ROOT = path.resolve('uploads');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const PENERJEMAH_ROLES = ['penerjemah', 'pengajar'];
+const PENERJEMAH_ROLES = ['pengajar'];
+const MAX_RENTANG_JADWAL_HARI = 62;
 const ROLE_LABELS = {
-  penerjemah: 'Penerjemah',
-  pengajar: 'Dosen / Pengajar',
+  pengajar: 'Dosen',
+  staf_upt: 'Admin UPT',
 };
 const STATUS_PESANAN_VALID = [
   'menunggu_pengecekan',
@@ -214,7 +215,13 @@ export const ajukanTerjemahan = async (req, res) => {
       });
 
       const stafUpt = await tx.pengguna.findMany({
-        where: { status_aktif: true, role: { nama_role: 'staf_upt' } },
+        where: {
+          status_aktif: true,
+          OR: [
+            { role: { nama_role: 'staf_upt' } },
+            { role_ekstra: { nama_role: 'staf_upt' } },
+          ],
+        },
         select: { id_pengguna: true },
       });
       if (stafUpt.length > 0) {
@@ -363,14 +370,20 @@ export const uploadBuktiTerjemahan = async (req, res) => {
       });
 
       const stafUpt = await tx.pengguna.findMany({
-        where: { status_aktif: true, role: { nama_role: 'staf_upt' } },
+        where: {
+          status_aktif: true,
+          OR: [
+            { role: { nama_role: 'staf_upt' } },
+            { role_ekstra: { nama_role: 'staf_upt' } },
+          ],
+        },
         select: { id_pengguna: true },
       });
       if (stafUpt.length > 0) {
         await tx.notifikasi.createMany({
           data: stafUpt.map(({ id_pengguna }) => ({
             id_pengguna,
-            jenis: 'pembayaran',
+            jenis: 'terjemahan_pembayaran',
             judul: 'Bukti pembayaran terjemahan perlu divalidasi',
             pesan: `${pesanan.pemohon.nama_lengkap} mengunggah bukti bayar tagihan ${pesanan.tagihan.kode_tagihan} (pesanan #${idPesanan}).`.slice(0, 255),
           })),
@@ -452,14 +465,43 @@ export const getAdminPesananTerjemahan = async (req, res) => {
         },
         riwayat_status_terjemahan: {
           orderBy: { waktu: 'asc' },
-          take: 1,
-          select: { keterangan: true },
+          select: { id_riwayat: true, status: true, keterangan: true, waktu: true },
         },
       },
     });
 
+    const pesananIds = daftar.map((p) => p.id_pesanan);
+    const auditTolakLogs = pesananIds.length > 0
+      ? await prisma.audit_log.findMany({
+          where: { aksi: 'tolak_job_order', entitas: 'job_order' },
+          orderBy: { waktu: 'desc' },
+          select: { id_log: true, id_pengguna: true, detail: true, waktu: true },
+        })
+      : [];
+
+    const penolakanByPesanan = new Map();
+    for (const log of auditTolakLogs) {
+      let parsed = null;
+      try {
+        parsed = log.detail ? JSON.parse(log.detail) : null;
+      } catch {
+        parsed = null;
+      }
+      const idPesananLog = Number(parsed?.id_pesanan);
+      if (!idPesananLog || !pesananIds.includes(idPesananLog)) continue;
+      if (!penolakanByPesanan.has(idPesananLog)) penolakanByPesanan.set(idPesananLog, []);
+      penolakanByPesanan.get(idPesananLog).push({
+        id_log: log.id_log,
+        id_dosen: Number(parsed?.id_dosen ?? log.id_pengguna),
+        nama_dosen: parsed?.nama_dosen || 'Dosen',
+        alasan: parsed?.alasan || '',
+        waktu: log.waktu,
+      });
+    }
+
     const data = daftar.map((p) => {
       const pembayaran = p.tagihan?.pembayaran?.[0] ?? null;
+      const riwayatPenolakan = penolakanByPesanan.get(p.id_pesanan) ?? [];
       return {
         id_pesanan: p.id_pesanan,
         jumlah_halaman: p.jumlah_halaman,
@@ -470,6 +512,8 @@ export const getAdminPesananTerjemahan = async (req, res) => {
         ada_dokumen_asli: Boolean(p.file_asli_path),
         nama_file_asli: namaFileDariPath(p.file_asli_path),
         catatan_awal: p.riwayat_status_terjemahan?.[0]?.keterangan ?? null,
+        riwayat_penolakan: riwayatPenolakan,
+        penolak_ids: [...new Set(riwayatPenolakan.map((r) => r.id_dosen).filter(Boolean))],
         pemohon: p.pemohon,
         tarif_penerjemahan: {
           ...p.tarif_penerjemahan,
@@ -655,10 +699,57 @@ export const terbitkanTagihanTerjemahan = async (req, res) => {
   }
 };
 
-// GET /api/terjemahan/admin/penerjemah — Daftar penerjemah & pengajar aktif beserta beban kerja (#35)
+const fmtJamUtc = (d) => (d instanceof Date ? d.toISOString().slice(11, 16) : String(d || '').slice(0, 5));
+const durasiJamUtc = (mulai, selesai) => {
+  const m = fmtJamUtc(mulai);
+  const s = fmtJamUtc(selesai);
+  if (m.length < 5 || s.length < 5) return 0;
+  const menitMulai = Number(m.slice(0, 2)) * 60 + Number(m.slice(3, 5));
+  const menitSelesai = Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  return Math.max(0, (menitSelesai - menitMulai) / 60);
+};
+
+// GET /api/terjemahan/admin/penerjemah — Daftar Dosen (pengajar) aktif beserta jadwal gabungan & rekomendasi (#35)
 export const getDaftarPenerjemahAdmin = async (req, res) => {
   try {
-    const daftar = await prisma.pengguna.findMany({
+    const todayIso = todayWibIso();
+    let startIso = todayIso;
+    if (req.query.tanggal_mulai && String(req.query.tanggal_mulai).trim() !== '') {
+      const parsedStart = parseDateOnlyUtc(String(req.query.tanggal_mulai));
+      if (!parsedStart) {
+        return res.status(400).json({ message: 'Format tanggal_mulai harus YYYY-MM-DD' });
+      }
+      startIso = parsedStart.iso;
+    }
+
+    const estimasiHariParam = req.query.estimasi_hari ? Number(req.query.estimasi_hari) : null;
+    let endIso = null;
+    if (req.query.tanggal_selesai && String(req.query.tanggal_selesai).trim() !== '') {
+      const parsedEnd = parseDateOnlyUtc(String(req.query.tanggal_selesai));
+      if (!parsedEnd) {
+        return res.status(400).json({ message: 'Format tanggal_selesai harus YYYY-MM-DD' });
+      }
+      if (parsedEnd.iso < startIso) {
+        return res.status(400).json({ message: 'tanggal_selesai tidak boleh lebih awal dari tanggal_mulai' });
+      }
+      endIso = parsedEnd.iso;
+    } else {
+      const defaultHari = Number.isInteger(estimasiHariParam) && estimasiHariParam > 0
+        ? Math.min(estimasiHariParam, MAX_RENTANG_JADWAL_HARI)
+        : 7;
+      endIso = tambahHariDateUtc(startIso, defaultHari).toISOString().slice(0, 10);
+    }
+
+    const startDate = new Date(`${startIso}T00:00:00.000Z`);
+    let endDate = new Date(`${endIso}T00:00:00.000Z`);
+    const selisihHari = Math.round((endDate - startDate) / 86400000);
+    if (selisihHari > MAX_RENTANG_JADWAL_HARI) {
+      endDate = tambahHariDateUtc(startIso, MAX_RENTANG_JADWAL_HARI);
+      endIso = endDate.toISOString().slice(0, 10);
+    }
+    const jumlahHari = Math.round((endDate - startDate) / 86400000) + 1;
+
+    const daftarDosen = await prisma.pengguna.findMany({
       where: {
         status_aktif: true,
         OR: [
@@ -672,28 +763,159 @@ export const getDaftarPenerjemahAdmin = async (req, res) => {
         email: true,
         role: { select: { nama_role: true } },
         role_ekstra: { select: { nama_role: true } },
-        job_order: {
-          where: {
-            status: { in: ['ditugaskan', 'diterima', 'dikerjakan'] },
-            pesanan_terjemahan: { status: { not: 'dibatalkan' } },
-          },
-          select: {
-            id_job: true,
-            pesanan_terjemahan: { select: { jumlah_halaman: true } },
-          },
-        },
       },
       orderBy: { nama_lengkap: 'asc' },
     });
 
-    const data = daftar
+    const dosenIds = daftarDosen.map((u) => u.id_pengguna);
+
+    const [kegiatanList, pertemuanList, jobList] = dosenIds.length > 0
+      ? await Promise.all([
+          prisma.kegiatan_dosen.findMany({
+            where: {
+              id_pengajar: { in: dosenIds },
+              tanggal_mulai: { lte: endDate },
+              tanggal_selesai: { gte: startDate },
+            },
+            orderBy: [{ hari: 'asc' }, { jam_mulai: 'asc' }],
+          }),
+          prisma.pertemuan_kelas.findMany({
+            where: {
+              id_pengajar: { in: dosenIds },
+              tanggal: { gte: startDate, lte: endDate },
+              kelas_pelatihan: { status: { not: 'dibatalkan' } },
+            },
+            include: {
+              kelas_pelatihan: { select: { nama_kelas: true } },
+            },
+            orderBy: [{ tanggal: 'asc' }, { jam_mulai: 'asc' }],
+          }),
+          prisma.job_order.findMany({
+            where: {
+              id_penerjemah: { in: dosenIds },
+              OR: [
+                {
+                  status: { in: ['ditugaskan', 'diterima', 'dikerjakan'] },
+                  pesanan_terjemahan: { status: { not: 'dibatalkan' } },
+                },
+                {
+                  pesanan_terjemahan: { status: 'revisi' },
+                },
+              ],
+            },
+            include: {
+              pesanan_terjemahan: {
+                select: {
+                  id_pesanan: true,
+                  status: true,
+                  jumlah_halaman: true,
+                  tarif_penerjemahan: {
+                    select: { jenis_dokumen: true, bahasa_asal: true, bahasa_tujuan: true },
+                  },
+                },
+              },
+            },
+            orderBy: { tenggat: 'asc' },
+          }),
+        ])
+      : [[], [], []];
+
+    const kegiatanByDosen = new Map();
+    for (const g of kegiatanList) {
+      if (!kegiatanByDosen.has(g.id_pengajar)) kegiatanByDosen.set(g.id_pengajar, []);
+      kegiatanByDosen.get(g.id_pengajar).push(g);
+    }
+
+    const pertemuanByDosen = new Map();
+    for (const p of pertemuanList) {
+      if (!pertemuanByDosen.has(p.id_pengajar)) pertemuanByDosen.set(p.id_pengajar, []);
+      pertemuanByDosen.get(p.id_pengajar).push(p);
+    }
+
+    const jobByDosen = new Map();
+    for (const j of jobList) {
+      if (!jobByDosen.has(j.id_penerjemah)) jobByDosen.set(j.id_penerjemah, []);
+      jobByDosen.get(j.id_penerjemah).push(j);
+    }
+
+    const data = daftarDosen
       .map((u) => {
         const roleUtama = u.role?.nama_role ?? null;
         const roleEkstra = u.role_ekstra?.nama_role ?? null;
-        const halamanAktif = u.job_order.reduce(
-          (total, job) => total + (Number(job.pesanan_terjemahan?.jumlah_halaman) || 0),
-          0,
-        );
+
+        const jadwal = [];
+        let jumlahKegiatan = 0;
+        let totalJam = 0;
+
+        // 1. Kegiatan pribadi dosen dijabarkan per hari pada rentang
+        const daftarKegiatan = kegiatanByDosen.get(u.id_pengguna) ?? [];
+        for (let i = 0; i < jumlahHari; i += 1) {
+          const tgl = tambahHariDateUtc(startIso, i);
+          const tglIso = tgl.toISOString().slice(0, 10);
+          for (const g of daftarKegiatan) {
+            if (g.hari === tgl.getUTCDay() && g.tanggal_mulai <= tgl && g.tanggal_selesai >= tgl) {
+              const durasi = durasiJamUtc(g.jam_mulai, g.jam_selesai);
+              jumlahKegiatan += 1;
+              totalJam += durasi;
+              jadwal.push({
+                id: `kegiatan-${g.id_kegiatan}-${tglIso}`,
+                sumber: 'kegiatan_dosen',
+                tanggal: tglIso,
+                jam_mulai: fmtJamUtc(g.jam_mulai),
+                jam_selesai: fmtJamUtc(g.jam_selesai),
+                durasi_jam: Math.round(durasi * 10) / 10,
+                judul: g.judul,
+                keterangan: 'Kegiatan pribadi dosen',
+              });
+            }
+          }
+        }
+
+        // 2. Jadwal mengajar pertemuan kelas pelatihan
+        const daftarPertemuan = pertemuanByDosen.get(u.id_pengguna) ?? [];
+        for (const p of daftarPertemuan) {
+          const tglIso = p.tanggal.toISOString().slice(0, 10);
+          const durasi = durasiJamUtc(p.jam_mulai, p.jam_selesai);
+          totalJam += durasi;
+          jadwal.push({
+            id: `pertemuan-${p.id_pertemuan}`,
+            sumber: 'pertemuan_kelas',
+            tanggal: tglIso,
+            jam_mulai: fmtJamUtc(p.jam_mulai),
+            jam_selesai: fmtJamUtc(p.jam_selesai),
+            durasi_jam: Math.round(durasi * 10) / 10,
+            judul: p.kelas_pelatihan?.nama_kelas || 'Kelas Pelatihan',
+            keterangan: `Pertemuan ${p.pertemuan_ke}${p.ruang ? ` · ${p.ruang}` : ''}`,
+          });
+        }
+
+        // 3. Job order terjemahan aktif
+        const daftarJob = jobByDosen.get(u.id_pengguna) ?? [];
+        let halamanAktif = 0;
+        for (const j of daftarJob) {
+          const hal = Number(j.pesanan_terjemahan?.jumlah_halaman) || 0;
+          halamanAktif += hal;
+          const tenggatIso = j.tenggat.toISOString().slice(0, 10);
+          const tarif = j.pesanan_terjemahan?.tarif_penerjemahan;
+          const statusTampil = j.pesanan_terjemahan?.status === 'revisi' ? 'revisi' : j.status;
+          jadwal.push({
+            id: `job-${j.id_job}`,
+            sumber: 'job_order',
+            tanggal: tenggatIso,
+            jam_mulai: null,
+            jam_selesai: null,
+            durasi_jam: null,
+            judul: `Pesanan #${j.pesanan_terjemahan?.id_pesanan} · ${tarif?.jenis_dokumen || 'Terjemahan'}`,
+            keterangan: `${hal} hal. · ${statusTampil} · tenggat ${tenggatIso}`,
+          });
+        }
+
+        jadwal.sort((a, b) => (a.tanggal + (a.jam_mulai || '99:99')).localeCompare(b.tanggal + (b.jam_mulai || '99:99')));
+
+        const totalJamRounded = Math.round(totalJam * 10) / 10;
+        const totalAgenda = jumlahKegiatan + daftarPertemuan.length;
+        const skorKepadatan = Math.round((totalJamRounded + (daftarJob.length * 4) + (halamanAktif * 0.5)) * 10) / 10;
+
         return {
           id_pengguna: u.id_pengguna,
           nama_lengkap: u.nama_lengkap,
@@ -701,22 +923,47 @@ export const getDaftarPenerjemahAdmin = async (req, res) => {
           role: roleUtama,
           role_ekstra: roleEkstra,
           label_role: formatRoleLabel(roleUtama, roleEkstra),
-          job_aktif: u.job_order.length,
+          job_aktif: daftarJob.length,
           halaman_aktif: halamanAktif,
+          ringkasan_jadwal: {
+            kegiatan_dosen: jumlahKegiatan,
+            pertemuan_kelas: daftarPertemuan.length,
+            job_order_aktif: daftarJob.length,
+            total_agenda: totalAgenda,
+            total_jam: totalJamRounded,
+          },
+          skor_kepadatan: skorKepadatan,
+          disarankan: false,
+          jadwal,
         };
       })
       .sort((a, b) => {
-        const aPenerjemah = a.role === 'penerjemah' || a.role_ekstra === 'penerjemah' ? 0 : 1;
-        const bPenerjemah = b.role === 'penerjemah' || b.role_ekstra === 'penerjemah' ? 0 : 1;
-        if (aPenerjemah !== bPenerjemah) return aPenerjemah - bPenerjemah;
+        if (a.skor_kepadatan !== b.skor_kepadatan) return a.skor_kepadatan - b.skor_kepadatan;
         if (a.job_aktif !== b.job_aktif) return a.job_aktif - b.job_aktif;
+        if (a.ringkasan_jadwal.total_agenda !== b.ringkasan_jadwal.total_agenda) {
+          return a.ringkasan_jadwal.total_agenda - b.ringkasan_jadwal.total_agenda;
+        }
         return a.nama_lengkap.localeCompare(b.nama_lengkap, 'id-ID');
       });
 
-    return res.json({ data });
+    if (data.length > 0) {
+      const minSkor = data[0].skor_kepadatan;
+      for (const d of data) {
+        if (d.skor_kepadatan === minSkor) d.disarankan = true;
+      }
+    }
+
+    return res.json({
+      rentang: {
+        tanggal_mulai: startIso,
+        tanggal_selesai: endIso,
+        jumlah_hari: jumlahHari,
+      },
+      data,
+    });
   } catch (error) {
-    console.error('Gagal mengambil daftar penerjemah:', error);
-    return res.status(500).json({ message: 'Gagal memuat daftar penerjemah' });
+    console.error('Gagal mengambil daftar dosen penerjemah:', error);
+    return res.status(500).json({ message: 'Gagal memuat daftar dosen penerjemah' });
   }
 };
 
@@ -777,7 +1024,7 @@ export const alokasiPenerjemah = async (req, res) => {
           || PENERJEMAH_ROLES.includes(penerjemah.role_ekstra?.nama_role)
         );
       if (!bolehMenerjemahkan) {
-        throw httpError(400, 'Pengguna yang dipilih bukan penerjemah/pengajar aktif');
+        throw httpError(400, 'Pengguna yang dipilih bukan Dosen (pengajar) aktif');
       }
 
       const estimasiHari = Math.max(1, Number(pesanan.estimasi_hari) || 1);

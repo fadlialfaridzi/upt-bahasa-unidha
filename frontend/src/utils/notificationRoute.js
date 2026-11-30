@@ -25,7 +25,7 @@ export function resolveNotificationTarget(item, role) {
   // Notifikasi penerjemahan
   if (jenis.startsWith('terjemahan_')) {
     if (role === 'pengajar') return '/dashboard/dosen/penerjemahan';
-    if (role === 'penerjemah') return '/dashboard/penerjemah';
+    if (role === 'staf_upt') return '/dashboard/admin/terjemahan';
     return '/dashboard/mahasiswa/terjemahan';
   }
 
