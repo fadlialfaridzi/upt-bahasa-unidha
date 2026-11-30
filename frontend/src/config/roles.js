@@ -21,7 +21,7 @@ export const DASHBOARDS = {
       { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
       { label: 'Monitoring Pelatihan', icon: 'book', path: '/dashboard/super-admin/monitoring-pelatihan' },
       { label: 'Parameter sistem', icon: 'sliders' },
-      { label: 'Audit log', icon: 'history' },
+      { label: 'Audit log', icon: 'history', path: '/dashboard/super-admin/audit-log' },
       { label: 'Dokumen SOP', icon: 'file' },
     ],
   },

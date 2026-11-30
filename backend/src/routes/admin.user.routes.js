@@ -8,6 +8,7 @@ import {
   resetUserPassword,
   deleteUser,
 } from '../controllers/admin.user.controller.js';
+import { getAuditLogs } from '../controllers/admin.audit.controller.js';
 import { authenticate, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -15,6 +16,7 @@ const router = Router();
 // Semua rute ini hanya dapat diakses oleh Super Admin
 router.use(authenticate, authorizeSuperAdmin);
 
+router.get('/audit-logs', getAuditLogs);
 router.get('/roles', getAllRoles);
 router.get('/users', getAllUsers);
 router.post('/users', createUser);
