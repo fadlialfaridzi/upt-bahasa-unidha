@@ -431,6 +431,20 @@ function JadwalKelasPage() {
           </div>
         )}
 
+        {!terkunci && pertemuan.some((p) => p.bentrok_kegiatan?.length > 0) && (
+          <div className="alert alert-warning" role="alert" style={{ marginBottom: 14 }}>
+            <Icon name="alert" size={18} />
+            <div>
+              <strong>
+                {pertemuan.filter((p) => p.bentrok_kegiatan?.length > 0).length} pertemuan bertabrakan dengan jadwal berhalangan dosen
+              </strong>
+              <p className="alert-meta" style={{ margin: '4px 0 0' }}>
+                Klik ikon edit pada pertemuan yang ditandai untuk mengganti pengajar atau menjadwalkan ulang.
+              </p>
+            </div>
+          </div>
+        )}
+
         {pertemuan.length === 0 ? (
           <EmptyState
             icon="calendar"
@@ -497,7 +511,22 @@ function JadwalKelasPage() {
                       <td>
                         {p.ruang ? <span className="ruang-pill">{p.ruang}</span> : <span className="cell-sub">—</span>}
                       </td>
-                      <td className="nowrap"><strong>{p.pengajar.nama_lengkap}</strong></td>
+                      <td className="nowrap">
+                        <strong>{p.pengajar.nama_lengkap}</strong>
+                        {!terkunci && p.bentrok_kegiatan?.length > 0 && (
+                          <div style={{ marginTop: 4 }}>
+                            <span
+                              className="badge badge-warning"
+                              title={p.bentrok_kegiatan.join('\n')}
+                            >
+                              Bentrok kegiatan dosen
+                            </span>
+                            <p className="cell-sub" style={{ marginTop: 2 }}>
+                              {p.bentrok_kegiatan[0]}
+                            </p>
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <p className="cell-title" style={{ fontWeight: p.topik ? 500 : 400 }}>
                           {p.topik || <span className="cell-sub">Belum ada topik</span>}

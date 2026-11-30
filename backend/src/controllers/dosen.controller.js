@@ -179,7 +179,7 @@ export const getJadwalMengajar = async (req, res) => {
       where: {
         id_pengajar: req.user.id,
         tanggal: { gte: dari, lte: sampai },
-        kelas_pelatihan: { status: { not: 'dibatalkan' } },
+        kelas_pelatihan: { status: { notIn: ['dibatalkan', 'selesai'] } },
       },
       include: { kelas_pelatihan: { select: { nama_kelas: true } } },
       orderBy: [{ tanggal: 'asc' }, { jam_mulai: 'asc' }],

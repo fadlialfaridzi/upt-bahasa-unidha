@@ -64,7 +64,7 @@ const ambilPertemuan = (db, tanggal, abaikanId, extraWhere = {}) =>
     where: {
       tanggal: { in: tanggal },
       id_pertemuan: { notIn: abaikanId },
-      kelas_pelatihan: { status: { not: 'dibatalkan' } },
+      kelas_pelatihan: { status: { notIn: ['dibatalkan', 'selesai'] } },
       ...extraWhere,
     },
     include: {
