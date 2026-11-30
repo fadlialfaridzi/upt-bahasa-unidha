@@ -8,7 +8,9 @@ export const ROLE_LABELS = {
   peserta: 'Mahasiswa',
 };
 
-// Item menu dengan `path` sudah punya halaman; yang belum ditampilkan nonaktif ("segera hadir").
+// Item menu:
+// - Link langsung (General): { label, icon, path?, exact? }
+// - Dropdown kategori (TOEFL / Pelatihan / Penerjemahan): { key, label, icon, children: [...] }
 export const DASHBOARDS = {
   superadmin: {
     path: '/dashboard/super-admin',
@@ -16,12 +18,33 @@ export const DASHBOARDS = {
     menu: [
       { label: 'Ringkasan', icon: 'grid', path: '/dashboard/super-admin' },
       { label: 'Akun & role', icon: 'users', path: '/dashboard/super-admin/users' },
-      { label: 'Override TOEFL', icon: 'shield', path: '/dashboard/super-admin/override-toefl' },
-      { label: 'Monitoring TOEFL', icon: 'chart', path: '/dashboard/super-admin/monitoring-toefl' },
-      { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
-      { label: 'Monitoring Pelatihan', icon: 'book', path: '/dashboard/super-admin/monitoring-pelatihan' },
-      { label: 'Parameter sistem', icon: 'sliders' },
       { label: 'Audit log', icon: 'history', path: '/dashboard/super-admin/audit-log' },
+      {
+        key: 'toefl',
+        label: 'TOEFL',
+        icon: 'graduation',
+        children: [
+          { label: 'Override TOEFL', icon: 'shield', path: '/dashboard/super-admin/override-toefl' },
+          { label: 'Monitoring TOEFL', icon: 'chart', path: '/dashboard/super-admin/monitoring-toefl' },
+        ],
+      },
+      {
+        key: 'pelatihan',
+        label: 'Pelatihan',
+        icon: 'book',
+        children: [
+          { label: 'Monitoring Pelatihan', icon: 'book', path: '/dashboard/super-admin/monitoring-pelatihan' },
+        ],
+      },
+      {
+        key: 'penerjemahan',
+        label: 'Penerjemahan',
+        icon: 'languages',
+        children: [
+          { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
+        ],
+      },
+      { label: 'Parameter sistem', icon: 'sliders' },
       { label: 'Dokumen SOP', icon: 'file' },
     ],
   },
@@ -30,14 +53,35 @@ export const DASHBOARDS = {
     label: 'Admin UPT',
     menu: [
       { label: 'Ringkasan', icon: 'grid', path: '/dashboard/admin' },
-      { label: 'Sesi TOEFL', icon: 'graduation', path: '/dashboard/admin/toefl/sesi' },
-      { label: 'Kuota TOEFL', icon: 'users', path: '/dashboard/admin/toefl/kuota' },
-      { label: 'Validasi TOEFL', icon: 'checkCircle', path: '/dashboard/admin/toefl/pembayaran' },
-      { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/admin/toefl/nilai' },
-      { label: 'Kelas pelatihan', icon: 'book', path: '/dashboard/admin/kelas' },
-      { label: 'Kelola terjemahan', icon: 'languages', path: '/dashboard/admin/terjemahan', exact: true },
-      { label: 'Hasil terjemahan', icon: 'file', path: '/dashboard/admin/terjemahan/hasil' },
-      { label: 'Kuesioner pelatihan', icon: 'clipboard', path: '/dashboard/admin/kuesioner' },
+      {
+        key: 'toefl',
+        label: 'TOEFL',
+        icon: 'graduation',
+        children: [
+          { label: 'Sesi TOEFL', icon: 'calendar', path: '/dashboard/admin/toefl/sesi' },
+          { label: 'Kuota TOEFL', icon: 'users', path: '/dashboard/admin/toefl/kuota' },
+          { label: 'Validasi TOEFL', icon: 'checkCircle', path: '/dashboard/admin/toefl/pembayaran' },
+          { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/admin/toefl/nilai' },
+        ],
+      },
+      {
+        key: 'pelatihan',
+        label: 'Pelatihan',
+        icon: 'book',
+        children: [
+          { label: 'Kelas pelatihan', icon: 'book', path: '/dashboard/admin/kelas' },
+          { label: 'Kuesioner pelatihan', icon: 'clipboard', path: '/dashboard/admin/kuesioner' },
+        ],
+      },
+      {
+        key: 'penerjemahan',
+        label: 'Penerjemahan',
+        icon: 'languages',
+        children: [
+          { label: 'Kelola terjemahan', icon: 'languages', path: '/dashboard/admin/terjemahan', exact: true },
+          { label: 'Hasil terjemahan', icon: 'file', path: '/dashboard/admin/terjemahan/hasil' },
+        ],
+      },
       { label: 'Tagihan & pembayaran', icon: 'wallet', path: '/dashboard/admin/pembayaran' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/admin/sertifikat' },
       { label: 'Analitik', icon: 'chart' },
@@ -48,18 +92,46 @@ export const DASHBOARDS = {
     label: 'Dosen',
     menu: [
       { label: 'Ringkasan', icon: 'grid', path: '/dashboard/dosen' },
-      { label: 'Kelas saya', icon: 'graduation', path: '/dashboard/dosen/kelas' },
-      { label: 'Jadwal kegiatan', icon: 'calendar', path: '/dashboard/dosen/jadwal' },
-      { label: 'Kuesioner evaluasi', icon: 'award', path: '/dashboard/dosen/kuesioner' },
-      { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/dosen/toefl/nilai' },
-      { label: 'Penerjemahan', icon: 'languages', path: '/dashboard/dosen/penerjemahan' },
+      {
+        key: 'pelatihan',
+        label: 'Pelatihan',
+        icon: 'book',
+        children: [
+          { label: 'Kelas saya', icon: 'graduation', path: '/dashboard/dosen/kelas' },
+          { label: 'Jadwal kegiatan', icon: 'calendar', path: '/dashboard/dosen/jadwal' },
+          { label: 'Kuesioner evaluasi', icon: 'award', path: '/dashboard/dosen/kuesioner' },
+        ],
+      },
+      {
+        key: 'toefl',
+        label: 'TOEFL',
+        icon: 'graduation',
+        children: [
+          { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/dosen/toefl/nilai' },
+        ],
+      },
+      {
+        key: 'penerjemahan',
+        label: 'Penerjemahan',
+        icon: 'languages',
+        children: [
+          { label: 'Job order terjemahan', icon: 'languages', path: '/dashboard/dosen/penerjemahan' },
+        ],
+      },
     ],
   },
   penerjemah: {
     path: '/dashboard/penerjemah',
     label: 'Penerjemah',
     menu: [
-      { label: 'Job order', icon: 'languages', path: '/dashboard/penerjemah' },
+      {
+        key: 'penerjemahan',
+        label: 'Penerjemahan',
+        icon: 'languages',
+        children: [
+          { label: 'Job order', icon: 'languages', path: '/dashboard/penerjemah' },
+        ],
+      },
     ],
   },
   mahasiswa: {
@@ -67,13 +139,34 @@ export const DASHBOARDS = {
     label: 'Mahasiswa',
     menu: [
       { label: 'Ringkasan', icon: 'grid', path: '/dashboard/mahasiswa' },
-      { label: 'Tes TOEFL', icon: 'graduation', path: '/dashboard/mahasiswa/toefl' },
-      { label: 'Absensi TOEFL', icon: 'qr', path: '/dashboard/mahasiswa/absensi-toefl' },
-      { label: 'Daftar pelatihan', icon: 'book', path: '/dashboard/mahasiswa/pelatihan' },
-      { label: 'Kelas saya', icon: 'users', path: '/dashboard/mahasiswa/kelas' },
-      { label: 'Presensi & EWS', icon: 'qr', path: '/dashboard/mahasiswa/presensi-ews' },
-      { label: 'Ajukan terjemahan', icon: 'plus', path: '/dashboard/mahasiswa/terjemahan/ajukan' },
-      { label: 'Penerjemahan saya', icon: 'languages', path: '/dashboard/mahasiswa/terjemahan', exact: true },
+      {
+        key: 'toefl',
+        label: 'TOEFL',
+        icon: 'graduation',
+        children: [
+          { label: 'Tes TOEFL', icon: 'graduation', path: '/dashboard/mahasiswa/toefl' },
+          { label: 'Absensi TOEFL', icon: 'qr', path: '/dashboard/mahasiswa/absensi-toefl' },
+        ],
+      },
+      {
+        key: 'pelatihan',
+        label: 'Pelatihan',
+        icon: 'book',
+        children: [
+          { label: 'Daftar pelatihan', icon: 'book', path: '/dashboard/mahasiswa/pelatihan' },
+          { label: 'Kelas saya', icon: 'users', path: '/dashboard/mahasiswa/kelas' },
+          { label: 'Presensi & EWS', icon: 'qr', path: '/dashboard/mahasiswa/presensi-ews' },
+        ],
+      },
+      {
+        key: 'penerjemahan',
+        label: 'Penerjemahan',
+        icon: 'languages',
+        children: [
+          { label: 'Ajukan terjemahan', icon: 'plus', path: '/dashboard/mahasiswa/terjemahan/ajukan' },
+          { label: 'Penerjemahan saya', icon: 'languages', path: '/dashboard/mahasiswa/terjemahan', exact: true },
+        ],
+      },
       { label: 'Tagihan', icon: 'wallet', path: '/dashboard/mahasiswa/tagihan' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/mahasiswa/sertifikat' },
     ],

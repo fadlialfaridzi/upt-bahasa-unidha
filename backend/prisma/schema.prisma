@@ -206,6 +206,7 @@ model pengguna {
   kuesioner_pengajar    kuesioner_pengajar[]
   kegiatan_dosen        kegiatan_dosen[]
   pengumuman_kelas      pengumuman_kelas[]
+  komentar_pengumuman   komentar_pengumuman[]
   override_diajukan     override_kuota[]        @relation("override_pengaju")
   override_diputuskan   override_kuota[]        @relation("override_penyetuju")
 
@@ -437,7 +438,7 @@ model materi {
   @@index([id_kelas])
 }
 
-// Pengumuman dosen di ruang kelas (forum kelas ala Google Classroom). Peserta hanya membaca.
+// Pengumuman dosen di ruang kelas (forum kelas ala Google Classroom) beserta komentar dua arah.
 model pengumuman_kelas {
   id_pengumuman   Int      @id @default(autoincrement())
   id_kelas        Int
@@ -446,10 +447,24 @@ model pengumuman_kelas {
   dibuat_pada     DateTime @default(now())
   diperbarui_pada DateTime @default(now()) @updatedAt
 
-  kelas_pelatihan kelas_pelatihan @relation(fields: [id_kelas], references: [id_kelas], onDelete: Cascade)
-  pengajar        pengguna        @relation(fields: [id_pengajar], references: [id_pengguna])
+  kelas_pelatihan     kelas_pelatihan       @relation(fields: [id_kelas], references: [id_kelas], onDelete: Cascade)
+  pengajar            pengguna              @relation(fields: [id_pengajar], references: [id_pengguna])
+  komentar_pengumuman komentar_pengumuman[]
 
   @@index([id_kelas, dibuat_pada])
+}
+
+model komentar_pengumuman {
+  id_komentar   Int      @id @default(autoincrement())
+  id_pengumuman Int
+  id_pengguna   Int
+  isi           String
+  dibuat_pada   DateTime @default(now())
+
+  pengumuman_kelas pengumuman_kelas @relation(fields: [id_pengumuman], references: [id_pengumuman], onDelete: Cascade)
+  pengguna         pengguna         @relation(fields: [id_pengguna], references: [id_pengguna])
+
+  @@index([id_pengumuman, dibuat_pada])
 }
 
 // Jadwal kegiatan dosen (#71): waktu dosen TIDAK bisa mengajar di UPT (mengajar S1, rapat, dll).

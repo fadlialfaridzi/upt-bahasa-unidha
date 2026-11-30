@@ -21,7 +21,27 @@ function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('upt_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [openGroups, setOpenGroups] = useState({});
   const [switching, setSwitching] = useState(false);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('upt_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // abaikan jika storage tidak tersedia
+      }
+      return next;
+    });
+  };
   const [notifications, setNotifications] = useState([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
 
@@ -78,8 +98,46 @@ function DashboardLayout() {
     return location.pathname.startsWith(item.path);
   };
 
-  // Cari menu aktif berdasarkan path saat ini
-  const currentMenuItem = config.menu.find(isMenuActive);
+  // Buka otomatis dropdown kategori yang memuat halaman aktif saat ini
+  useEffect(() => {
+    const activeGroup = config.menu.find(
+      (item) => item.children && item.children.some(isMenuActive)
+    );
+    if (activeGroup) {
+      setOpenGroups((prev) => (prev[activeGroup.key] ? prev : { ...prev, [activeGroup.key]: true }));
+    }
+  }, [location.pathname, user.role]);
+
+  const toggleGroup = (key) => {
+    if (collapsed) {
+      setCollapsed(false);
+      try {
+        localStorage.setItem('upt_sidebar_collapsed', '0');
+      } catch {
+        // abaikan
+      }
+      setOpenGroups((prev) => ({ ...prev, [key]: true }));
+      return;
+    }
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  // Cari menu aktif berdasarkan path saat ini (termasuk sub-menu dalam dropdown)
+  let currentGroupLabel = null;
+  let currentMenuItem = null;
+  for (const item of config.menu) {
+    if (item.children) {
+      const match = item.children.find(isMenuActive);
+      if (match) {
+        currentGroupLabel = item.label;
+        currentMenuItem = match;
+        break;
+      }
+    } else if (isMenuActive(item)) {
+      currentMenuItem = item;
+      break;
+    }
+  }
 
   const handleLogout = () => {
     logout();
@@ -110,7 +168,7 @@ function DashboardLayout() {
   };
 
   return (
-    <div className="dash-shell">
+    <div className={`dash-shell ${collapsed ? 'is-collapsed' : ''}`}>
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Menu dashboard">
         <div className="sidebar-brand">
           <Link to="/" className="brand">
@@ -120,6 +178,15 @@ function DashboardLayout() {
               <small>Portal layanan</small>
             </span>
           </Link>
+          <button
+            type="button"
+            className="icon-btn sidebar-collapse-btn"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
+            title={collapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
+          >
+            <Icon name="menu" size={17} />
+          </button>
           <button type="button" className="icon-btn sidebar-close" onClick={() => setOpen(false)} aria-label="Tutup menu">
             <Icon name="x" />
           </button>
@@ -128,6 +195,44 @@ function DashboardLayout() {
         <p className="side-label">Menu {config.label}</p>
         <nav className="side-nav">
           {config.menu.map((item) => {
+            if (item.children) {
+              const hasActiveChild = item.children.some(isMenuActive);
+              const isExpanded = Boolean(openGroups[item.key]);
+              return (
+                <div key={item.key} className={`side-group ${isExpanded ? 'is-open' : ''}`}>
+                  <button
+                    type="button"
+                    className={`side-link side-group-btn ${hasActiveChild ? 'has-active' : ''}`}
+                    onClick={() => toggleGroup(item.key)}
+                    aria-expanded={isExpanded}
+                    title={collapsed ? item.label : undefined}
+                  >
+                    <Icon name={item.icon} />
+                    <span>{item.label}</span>
+                    <Icon name="chevronDown" size={15} className="side-chevron" />
+                  </button>
+                  {isExpanded && (
+                    <div className="side-subnav">
+                      {item.children.map((child) => {
+                        const active = isMenuActive(child);
+                        return (
+                          <Link
+                            key={child.label}
+                            to={child.path}
+                            className={`side-sublink ${active ? 'active' : ''}`}
+                            onClick={() => setOpen(false)}
+                            aria-current={active ? 'page' : undefined}
+                          >
+                            <span>{child.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             if (item.path) {
               const active = isMenuActive(item);
 
@@ -138,6 +243,7 @@ function DashboardLayout() {
                   className={`side-link ${active ? 'active' : ''}`}
                   onClick={() => setOpen(false)}
                   aria-current={active ? 'page' : undefined}
+                  title={collapsed ? item.label : undefined}
                 >
                   <Icon name={item.icon} />
                   <span>{item.label}</span>
@@ -160,22 +266,6 @@ function DashboardLayout() {
           })}
         </nav>
 
-        {/* Switch Role di sidebar */}
-        {canSwitch && (
-          <div style={{ padding: '0 1rem 1rem' }}>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              style={{ width: '100%', justifyContent: 'center', gap: '8px' }}
-              onClick={handleSwitchRole}
-              disabled={switching}
-            >
-              <Icon name="switch" size={16} />
-              {switching ? 'Beralih...' : switchLabel}
-            </button>
-          </div>
-        )}
-
         <div className="sidebar-foot">
           <strong>Tahun akademik 2026/2027</strong>
           Portal layanan UPT Bahasa
@@ -191,7 +281,13 @@ function DashboardLayout() {
               <Icon name="menu" />
             </button>
             <p className="crumb">
-              Portal UPT<span>/</span>{config.label}<span>/</span>
+              Portal UPT<span>/</span>{config.label}
+              {currentGroupLabel && (
+                <>
+                  <span>/</span>{currentGroupLabel}
+                </>
+              )}
+              <span>/</span>
               <strong>{currentMenuItem?.label || 'Ringkasan'}</strong>
             </p>
           </div>

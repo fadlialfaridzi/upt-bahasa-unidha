@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { getRuangKelas, buatPengumuman, ubahPengumuman, hapusPengumuman } from '../controllers/ruang-kelas.controller.js';
+import {
+  getRuangKelas,
+  buatPengumuman,
+  ubahPengumuman,
+  hapusPengumuman,
+  buatKomentarPengumuman,
+  hapusKomentarPengumuman,
+} from '../controllers/ruang-kelas.controller.js';
 import { getKuesionerRuangKelas, simpanKuesionerPeserta } from '../controllers/kuesioner.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
@@ -13,5 +20,7 @@ router.post('/:idKelas/kuesioner', simpanKuesionerPeserta);
 router.post('/:idKelas/pengumuman', buatPengumuman);
 router.put('/pengumuman/:id', ubahPengumuman);
 router.delete('/pengumuman/:id', hapusPengumuman);
+router.post('/pengumuman/:id/komentar', buatKomentarPengumuman);
+router.delete('/komentar/:id', hapusKomentarPengumuman);
 
 export default router;
