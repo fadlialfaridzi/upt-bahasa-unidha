@@ -6,15 +6,15 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
 
 // Pencatatan presensi oleh dosen pengampu (QR per pertemuan + manual).
-// Endpoint scan untuk peserta dibuat terpisah (lihat KONTRAK SCAN di presensi.controller.js).
+// Admin UPT & Super Admin dapat memantau & mengunduh rekap (read-only).
 const router = Router();
-router.use(authenticate, authorizeRole('pengajar'));
+router.use(authenticate);
 
-router.get('/kelas/:idKelas/rekap-pdf', unduhRekapKelasPdf);
-router.get('/pertemuan/:id', getPresensiPertemuan);
-router.get('/pertemuan/:id/rekap-pdf', unduhRekapPresensiPdf);
-router.put('/pertemuan/:id', simpanPresensiManual);
-router.post('/pertemuan/:id/buka', bukaPresensi);
-router.post('/pertemuan/:id/tutup', tutupPresensi);
+router.get('/kelas/:idKelas/rekap-pdf', authorizeRole('pengajar', 'staf_upt', 'super_admin'), unduhRekapKelasPdf);
+router.get('/pertemuan/:id', authorizeRole('pengajar', 'staf_upt', 'super_admin'), getPresensiPertemuan);
+router.get('/pertemuan/:id/rekap-pdf', authorizeRole('pengajar', 'staf_upt', 'super_admin'), unduhRekapPresensiPdf);
+router.put('/pertemuan/:id', authorizeRole('pengajar'), simpanPresensiManual);
+router.post('/pertemuan/:id/buka', authorizeRole('pengajar'), bukaPresensi);
+router.post('/pertemuan/:id/tutup', authorizeRole('pengajar'), tutupPresensi);
 
 export default router;

@@ -1,9 +1,9 @@
 // Dashboard Pelatihan (Dosen) - #70
 import prisma from '../lib/prisma.js';
-import { ambangEws, persen, pertemuanRingkas } from '../services/pelatihan.service.js';
+import { ambangEws, persen, pertemuanRingkas, sinkronStatusKelas } from '../services/pelatihan.service.js';
 import { awalMinggu, fmtJam, fmtTanggal, parseTanggal, sekarangWIB, tambahHari } from '../utils/waktu.js';
 
-const KELAS_AKTIF = ['dibuka', 'berjalan'];
+const KELAS_AKTIF = ['dibuka', 'ditutup', 'berjalan'];
 const toMenit = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const MAX_RENTANG_HARI = 62;
 
@@ -14,11 +14,12 @@ const MAX_RENTANG_HARI = 62;
  */
 export const getRingkasanDosen = async (req, res) => {
   try {
+    await sinkronStatusKelas(prisma);
     const now = sekarangWIB();
     const senin = awalMinggu(now.tanggal);
     const minggu = tambahHari(senin, 6);
 
-    const [pertemuan, ambang] = await Promise.all([
+    const [pertemuan, ambang, sesiToeflList, jobOrderList, kuesionerList] = await Promise.all([
       prisma.pertemuan_kelas.findMany({
         where: { id_pengajar: req.user.id, kelas_pelatihan: { status: { not: 'dibatalkan' } } },
         include: {
@@ -30,6 +31,53 @@ export const getRingkasanDosen = async (req, res) => {
         orderBy: [{ tanggal: 'asc' }, { jam_mulai: 'asc' }],
       }),
       ambangEws(prisma),
+      prisma.sesi_toefl.findMany({
+        where: { status: { in: ['terbuka', 'dijadwalkan', 'ujian_dibuka', 'selesai'] } },
+        select: {
+          id_sesi: true,
+          nama_sesi: true,
+          tanggal: true,
+          jam_mulai: true,
+          jam_selesai: true,
+          ruang: true,
+          status: true,
+          pendaftaran_toefl: {
+            where: { status: 'terverifikasi' },
+            select: { id_pendaftaran: true, skor_toefl: true },
+          },
+        },
+        orderBy: [{ tanggal: 'desc' }, { id_sesi: 'desc' }],
+        take: 15,
+      }),
+      prisma.job_order.findMany({
+        where: { id_penerjemah: req.user.id },
+        include: {
+          pesanan_terjemahan: {
+            select: {
+              id_pesanan: true,
+              status: true,
+              tarif_penerjemahan: {
+                select: { jenis_dokumen: true, bahasa_asal: true, bahasa_tujuan: true },
+              },
+              pemohon: { select: { nama_lengkap: true } },
+            },
+          },
+        },
+        orderBy: [{ tenggat: 'asc' }, { id_job: 'desc' }],
+      }),
+      prisma.kuesioner_pengajar.findMany({
+        where: { id_pengajar: req.user.id },
+        select: {
+          id_kuesioner: true,
+          komentar: true,
+          tanggal_isi: true,
+          jawaban_kuesioner: { select: { skor: true } },
+          pendaftaran_pelatihan: {
+            select: { kelas_pelatihan: { select: { nama_kelas: true } } },
+          },
+        },
+        orderBy: { tanggal_isi: 'desc' },
+      }),
     ]);
 
     // Kelompokkan per kelas
@@ -134,6 +182,80 @@ export const getRingkasanDosen = async (req, res) => {
       }
     }
 
+    // Ringkasan TOEFL (sesi aktif/terbaru + peserta belum dinilai)
+    const sesiToeflRingkas = sesiToeflList.map((s) => {
+      const totalPeserta = s.pendaftaran_toefl.length;
+      const sudahDinilai = s.pendaftaran_toefl.filter((p) => p.skor_toefl !== null).length;
+      const belumDinilai = totalPeserta - sudahDinilai;
+      return {
+        id_sesi: s.id_sesi,
+        nama_sesi: s.nama_sesi,
+        tanggal: s.tanggal ? fmtTanggal(s.tanggal) : null,
+        jam_mulai: s.jam_mulai ? fmtJam(s.jam_mulai) : null,
+        jam_selesai: s.jam_selesai ? fmtJam(s.jam_selesai) : null,
+        ruang: s.ruang,
+        status: s.status,
+        total_peserta: totalPeserta,
+        sudah_dinilai: sudahDinilai,
+        belum_dinilai: belumDinilai,
+      };
+    });
+    const toeflBelum = sesiToeflRingkas.filter((s) => s.belum_dinilai > 0 && ['dijadwalkan', 'ujian_dibuka', 'selesai'].includes(s.status));
+
+    const ringkasanToefl = {
+      total_sesi: sesiToeflRingkas.length,
+      sesi_belum_dinilai: toeflBelum.length,
+      peserta_belum_dinilai: toeflBelum.reduce((n, s) => n + s.belum_dinilai, 0),
+      daftar: sesiToeflRingkas.slice(0, 5),
+      perlu_dinilai: toeflBelum.slice(0, 4),
+    };
+
+    // Ringkasan Penerjemahan (job order milik dosen ini)
+    const mapJob = (j) => ({
+      id_job: j.id_job,
+      id_pesanan: j.id_pesanan,
+      status: j.status,
+      status_pesanan: j.pesanan_terjemahan?.status ?? null,
+      tenggat: j.tenggat ? fmtTanggal(j.tenggat) : null,
+      pemohon: j.pesanan_terjemahan?.pemohon?.nama_lengkap ?? 'Pemohon',
+      jenis_dokumen: j.pesanan_terjemahan?.tarif_penerjemahan?.jenis_dokumen ?? null,
+      bahasa: [
+        j.pesanan_terjemahan?.tarif_penerjemahan?.bahasa_asal,
+        j.pesanan_terjemahan?.tarif_penerjemahan?.bahasa_tujuan,
+      ].filter(Boolean).join(' → '),
+    });
+    const jobAktif = jobOrderList.filter(
+      (j) => ['ditugaskan', 'diterima', 'dikerjakan'].includes(j.status) || j.pesanan_terjemahan?.status === 'revisi'
+    );
+    const ringkasanPenerjemahan = {
+      total: jobOrderList.length,
+      aktif: jobAktif.length,
+      baru: jobOrderList.filter((j) => j.status === 'ditugaskan').length,
+      revisi: jobOrderList.filter((j) => j.pesanan_terjemahan?.status === 'revisi').length,
+      selesai: jobOrderList.filter((j) => j.status === 'selesai' && j.pesanan_terjemahan?.status !== 'revisi').length,
+      daftar_aktif: jobAktif.slice(0, 4).map(mapJob),
+      daftar: (jobAktif.length ? jobAktif : jobOrderList).slice(0, 5).map(mapJob),
+    };
+
+    // Ringkasan Kuesioner Evaluasi Pengajar
+    const semuaSkor = kuesionerList.flatMap((k) => k.jawaban_kuesioner.map((j) => j.skor));
+    const rataKuesioner = semuaSkor.length
+      ? Math.round((semuaSkor.reduce((n, s) => n + s, 0) / semuaSkor.length) * 100) / 100
+      : null;
+    const ringkasanKuesioner = {
+      total_responden: kuesionerList.length,
+      rata_rata: rataKuesioner,
+      komentar_terbaru: kuesionerList
+        .filter((k) => k.komentar && k.komentar.trim())
+        .slice(0, 3)
+        .map((k) => ({
+          id_kuesioner: k.id_kuesioner,
+          komentar: k.komentar.trim(),
+          nama_kelas: k.pendaftaran_pelatihan?.kelas_pelatihan?.nama_kelas ?? null,
+          tanggal: fmtTanggal(k.tanggal_isi),
+        })),
+    };
+
     res.json({
       data: {
         stats: {
@@ -156,6 +278,9 @@ export const getRingkasanDosen = async (req, res) => {
           pertemuan_bulan_ini: semua.filter((p) => p.tanggal.startsWith(bulanIni)).length,
         },
         kegiatan_minggu_ini: kegiatanMinggu,
+        toefl: ringkasanToefl,
+        penerjemahan: ringkasanPenerjemahan,
+        kuesioner: ringkasanKuesioner,
       },
     });
   } catch (error) {

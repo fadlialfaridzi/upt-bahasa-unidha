@@ -279,8 +279,9 @@ function KartuMateri({ item, baru, onUbah, onHapus }) {
   );
 }
 
-function TabPresensi({ data, idKelas }) {
+function TabPresensi({ data, idKelas, isAdmin = false }) {
   const dosen = data.akses === 'kelola';
+  const pantauPresensi = dosen || isAdmin;
   const [cari, setCari] = useState('');
   const [filterStatus, setFilterStatus] = useState('semua');
   const [page, setPage] = useState(1);
@@ -316,9 +317,22 @@ function TabPresensi({ data, idKelas }) {
     const berlangsung = list.filter((p) => p.status === 'berlangsung').length;
     const akanDatang = list.filter((p) => p.status === 'akan_datang').length;
     const dibuka = list.filter((p) => p.status_presensi === 'dibuka').length;
-    const tercatat = list.filter((p) => Boolean(p.status_presensi)).length;
-    return { total: list.length, selesai, berlangsung, akanDatang, dibuka, tercatat };
-  }, [data.pertemuan]);
+    const sesiTercatat = list.filter((p) => Boolean(p.status_presensi));
+    const totalHadir = sesiTercatat.reduce((s, p) => s + (p.hadir || 0), 0);
+    const totalSlot = sesiTercatat.length * (data.ringkasan?.peserta || 0);
+    const persenHadir = totalSlot > 0 ? Math.round((totalHadir / totalSlot) * 100) : null;
+    return {
+      total: list.length,
+      selesai,
+      berlangsung,
+      akanDatang,
+      dibuka,
+      tercatat: sesiTercatat.length,
+      totalHadir,
+      totalSlot,
+      persenHadir,
+    };
+  }, [data.pertemuan, data.ringkasan?.peserta]);
 
   const pertemuanTersaring = useMemo(() => {
     const q = cari.trim().toLowerCase();
@@ -351,33 +365,42 @@ function TabPresensi({ data, idKelas }) {
           <h2 className="panel-title">Pertemuan &amp; presensi</h2>
           <p className="panel-sub">{data.ringkasan.pertemuan_selesai} dari {data.pertemuan.length} pertemuan terjadwal sudah berlangsung</p>
         </div>
-        {dosen && data.pertemuan.length > 0 && (
+        {pantauPresensi && data.pertemuan.length > 0 && (
           <button type="button" className="btn btn-outline btn-sm" onClick={unduhRekapKelas} disabled={unduhBusy}>
             <Icon name="download" size={15} /> {unduhBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap Kelas (PDF)'}
           </button>
         )}
-        {!dosen && data.akses === 'lihat' && data.kehadiran_saya && (
+        {!pantauPresensi && data.akses === 'lihat' && data.kehadiran_saya && (
           <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-soft btn-sm"><Icon name="qr" size={15} /> Scan presensi</Link>
         )}
       </header>
 
       {data.pertemuan.length > 0 && (
-        <div className="nilai-stat-strip" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-          <div className="nilai-stat-box is-brand">
+        <div className="nilai-stat-strip">
+          <div className="nilai-stat-box">
             <span>Total Pertemuan</span>
             <strong>{ringkasan.total}</strong>
             <small>Jadwal pertemuan kelas</small>
           </div>
-          <div className="nilai-stat-box is-success">
+          <div className="nilai-stat-box">
             <span>Sudah Diabsen</span>
             <strong>{ringkasan.tercatat}</strong>
             <small>{ringkasan.dibuka > 0 ? `${ringkasan.dibuka} sesi QR sedang aktif` : 'Sesi presensi tercatat'}</small>
           </div>
-          <div className="nilai-stat-box is-range">
+          <div className="nilai-stat-box">
             <span>Akan Datang</span>
             <strong>{ringkasan.akanDatang}</strong>
             <small>Pertemuan belum berlangsung</small>
           </div>
+          {pantauPresensi && (
+            <div className="nilai-stat-box">
+              <span>Rata-rata Kehadiran</span>
+              <strong>{ringkasan.persenHadir !== null ? `${ringkasan.persenHadir}%` : '—'}</strong>
+              <small>
+                {ringkasan.totalSlot > 0 ? `${ringkasan.totalHadir} dari ${ringkasan.totalSlot} kehadiran` : 'Belum ada sesi tercatat'}
+              </small>
+            </div>
+          )}
         </div>
       )}
 
@@ -425,7 +448,7 @@ function TabPresensi({ data, idKelas }) {
                       <th>Jam</th>
                       <th>Topik / ruang</th>
                       <th>Status</th>
-                      <th className="num">{dosen ? 'Presensi' : 'Kehadiran saya'}</th>
+                      <th className="num">{pantauPresensi ? 'Presensi' : 'Kehadiran saya'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -434,7 +457,7 @@ function TabPresensi({ data, idKelas }) {
                         <td className="col-ke"><span className="ke-badge">{p.pertemuan_ke}</span></td>
                         <td className="nowrap"><p className="cell-title">{p.hari}</p><p className="cell-sub">{formatTanggal(p.tanggal)}</p></td>
                         <td className="nowrap">{p.jam_mulai}–{p.jam_selesai}</td>
-                        <td><p className="cell-title">{p.topik || '—'}</p><p className="cell-sub">{p.ruang || ''}{dosen && !p.milik_saya ? ` · ${p.pengajar}` : ''}</p></td>
+                        <td><p className="cell-title">{p.topik || '—'}</p><p className="cell-sub">{p.ruang || ''}{(isAdmin || (dosen && !p.milik_saya)) ? ` · ${p.pengajar}` : ''}</p></td>
                         <td className="nowrap"><span className={`badge ${STATUS_WAKTU[p.status].badge}`}>{STATUS_WAKTU[p.status].label}</span></td>
                         <td className="num nowrap">
                           {dosen ? (
@@ -447,6 +470,10 @@ function TabPresensi({ data, idKelas }) {
                                 <Icon name="eye" size={14} /> {p.status_presensi ? `Lihat (${p.hadir} hadir)` : 'Lihat'}
                               </Link>
                             )
+                          ) : isAdmin ? (
+                            <Link to={`/dashboard/admin/kelas/${idKelas}/presensi/${p.id_pertemuan}`} className="btn btn-outline btn-sm">
+                              <Icon name="eye" size={14} /> {p.status_presensi ? `Lihat (${p.hadir} hadir)` : 'Lihat'}
+                            </Link>
                           ) : p.kehadiran_saya ? (
                             <span className={`badge ${STATUS_KEHADIRAN[p.kehadiran_saya].badge}`}>{STATUS_KEHADIRAN[p.kehadiran_saya].label}</span>
                           ) : p.status_presensi === 'dibuka' ? (
@@ -493,6 +520,10 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const [filterForum, setFilterForum] = useState('semua');
   const [cariForum, setCariForum] = useState('');
   const [batasForum, setBatasForum] = useState(10);
+  const [cariPeserta, setCariPeserta] = useState('');
+  const [filterStatusPeserta, setFilterStatusPeserta] = useState('semua');
+  const [pagePeserta, setPagePeserta] = useState(1);
+  const [pageSizePeserta, setPageSizePeserta] = useState(10);
   const [modalUnggahMateri, setModalUnggahMateri] = useState(false);
   const [modalRincianNilai, setModalRincianNilai] = useState(false);
 
@@ -583,6 +614,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const { kelas, akses } = data;
   const kelola = akses === 'kelola';
   const isPeserta = user?.role === 'peserta';
+  const isAdminView = !kelola && !isPeserta;
   const kelasDibatalkan = kelas.status === 'dibatalkan';
   const bisaKelolaMateri = kelola && !kelasDibatalkan;
   const status = STATUS_KELAS[kelas.status];
@@ -999,7 +1031,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
         </section>
       )}
 
-      {tab === 'presensi' && <TabPresensi data={data} idKelas={kelas.id_kelas} />}
+      {tab === 'presensi' && <TabPresensi data={data} idKelas={kelas.id_kelas} isAdmin={isAdminView} />}
 
       {tab === 'nilai' && kelola && <NilaiKelas idKelas={kelas.id_kelas} onTersimpan={load} />}
 
@@ -1015,48 +1047,173 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
       )}
 
       {tab === 'peserta' && data.peserta && (
-        <div className="peserta-layout">
-          <section className="panel">
-            <header className="panel-head"><h2 className="panel-title">Pengajar</h2></header>
-            <ul className="orang-list">
-              {data.pengajar.map((p) => (
-                <li key={p.id}><span className="avatar">{inisial(p.nama)}</span><strong>{p.nama}</strong></li>
-              ))}
-            </ul>
+        <div style={{ display: 'grid', gap: 16 }}>
+          <section className="panel" style={{ padding: '14px 20px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
+              <span className="cell-sub" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '0.72rem' }}>
+                Pengajar ({data.pengajar.length})
+              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+                {data.pengajar.map((p) => (
+                  <div key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="avatar" style={{ width: 28, height: 28, fontSize: '0.72rem' }}>{inisial(p.nama)}</span>
+                    <strong style={{ fontSize: '0.88rem' }}>{p.nama}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
           <section className="panel">
             <header className="panel-head">
               <div>
                 <h2 className="panel-title">Peserta</h2>
-                <span className="panel-sub">{data.peserta.length} terverifikasi</span>
+                <span className="panel-sub">
+                  {isAdminView
+                    ? `${data.peserta.length} pendaftar (${data.ringkasan.peserta} terverifikasi)`
+                    : `${data.peserta.length} terverifikasi`}
+                </span>
               </div>
             </header>
-            {data.peserta.length === 0 ? (
-              <EmptyState icon="users" title="Belum ada peserta" text="Peserta muncul setelah pembayarannya diverifikasi admin." />
-            ) : (
-              <ul className="orang-list">
-                {data.peserta.map((p) => {
-                  const st = statusEvaluasi(p.nilai_pretest, p.nilai_akhir);
-                  return (
-                    <li key={p.id_pendaftaran}>
-                      <span className="avatar">{inisial(p.nama_lengkap)}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <strong style={{ display: 'block' }}>{p.nama_lengkap}</strong>
-                        <span>{[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}</span>
-                      </div>
-                      <div className="orang-nilai">
-                        {(p.nilai_pretest !== null || p.nilai_akhir !== null) && (
-                          <span title="Nilai Pre-test → Nilai Akhir">
-                            Pre: <strong>{p.nilai_pretest ?? '—'}</strong> · Akhir: <strong>{p.nilai_akhir ?? '—'}</strong>
-                          </span>
-                        )}
-                        <span className={`badge ${st.badge}`}>{st.label}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+
+            {data.peserta.length > 0 && (
+              <div className="presensi-filter-bar">
+                <div className="input-wrap">
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari nama, NIM, atau program studi..."
+                    value={cariPeserta}
+                    onChange={(e) => { setCariPeserta(e.target.value); setPagePeserta(1); }}
+                    aria-label="Cari peserta kelas"
+                  />
+                </div>
+                {isAdminView && (
+                  <select
+                    className="input input-plain select"
+                    value={filterStatusPeserta}
+                    onChange={(e) => { setFilterStatusPeserta(e.target.value); setPagePeserta(1); }}
+                    aria-label="Filter status pendaftaran peserta"
+                  >
+                    <option value="semua">Semua status ({data.peserta.length})</option>
+                    <option value="terverifikasi">Terverifikasi ({data.ringkasan.peserta})</option>
+                    <option value="menunggu_pembayaran">
+                      Menunggu bayar ({data.peserta.filter((p) => p.status_pendaftaran === 'menunggu_pembayaran').length})
+                    </option>
+                  </select>
+                )}
+              </div>
             )}
+
+            {(() => {
+              const STATUS_TAGIHAN_MAP = {
+                lunas: 'Lunas',
+                sebagian: 'Cicilan berjalan',
+                menunggu_verifikasi: 'Menunggu verifikasi',
+                menunggu_pembayaran: 'Belum bayar',
+                kedaluwarsa: 'Kedaluwarsa',
+              };
+              const qP = cariPeserta.trim().toLowerCase();
+              const pesertaTampil = data.peserta.filter((p) => {
+                if (isAdminView && filterStatusPeserta !== 'semua' && p.status_pendaftaran !== filterStatusPeserta) return false;
+                if (!qP) return true;
+                return (
+                  String(p.nama_lengkap || '').toLowerCase().includes(qP)
+                  || String(p.nim || '').toLowerCase().includes(qP)
+                  || String(p.program_studi || '').toLowerCase().includes(qP)
+                  || String(p.email || '').toLowerCase().includes(qP)
+                );
+              });
+              const pesertaHalaman = pesertaTampil.slice((pagePeserta - 1) * pageSizePeserta, pagePeserta * pageSizePeserta);
+
+              if (data.peserta.length === 0) {
+                return <EmptyState icon="users" title="Belum ada peserta" text="Peserta yang mendaftar di kelas ini akan muncul di sini." />;
+              }
+              if (pesertaTampil.length === 0) {
+                return <EmptyState icon="search" title="Peserta tidak ditemukan" text="Coba ubah kata kunci pencarian atau filter status." />;
+              }
+              return (
+                <>
+                  <div className="table-wrap presensi-table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Peserta</th>
+                          {isAdminView && <th>Status &amp; Pembayaran</th>}
+                          <th className="nowrap">Kehadiran</th>
+                          <th className="num nowrap">Nilai Evaluasi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pesertaHalaman.map((p) => {
+                          const st = statusEvaluasi(p.nilai_pretest, p.nilai_akhir);
+                          const stTagihan = STATUS_TAGIHAN_MAP[p.status_tagihan];
+                          const terverifikasi = p.status_pendaftaran === 'terverifikasi';
+                          return (
+                            <tr key={p.id_pendaftaran}>
+                              <td>
+                                <p className="cell-title">{p.nama_lengkap}</p>
+                                <p className="cell-sub">
+                                  {[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
+                                </p>
+                                {isAdminView && (p.email || p.no_hp) && (
+                                  <p className="cell-sub">{[p.email, p.no_hp].filter(Boolean).join(' · ')}</p>
+                                )}
+                              </td>
+                              {isAdminView && (
+                                <td className="nowrap">
+                                  <span className={`badge ${terverifikasi ? 'badge-success' : 'badge-warning'}`}>
+                                    {terverifikasi ? 'Terverifikasi' : 'Menunggu bayar'}
+                                  </span>
+                                  {stTagihan && (
+                                    <p className="cell-sub" style={{ marginTop: 4 }}>
+                                      Tagihan: {stTagihan}{p.kode_tagihan ? ` (${p.kode_tagihan})` : ''}
+                                    </p>
+                                  )}
+                                </td>
+                              )}
+                              <td className="nowrap">
+                                {p.kehadiran_persen !== null ? (
+                                  <>
+                                    <strong>{p.kehadiran_persen}%</strong>
+                                    <p className="cell-sub">{p.hadir}/{p.sesi_presensi} sesi</p>
+                                  </>
+                                ) : (
+                                  <span className="cell-sub">Belum ada sesi</span>
+                                )}
+                              </td>
+                              <td className="num nowrap">
+                                {p.nilai_pretest !== null || p.nilai_akhir !== null ? (
+                                  <div>
+                                    <span className="cell-sub">
+                                      Pre: <strong>{p.nilai_pretest ?? '—'}</strong> · Akhir: <strong>{p.nilai_akhir ?? '—'}</strong>
+                                    </span>
+                                    <div style={{ marginTop: 4 }}>
+                                      <span className={`badge ${st.badge}`}>{st.label}</span>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="badge badge-muted">Belum dinilai</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="presensi-pagination-wrap">
+                    <Pagination
+                      total={pesertaTampil.length}
+                      page={pagePeserta}
+                      pageSize={pageSizePeserta}
+                      onPageChange={setPagePeserta}
+                      onPageSizeChange={setPageSizePeserta}
+                    />
+                  </div>
+                </>
+              );
+            })()}
           </section>
         </div>
       )}
