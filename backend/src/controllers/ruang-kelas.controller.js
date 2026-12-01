@@ -1,6 +1,7 @@
 // Ruang kelas ala Google Classroom: forum (pengumuman + materi berurutan waktu), daftar pertemuan
 // beserta presensi, dan peserta. Dosen pengampu menulis pengumuman; peserta terverifikasi & admin membaca.
 import prisma from '../lib/prisma.js';
+import { ADMIN_ROLES } from '../middlewares/auth.middleware.js';
 import { catatAudit } from '../utils/audit.js';
 import { mengandungKataKasar } from '../utils/filter-bahasa.js';
 import { sekarangWIB } from '../utils/waktu.js';
@@ -87,6 +88,8 @@ export const getRuangKelas = async (req, res, next) => {
         })
       : null;
 
+    const isAdmin = ADMIN_ROLES.includes(req.user.role);
+
     const [pengumuman, materi, pertemuan, peserta] = await Promise.all([
       prisma.pengumuman_kelas.findMany({
         where: { id_kelas: idKelas },
@@ -114,14 +117,32 @@ export const getRuangKelas = async (req, res, next) => {
         },
       }),
       prisma.pendaftaran_pelatihan.findMany({
-        where: { id_kelas: idKelas, status: 'terverifikasi' },
+        where: {
+          id_kelas: idKelas,
+          status: isAdmin ? { not: 'dibatalkan' } : 'terverifikasi',
+        },
         select: {
           id_pendaftaran: true,
+          status: true,
+          tanggal_daftar: true,
           nilai_pretest: true,
           nilai_akhir: true,
-          pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true } },
+          pengguna: {
+            select: {
+              nama_lengkap: true,
+              nim: true,
+              program_studi: true,
+              ...(isAdmin ? { email: true, no_hp: true } : {}),
+            },
+          },
+          presensi: { select: { id_pertemuan: true, status: true } },
+          ...(isAdmin
+            ? {
+                tagihan: { select: { kode_tagihan: true, status: true, total_tagihan: true } },
+              }
+            : {}),
         },
-        orderBy: { pengguna: { nama_lengkap: 'asc' } },
+        orderBy: [{ status: 'asc' }, { pengguna: { nama_lengkap: 'asc' } }],
       }),
     ]);
 
@@ -181,6 +202,9 @@ export const getRuangKelas = async (req, res, next) => {
       };
     }
 
+    const idSesiPresensi = new Set(daftarPertemuan.filter((p) => p.status_presensi).map((p) => p.id_pertemuan));
+    const jumlahTerverifikasi = peserta.filter((d) => d.status === 'terverifikasi').length;
+
     res.json({
       data: {
         kelas,
@@ -190,7 +214,8 @@ export const getRuangKelas = async (req, res, next) => {
         pertemuan: daftarPertemuan,
         stream,
         ringkasan: {
-          peserta: peserta.length,
+          peserta: jumlahTerverifikasi,
+          peserta_total: peserta.length,
           materi: materi.length,
           pengumuman: pengumuman.length,
           pertemuan_selesai: daftarPertemuan.filter((p) => p.status === 'selesai').length,
@@ -201,14 +226,26 @@ export const getRuangKelas = async (req, res, next) => {
         // Daftar peserta hanya untuk dosen pengampu & admin
         peserta: req.user.role === 'peserta'
           ? null
-          : peserta.map((d) => ({
-              id_pendaftaran: d.id_pendaftaran,
-              nama_lengkap: d.pengguna.nama_lengkap,
-              nim: d.pengguna.nim,
-              program_studi: d.pengguna.program_studi,
-              nilai_pretest: d.nilai_pretest !== null ? Number(d.nilai_pretest) : null,
-              nilai_akhir: d.nilai_akhir !== null ? Number(d.nilai_akhir) : null,
-            })),
+          : peserta.map((d) => {
+              const hadir = (d.presensi || []).filter((pr) => idSesiPresensi.has(pr.id_pertemuan) && pr.status === 'hadir').length;
+              return {
+                id_pendaftaran: d.id_pendaftaran,
+                status_pendaftaran: d.status,
+                tanggal_daftar: d.tanggal_daftar,
+                nama_lengkap: d.pengguna.nama_lengkap,
+                nim: d.pengguna.nim,
+                program_studi: d.pengguna.program_studi,
+                email: d.pengguna.email ?? null,
+                no_hp: d.pengguna.no_hp ?? null,
+                hadir,
+                sesi_presensi: idSesiPresensi.size,
+                kehadiran_persen: idSesiPresensi.size > 0 ? persen(hadir, idSesiPresensi.size) : null,
+                status_tagihan: d.tagihan?.status ?? null,
+                kode_tagihan: d.tagihan?.kode_tagihan ?? null,
+                nilai_pretest: d.nilai_pretest !== null ? Number(d.nilai_pretest) : null,
+                nilai_akhir: d.nilai_akhir !== null ? Number(d.nilai_akhir) : null,
+              };
+            }),
       },
     });
   } catch (err) {

@@ -1,7 +1,7 @@
 // Pencatatan presensi satu pertemuan (Dosen): QR per pertemuan + input manual.
 // Scan QR oleh peserta dibuat di modul lain; halaman ini memantau hasil scan secara berkala.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
@@ -145,7 +145,7 @@ function LayarQr({ data, qrUrl, sisa, onClose }) {
                   type="button"
                   className="btn btn-outline btn-sm"
                   aria-label="Salin token"
-                  onClick={() => navigator.clipboard?.writeText(p.token_qr).then(() => toast.success('Token disalin'), () => {})}
+                  onClick={() => navigator.clipboard?.writeText(p.token_qr).then(() => toast.success('Token disalin'), () => { })}
                 >
                   <Icon name="clipboard" size={14} /> Salin
                 </button>
@@ -274,7 +274,7 @@ function PanelQr({ data, busy, aksi, onLayarPenuh, qrUrl, sisa }) {
             type="button"
             className="icon-btn"
             aria-label="Salin token"
-            onClick={() => navigator.clipboard?.writeText(p.token_qr).then(() => toast.success('Token disalin'), () => {})}
+            onClick={() => navigator.clipboard?.writeText(p.token_qr).then(() => toast.success('Token disalin'), () => { })}
           >
             <Icon name="clipboard" size={16} />
           </button>
@@ -544,18 +544,24 @@ function PresensiPertemuanPage() {
     }
   };
 
+  const { pathname } = useLocation();
+  const isAdmin = pathname.startsWith('/dashboard/admin');
+  const baseKelasUrl = isAdmin ? `/dashboard/admin/kelas/${idKelas}` : `/dashboard/dosen/kelas/${idKelas}`;
+  const kembaliUrl = isAdmin ? `/dashboard/admin/kelas/${idKelas}/ruang?tab=presensi` : `/dashboard/dosen/kelas/${idKelas}?tab=presensi`;
+  const kembaliLabel = isAdmin ? 'Kembali ke Ruang Kelas' : 'Kembali ke Ruang Kelas';
+
   const pindah = (id) => {
     if (jumlahUbah && !window.confirm('Ada perubahan kehadiran yang belum disimpan. Tetap pindah pertemuan?')) return;
-    navigate(`/dashboard/dosen/kelas/${idKelas}/presensi/${id}`);
+    navigate(`${baseKelasUrl}/presensi/${id}`);
   };
 
   if (gagal && !data) {
     return (
       <>
-        <PageHeader eyebrow="Dosen / Kelas saya / Presensi" title="Presensi pertemuan" />
+        <PageHeader eyebrow={isAdmin ? 'Admin UPT / Kelas pelatihan / Presensi' : 'Dosen / Kelas saya / Presensi'} title="Presensi pertemuan" />
         <div className="table-message">
           <p>{gagal}</p>
-          <Link to="/dashboard/dosen/kelas" className="btn btn-soft btn-sm">Kembali ke Kelas saya</Link>
+          <Link to={kembaliUrl} className="btn btn-soft btn-sm">{kembaliLabel}</Link>
         </div>
       </>
     );
@@ -568,7 +574,7 @@ function PresensiPertemuanPage() {
 
   return (
     <>
-      <Link to="/dashboard/dosen/kelas" className="back-link dash-back"><Icon name="arrowLeft" size={16} /> Kelas saya</Link>
+      <Link to={kembaliUrl} className="back-link dash-back"><Icon name="arrowLeft" size={16} /> {kembaliLabel}</Link>
       <PageHeader
         eyebrow={`Presensi · Pertemuan ke-${p.pertemuan_ke}`}
         title={p.kelas.nama_kelas}
@@ -591,14 +597,23 @@ function PresensiPertemuanPage() {
         }
       />
 
-      <div className="presensi-layout">
+      <div className="presensi-layout" style={isAdmin ? { gridTemplateColumns: '1fr' } : undefined}>
         <section className="panel">
           <header className="panel-head">
             <div>
-              <h2 className="panel-title">Daftar kehadiran</h2>
+              <h2 className="panel-title">{isAdmin ? 'Pantau daftar kehadiran' : 'Daftar kehadiran'}</h2>
               <p className="panel-sub">
                 <span className={`badge ${waktu.badge}`}>{waktu.label}</span>{' '}
-                {p.milik_saya === false && (
+                {isAdmin ? (
+                  <>
+                    <span className="badge badge-muted">Pengajar: {p.pengajar || '—'}</span>{' '}
+                    {p.status_presensi && (
+                      <span className={`badge ${p.status_presensi === 'dibuka' ? 'badge-success' : 'badge-muted'}`}>
+                        Sesi {p.status_presensi === 'dibuka' ? 'dibuka' : 'ditutup'}
+                      </span>
+                    )}{' '}
+                  </>
+                ) : p.milik_saya === false && (
                   <>
                     <span className="badge badge-muted">Lihat saja · {p.pengajar || 'Dosen lain'}</span>{' '}
                   </>
@@ -664,16 +679,18 @@ function PresensiPertemuanPage() {
                     <table className="table presensi-table">
                       <thead>
                         <tr>
-                          <th className="col-pilih">
-                            <input
-                              type="checkbox"
-                              aria-label="Pilih semua peserta di halaman ini"
-                              checked={semuaHalamanTerpilih}
-                              ref={(el) => { if (el) el.indeterminate = jumlahTerpilihHalaman > 0 && !semuaHalamanTerpilih; }}
-                              onChange={centangSemua}
-                              disabled={!p.bisa_manual || busy}
-                            />
-                          </th>
+                          {!isAdmin && (
+                            <th className="col-pilih">
+                              <input
+                                type="checkbox"
+                                aria-label="Pilih semua peserta di halaman ini"
+                                checked={semuaHalamanTerpilih}
+                                ref={(el) => { if (el) el.indeterminate = jumlahTerpilihHalaman > 0 && !semuaHalamanTerpilih; }}
+                                onChange={centangSemua}
+                                disabled={!p.bisa_manual || busy}
+                              />
+                            </th>
+                          )}
                           <th>Peserta</th>
                           <th>Kehadiran</th>
                           <th className="nowrap col-tercatat">Tercatat</th>
@@ -686,29 +703,37 @@ function PresensiPertemuanPage() {
                           const dipilih = terpilih.has(d.id_pendaftaran);
                           return (
                             <tr key={d.id_pendaftaran} className={`${berubah ? 'is-berubah' : ''}${dipilih ? ' is-dipilih' : ''}`}>
-                              <td className="col-pilih">
-                                <input
-                                  type="checkbox"
-                                  aria-label={`Pilih ${d.nama_lengkap}`}
-                                  checked={dipilih}
-                                  onChange={() => centang(d.id_pendaftaran)}
-                                  disabled={!p.bisa_manual || busy}
-                                />
-                              </td>
+                              {!isAdmin && (
+                                <td className="col-pilih">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Pilih ${d.nama_lengkap}`}
+                                    checked={dipilih}
+                                    onChange={() => centang(d.id_pendaftaran)}
+                                    disabled={!p.bisa_manual || busy}
+                                  />
+                                </td>
+                              )}
                               <td>
                                 <p className="cell-title">{d.nama_lengkap}</p>
                                 <p className="cell-sub">{d.nim || '—'}</p>
                               </td>
                               <td>
-                                <select
-                                  className={`input select-sm status-select is-${s}`}
-                                  aria-label={`Kehadiran ${d.nama_lengkap}`}
-                                  value={s}
-                                  onChange={(e) => ubahStatus([d.id_pendaftaran], e.target.value)}
-                                  disabled={!p.bisa_manual || busy}
-                                >
-                                  {PILIHAN.map((o) => <option key={o} value={o}>{STATUS_KEHADIRAN[o].label}</option>)}
-                                </select>
+                                {isAdmin ? (
+                                  <span className={`badge ${STATUS_KEHADIRAN[s]?.badge || 'badge-muted'}`}>
+                                    {STATUS_KEHADIRAN[s]?.label || s}
+                                  </span>
+                                ) : (
+                                  <select
+                                    className={`input select-sm status-select is-${s}`}
+                                    aria-label={`Kehadiran ${d.nama_lengkap}`}
+                                    value={s}
+                                    onChange={(e) => ubahStatus([d.id_pendaftaran], e.target.value)}
+                                    disabled={!p.bisa_manual || busy}
+                                  >
+                                    {PILIHAN.map((o) => <option key={o} value={o}>{STATUS_KEHADIRAN[o].label}</option>)}
+                                  </select>
+                                )}
                               </td>
                               <td className="nowrap cell-sub col-tercatat">
                                 {berubah ? 'Belum disimpan' : d.waktu ? `${waktuLengkap(d.waktu)}` : '—'}
@@ -745,7 +770,9 @@ function PresensiPertemuanPage() {
           )}
         </section>
 
-        <PanelQr data={data} busy={busy} aksi={aksi} qrUrl={qrUrl} sisa={sisa} onLayarPenuh={() => setLayarPenuh(true)} />
+        {!isAdmin && (
+          <PanelQr data={data} busy={busy} aksi={aksi} qrUrl={qrUrl} sisa={sisa} onLayarPenuh={() => setLayarPenuh(true)} />
+        )}
       </div>
 
       {layarPenuh && dibuka && <LayarQr data={data} qrUrl={qrUrl} sisa={sisa} onClose={() => setLayarPenuh(false)} />}

@@ -17,6 +17,7 @@
 //     terverifikasi di kelas itu.
 import crypto from 'crypto';
 import prisma from '../lib/prisma.js';
+import { ADMIN_ROLES } from '../middlewares/auth.middleware.js';
 import { catatAudit } from '../utils/audit.js';
 import { fmtJam, fmtTanggal, namaHari, sekarangWIB, statusWaktu } from '../utils/waktu.js';
 import { buatPdfRekapKelas, buatPdfRekapPresensi } from '../services/rekap-presensi-pdf.service.js';
@@ -61,6 +62,9 @@ async function pertemuanDapatDilihatDosen(req, res, db = prisma) {
   }
   if (p.id_pengajar === req.user.id) {
     return { p, milikSaya: true };
+  }
+  if (ADMIN_ROLES.includes(req.user.role)) {
+    return { p, milikSaya: false };
   }
   const akses = await aksesKelas(db, req.user, p.id_kelas);
   if (akses === 'kelola') {
@@ -268,8 +272,8 @@ export const unduhRekapKelasPdf = async (req, res, next) => {
     if (!kelas) return res.status(404).json({ message: 'Kelas tidak ditemukan' });
 
     const akses = await aksesKelas(prisma, req.user, idKelas);
-    if (akses !== 'kelola') {
-      return res.status(403).json({ message: 'Hanya dosen pengampu kelas ini yang dapat mengunduh rekap kelas' });
+    if (akses !== 'kelola' && !ADMIN_ROLES.includes(req.user.role)) {
+      return res.status(403).json({ message: 'Hanya dosen pengampu atau admin UPT yang dapat mengunduh rekap kelas' });
     }
 
     const pertemuanAwal = await prisma.pertemuan_kelas.findMany({
