@@ -1,9 +1,12 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import { menit, sekarangWIB } from '../utils/waktu.js';
+import { tandaiSesiToeflSelesai } from '../services/toefl-session-status.service.js';
 import path from 'path';
 import fs from 'fs';
 
 const SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka', 'dijadwalkan', 'selesai', 'dibatalkan'];
+const EDITABLE_SESI_STATUS = ['terbuka', 'dijadwalkan', 'dibatalkan'];
 const RELEASEABLE_SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka'];
 const RELEASE_ALLOWED_ROLES = ['staf_upt', 'super_admin'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -140,7 +143,12 @@ const parseSesiInput = (body, { partial = false } = {}) => {
     else data.tarif = tarif;
   }
   if (body.status !== undefined) {
-    if (!SESI_STATUS.includes(body.status)) errors.push('Status sesi tidak valid');
+    if (!EDITABLE_SESI_STATUS.includes(body.status)) {
+      errors.push(body.status === 'selesai'
+        ? 'Status selesai ditentukan otomatis setelah hari ujian berlalu'
+        : 'Status sesi tidak valid');
+    }
+    else if (!partial && body.status !== 'terbuka') errors.push('Sesi baru harus dimulai dengan status pendaftaran dibuka');
     else data.status = body.status;
   }
   return { data, errors };
@@ -167,6 +175,7 @@ const getSesiResponse = async (id) => {
 
 export const getAllJadwal = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const sesi = await prisma.sesi_toefl.findMany({
       where: {
         status: { in: ['terbuka', 'ujian_dibuka', 'dijadwalkan'] },
@@ -196,6 +205,7 @@ export const getAllJadwal = async (req, res) => {
 
 export const getJadwalById = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'ID jadwal tidak valid' });
     const jadwal = await prisma.sesi_toefl.findUnique({
@@ -543,6 +553,7 @@ export const updateStatusPendaftaran = async (req, res) => {
 
 export const getAllSesi = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const { status, q } = req.query;
     const where = {};
     if (status && status !== 'semua' && SESI_STATUS.includes(status)) where.status = status;
@@ -564,6 +575,7 @@ export const getAllSesi = async (req, res) => {
 
 export const getSesiById = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'ID sesi tidak valid' });
     const sesi = await prisma.sesi_toefl.findUnique({ where: { id_sesi: id }, include: includeCounts });
@@ -595,22 +607,110 @@ export const updateSesi = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'ID sesi tidak valid' });
-    const existing = await prisma.sesi_toefl.findUnique({ where: { id_sesi: id } });
-    if (!existing) return res.status(404).json({ message: 'Sesi TOEFL tidak ditemukan' });
     const { data, errors } = parseSesiInput(req.body, { partial: true });
     if (!errors.length && Object.keys(data).length === 0) errors.push('Tidak ada data yang diubah');
-    const kuotaMin = data.kuota_min ?? existing.kuota_min;
-    const kuotaMaks = data.kuota_maks ?? existing.kuota_maks;
-    if (kuotaMin > kuotaMaks) errors.push('Kuota minimum tidak boleh lebih besar dari kuota maksimum');
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
-    const updated = await prisma.$transaction(async (tx) => {
-      const sesi = await tx.sesi_toefl.update({ where: { id_sesi: id }, data });
+    const hasil = await prisma.$transaction(async (tx) => {
+      const existing = await tx.sesi_toefl.findUnique({ where: { id_sesi: id } });
+      if (!existing) {
+        const error = new Error('Sesi TOEFL tidak ditemukan');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      const kuotaMin = data.kuota_min ?? existing.kuota_min;
+      const kuotaMaks = data.kuota_maks ?? existing.kuota_maks;
+      if (kuotaMin > kuotaMaks) {
+        const error = new Error('Kuota minimum tidak boleh lebih besar dari kuota maksimum');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const requestedStatus = data.status;
+      const sesiData = { ...data };
+      delete sesiData.status;
+
+      if (existing.status === 'selesai' && requestedStatus && requestedStatus !== 'selesai') {
+        const error = new Error('Sesi yang sudah selesai tidak dapat diubah statusnya');
+        error.statusCode = 409;
+        throw error;
+      }
+      if (existing.status === 'dibatalkan' && requestedStatus && requestedStatus !== 'dibatalkan') {
+        const error = new Error('Sesi yang sudah dibatalkan tidak dapat dibuka kembali');
+        error.statusCode = 409;
+        throw error;
+      }
+
+      if (requestedStatus === 'dibatalkan' && existing.status !== 'dibatalkan') {
+        const jumlahLunas = await tx.pendaftaran_toefl.count({
+          where: { id_sesi: id, status: 'terverifikasi' },
+        });
+        if (jumlahLunas > 0) {
+          const error = new Error(`Sesi belum dapat dibatalkan. Pindahkan ${jumlahLunas} peserta dengan pembayaran terverifikasi ke sesi lain terlebih dahulu.`);
+          error.statusCode = 409;
+          throw error;
+        }
+      }
+
+      if (requestedStatus === 'terbuka' && ['dijadwalkan', 'ujian_dibuka'].includes(existing.status)) {
+        const jumlahLunas = await tx.pendaftaran_toefl.count({
+          where: { id_sesi: id, status: 'terverifikasi' },
+        });
+        if (jumlahLunas > 0) {
+          const error = new Error('Pendaftaran tidak dapat dibuka kembali selama peserta terverifikasi masih terikat pada jadwal ini');
+          error.statusCode = 409;
+          throw error;
+        }
+        sesiData.tanggal_rilis = null;
+      }
+
+      let sesi;
+      let jadwalDirilis = false;
+      if (requestedStatus === 'dijadwalkan' && existing.status !== 'dijadwalkan') {
+        if (Object.keys(sesiData).length > 0) {
+          await tx.sesi_toefl.update({ where: { id_sesi: id }, data: sesiData });
+        }
+        sesi = await prosesRilisSesi(tx, req, {
+          id,
+          pesanJadwalBelumLengkap: 'Tanggal, waktu, dan ruang ujian wajib dilengkapi sebelum rilis',
+          formatPesanKuota: (jumlahLunas, minKuota) => `Belum memenuhi kuota minimum. Terverifikasi ${jumlahLunas}/${minKuota} peserta`,
+          buatAuditDetail: ({ sesi: sesiRilis, jumlahTerverifikasi, overrideDisetujui }) => ({
+            nama_sesi: sesiRilis.nama_sesi,
+            jumlah_peserta: jumlahTerverifikasi,
+            via_override: Boolean(overrideDisetujui),
+            ...(overrideDisetujui ? { id_override: overrideDisetujui.id_override } : {}),
+          }),
+        });
+        jadwalDirilis = true;
+      } else {
+        sesi = await tx.sesi_toefl.update({
+          where: { id_sesi: id },
+          data: { ...sesiData, ...(requestedStatus ? { status: requestedStatus } : {}) },
+        });
+      }
       await catatAudit(tx, req, { aksi: 'ubah', entitas: 'sesi_toefl', idEntitas: id, detail: { nama_sesi: sesi.nama_sesi } });
-      return sesi;
+      return { sesi, jadwalDirilis };
     });
-    res.json({ message: 'Sesi TOEFL berhasil diperbarui', data: await getSesiResponse(updated.id_sesi) });
+    const tanggalUjian = hasil.jadwalDirilis
+      ? new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'Asia/Jakarta',
+        }).format(hasil.sesi.tanggal)
+      : null;
+    res.json({
+      message: hasil.jadwalDirilis
+        ? `Jadwal ${hasil.sesi.nama_sesi} berhasil dirilis untuk ${tanggalUjian}. Status sesi kini Terjadwal dan peserta terverifikasi telah diberi notifikasi.`
+        : 'Sesi TOEFL berhasil diperbarui',
+      data: await getSesiResponse(hasil.sesi.id_sesi),
+    });
   } catch (error) {
-    res.status(500).json({ message: 'Gagal memperbarui sesi TOEFL', error: error.message });
+    const statusCode = error.statusCode || error.status || 500;
+    if (statusCode === 500) console.error('[updateSesi] Internal Error:', error);
+    res.status(statusCode).json({
+      message: statusCode !== 500 ? error.message : 'Gagal memperbarui sesi TOEFL',
+    });
   }
 };
 
@@ -641,6 +741,17 @@ const prosesRilisSesi = async (tx, req, { id, pesanJadwalBelumLengkap, formatPes
   const ruang = typeof sesi.ruang === 'string' ? sesi.ruang.trim() : '';
   if (!sesi.tanggal || !sesi.jam_mulai || !sesi.jam_selesai || !ruang) {
     const err = new Error(pesanJadwalBelumLengkap);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const waktuSekarang = sekarangWIB();
+  const tanggalSamaDenganHariIni = sesi.tanggal.getTime() === waktuSekarang.tanggal.getTime();
+  if (
+    sesi.tanggal < waktuSekarang.tanggal
+    || (tanggalSamaDenganHariIni && menit(sesi.jam_mulai) <= waktuSekarang.menit)
+  ) {
+    const err = new Error('Jadwal sesi tidak dapat dirilis karena waktu ujian sudah berlalu atau sedang berlangsung');
     err.statusCode = 400;
     throw err;
   }
@@ -706,6 +817,30 @@ const prosesRilisSesi = async (tx, req, { id, pesanJadwalBelumLengkap, formatPes
     detail: buatAuditDetail({ sesi, jumlahTerverifikasi, overrideDisetujui }),
   });
 
+  const pesertaTerdaftar = await tx.pendaftaran_toefl.findMany({
+    where: { id_sesi: id, status: 'terverifikasi' },
+    select: { id_pengguna: true },
+    distinct: ['id_pengguna'],
+  });
+  if (pesertaTerdaftar.length > 0) {
+    const tanggalUjian = new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    }).format(sesi.tanggal);
+    const jamUjian = sesi.jam_mulai.toISOString().slice(11, 16);
+    const pesan = `Jadwal ${sesi.nama_sesi} dirilis: ${tanggalUjian}, pukul ${jamUjian}, ${ruang}. Cek kartu ujian untuk detail.`.slice(0, 255);
+    await tx.notifikasi.createMany({
+      data: pesertaTerdaftar.map(({ id_pengguna }) => ({
+        id_pengguna,
+        jenis: 'jadwal_toefl',
+        judul: 'Jadwal ujian TOEFL telah dirilis',
+        pesan,
+      })),
+    });
+  }
+
   return {
     ...sesi,
     status: 'dijadwalkan',
@@ -733,7 +868,16 @@ export const rilisSesi = async (req, res) => {
       }),
     }));
 
-    res.json({ message: 'Jadwal sesi TOEFL berhasil dirilis', data: await getSesiResponse(updated.id_sesi) });
+    const tanggalUjian = new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    }).format(updated.tanggal);
+    res.json({
+      message: `Jadwal ${updated.nama_sesi} berhasil dirilis untuk ${tanggalUjian}. Status sesi kini Terjadwal dan peserta terverifikasi telah diberi notifikasi.`,
+      data: await getSesiResponse(updated.id_sesi),
+    });
   } catch (error) {
     const statusCode = error.statusCode || error.status || 500;
     if (statusCode === 500) {
@@ -764,6 +908,7 @@ export const deleteSesi = async (req, res) => {
 
 export const getKuotaToefl = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const { status, q } = req.query;
     const where = {};
     if (status && ['terbuka', 'menunggu_override', 'dijadwalkan', 'selesai', 'dibatalkan'].includes(status)) where.status = status;
@@ -830,6 +975,9 @@ export const updateKuotaSesi = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'ID sesi tidak valid' });
+    if (req.body.status !== undefined) {
+      return res.status(400).json({ message: 'Status sesi hanya dapat diubah melalui Kelola Sesi TOEFL' });
+    }
     const existing = await prisma.sesi_toefl.findUnique({ where: { id_sesi: id } });
     if (!existing) return res.status(404).json({ message: 'Sesi TOEFL tidak ditemukan' });
     const kuotaMin = Number(req.body.kuota_min);
@@ -840,7 +988,6 @@ export const updateKuotaSesi = async (req, res) => {
     if (kuotaMaks < terverifikasi) return res.status(400).json({ message: `Kuota maksimum tidak boleh kurang dari ${terverifikasi} peserta terverifikasi` });
     const data = { kuota_min: kuotaMin, kuota_maks: kuotaMaks };
     if (req.body.batas_pendaftaran) data.batas_pendaftaran = new Date(req.body.batas_pendaftaran);
-    if (req.body.status) data.status = req.body.status;
     const updated = await prisma.$transaction(async (tx) => {
       const result = await tx.sesi_toefl.update({ where: { id_sesi: id }, data });
       await catatAudit(tx, req, { aksi: 'ubah_kuota', entitas: 'sesi_toefl', idEntitas: id, detail: { kuota_min: kuotaMin, kuota_maks: kuotaMaks } });

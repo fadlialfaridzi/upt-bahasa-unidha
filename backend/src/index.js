@@ -18,6 +18,7 @@ import materiRoutes from './routes/materi.routes.js';
 import ruangKelasRoutes from './routes/ruang-kelas.routes.js';
 import tagihanRoutes from './routes/tagihan.routes.js';
 import sertifikatRoutes from './routes/sertifikat.routes.js';
+import { tandaiSesiToeflSelesai } from './services/toefl-session-status.service.js';
 
 dotenv.config();
 
@@ -77,4 +78,15 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Server berjalan di http://localhost:${PORT}`);
+  const perbaruiStatusSesiToefl = async () => {
+    try {
+      const { count } = await tandaiSesiToeflSelesai();
+      if (count > 0) console.log(`[TOEFL] ${count} sesi ditandai selesai setelah hari ujian berlalu`);
+    } catch (error) {
+      console.error('[TOEFL] Gagal memperbarui status sesi yang telah lewat:', error);
+    }
+  };
+  void perbaruiStatusSesiToefl();
+  const intervalStatusSesiToefl = setInterval(perbaruiStatusSesiToefl, 15 * 60 * 1000);
+  intervalStatusSesiToefl.unref();
 });
