@@ -188,11 +188,27 @@ function ToeflSesiPage() {
         }
       />
 
-      <div className="summary-row toefl-summary">
-        <div className="summary-item"><strong>{summary.total}</strong><span>Total sesi</span></div>
-        <div className="summary-item"><strong>{summary.dibuka}</strong><span>Pendaftaran dibuka</span></div>
-        <div className="summary-item"><strong>{summary.menunggu}</strong><span>Menunggu persetujuan</span></div>
-        <div className="summary-item"><strong>{summary.terjadwal}</strong><span>Sudah terjadwal</span></div>
+      <div className="nilai-stat-strip">
+        <div className="nilai-stat-box">
+          <span>Total sesi</span>
+          <strong>{summary.total}</strong>
+          <small>Sesi TOEFL yang dikelola</small>
+        </div>
+        <div className="nilai-stat-box">
+          <span>Pendaftaran dibuka</span>
+          <strong>{summary.dibuka}</strong>
+          <small>Pendaftaran aktif atau menunggu persetujuan</small>
+        </div>
+        <div className="nilai-stat-box">
+          <span>Menunggu persetujuan</span>
+          <strong>{summary.menunggu}</strong>
+          <small>Menunggu persetujuan override</small>
+        </div>
+        <div className="nilai-stat-box">
+          <span>Sudah terjadwal</span>
+          <strong>{summary.terjadwal}</strong>
+          <small>Jadwal ujian telah dirilis</small>
+        </div>
       </div>
 
       <section className="panel">
