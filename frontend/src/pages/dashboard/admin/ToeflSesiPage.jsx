@@ -175,7 +175,7 @@ function ToeflSesiPage() {
         title="Kelola Sesi TOEFL"
         subtitle="Rilis jadwal untuk mengubah sesi menjadi Terjadwal dan memberi tahu peserta mengenai tanggal ujian."
         action={
-          <div className="toolbar">
+          <div className="toolbar toefl-header-actions">
             {user?.role === 'super_admin' && (
               <Link to="/dashboard/super-admin/override-toefl" className="btn btn-soft">
                 <Icon name="shield" size={17} /> Persetujuan override
@@ -223,7 +223,7 @@ function ToeflSesiPage() {
         </div>
 
         <div className="panel-body">
-          <div className="toolbar">
+          <div className="toolbar toefl-filter-toolbar">
             <div className="input-wrap toolbar-search">
               <Icon name="search" size={18} className="input-icon" />
               <input
@@ -265,7 +265,12 @@ function ToeflSesiPage() {
               text={hasFilter ? 'Ubah kata kunci atau filter pencarian.' : 'Tambahkan sesi TOEFL pertama untuk membuka pendaftaran.'}
             />
           ) : (
-            <div className="table-wrap">
+            <div
+              className="table-wrap toefl-table-wrap"
+              role="region"
+              aria-label="Daftar sesi TOEFL, geser secara horizontal untuk melihat kolom lainnya"
+              tabIndex={0}
+            >
               <table className="table toefl-table">
                 <thead>
                   <tr>
@@ -286,6 +291,7 @@ function ToeflSesiPage() {
                     const overrideMeta = itemOverride ? OVERRIDE_STATUS_META[itemOverride.status] : null;
                     const showOverrideBadge = Boolean(overrideMeta) && item.status !== 'selesai' && item.status !== 'dibatalkan';
                     const replacePrimaryWithOverride = item.status === 'menunggu_override' && showOverrideBadge;
+                    const jadwalDirilis = ['dijadwalkan', 'selesai'].includes(item.status);
                     const rilisEval = evaluasiRilisSesi(item, terverifikasi);
                     return (
                       <tr key={item.id_sesi}>
@@ -325,81 +331,73 @@ function ToeflSesiPage() {
                           </div>
                         </td>
                         <td className="actions">
-                          {user?.role === 'staf_upt'
-                            && item.status === 'terbuka'
-                            && terverifikasi < item.kuota_min
-                            && (
+                          <div className="toefl-row-actions">
+                            {user?.role === 'staf_upt'
+                              && item.status === 'terbuka'
+                              && terverifikasi < item.kuota_min
+                              && (
+                                <button
+                                  type="button"
+                                  className="btn btn-soft btn-sm"
+                                  onClick={() => {
+                                    setOverrideTarget(item);
+                                    setOverrideReason('');
+                                  }}
+                                  title="Ajukan persetujuan untuk merilis sesi di bawah kuota minimum"
+                                >
+                                  Ajukan override
+                                </button>
+                              )}
+                            {rilisEval.showReleaseButton && (
                               <button
                                 type="button"
                                 className="btn btn-soft btn-sm"
-                                onClick={() => {
-                                  setOverrideTarget(item);
-                                  setOverrideReason('');
-                                }}
-                                title="Ajukan persetujuan untuk merilis sesi di bawah kuota minimum"
+                                onClick={() => handleRilis(item)}
+                                disabled={releasing !== null || !rilisEval.canRelease}
+                                title={rilisEval.reason || (rilisEval.viaOverride ? 'Rilis jadwal (Override disetujui)' : 'Rilis jadwal')}
                               >
-                                Ajukan override
+                                <Icon name="calendar" size={17} />
+                                {releasing === item.id_sesi ? 'Merilis...' : 'Rilis jadwal'}
                               </button>
                             )}
-                          {rilisEval.showReleaseButton && (
+                            {item.status !== 'dibatalkan' && (jadwalDirilis ? (
+                              <Link
+                                to={`/dashboard/admin/toefl/sesi/${item.id_sesi}/absensi`}
+                                className="icon-action"
+                                aria-label={`QR Absensi ${item.nama_sesi}`}
+                                title="Kelola QR Absensi TOEFL"
+                              >
+                                <Icon name="qr" size={17} />
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                className="icon-action"
+                                disabled
+                                aria-label={`QR Absensi ${item.nama_sesi} belum tersedia`}
+                                title="QR Absensi aktif setelah jadwal dirilis"
+                              >
+                                <Icon name="qr" size={17} />
+                              </button>
+                            ))}
+                            <Link
+                              to={`/dashboard/admin/toefl/sesi/${item.id_sesi}/edit`}
+                              className="icon-action"
+                              aria-label={`Ubah ${item.nama_sesi}`}
+                              title="Ubah"
+                            >
+                              <Icon name="pencil" size={17} />
+                            </Link>
                             <button
                               type="button"
-                              className="btn btn-soft btn-sm"
-                              onClick={() => handleRilis(item)}
-                              disabled={releasing !== null || !rilisEval.canRelease}
-                              title={rilisEval.reason || (rilisEval.viaOverride ? 'Rilis jadwal (Override disetujui)' : 'Rilis jadwal')}
+                              className="icon-action danger"
+                              onClick={() => setDeleteTarget(item)}
+                              aria-label={`Hapus ${item.nama_sesi}`}
+                              title="Hapus"
                             >
-                              <Icon name="calendar" size={17} />
-                              {releasing === item.id_sesi ? 'Merilis...' : 'Rilis jadwal'}
+                              <Icon name="trash" size={17} />
                             </button>
-                          )}
-                          {item.status !== 'dibatalkan' && (
-                            <Link
-                              to={`/dashboard/admin/toefl/sesi/${item.id_sesi}/absensi`}
-                              className="icon-action"
-                              aria-label={`QR Absensi ${item.nama_sesi}`}
-                              title="Kelola QR Absensi TOEFL"
-                            >
-                              <Icon name="qr" size={17} />
-                            </Link>
-                          )}
-                          {(item.status === 'dijadwalkan' || item.status === 'selesai') && (
-                            <Link
-                              to={`/dashboard/admin/toefl/sesi/${item.id_sesi}/nilai`}
-                              className="icon-action"
-                              aria-label={`Kelola Nilai TOEFL ${item.nama_sesi}`}
-                              title="Kelola Nilai TOEFL"
-                            >
-                              <Icon name="clipboard" size={17} />
-                            </Link>
-                          )}
-                          {(item.status === 'dijadwalkan' || item.status === 'selesai') && (
-                            <Link
-                              to={`/dashboard/admin/sertifikat/toefl/${item.id_sesi}`}
-                              className="icon-action"
-                              aria-label={`Sertifikat TOEFL ${item.nama_sesi}`}
-                              title="Kelola Penerbitan Sertifikat TOEFL"
-                            >
-                              <Icon name="award" size={17} />
-                            </Link>
-                          )}
-                          <Link
-                            to={`/dashboard/admin/toefl/sesi/${item.id_sesi}/edit`}
-                            className="icon-action"
-                            aria-label={`Ubah ${item.nama_sesi}`}
-                            title="Ubah"
-                          >
-                            <Icon name="pencil" size={17} />
-                          </Link>
-                          <button
-                            type="button"
-                            className="icon-action danger"
-                            onClick={() => setDeleteTarget(item)}
-                            aria-label={`Hapus ${item.nama_sesi}`}
-                            title="Hapus"
-                          >
-                            <Icon name="trash" size={17} />
-                          </button>
+                          </div>
                         </td>
                       </tr>
                     );
