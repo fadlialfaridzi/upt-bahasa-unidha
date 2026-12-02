@@ -29,6 +29,10 @@ const toTimeInput = (value) => {
   return String(value).slice(0, 5);
 };
 
+const statusForm = (status) => (
+  ['terbuka', 'dijadwalkan', 'selesai', 'dibatalkan'].includes(status) ? status : 'terbuka'
+);
+
 const rupiah = (value) => new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
@@ -57,6 +61,7 @@ function ToeflSesiFormPage() {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
+  const [statusDiubah, setStatusDiubah] = useState(false);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -73,8 +78,9 @@ function ToeflSesiFormPage() {
           kuota_min: item.kuota_min,
           kuota_maks: item.kuota_maks,
           tarif: Number(item.tarif),
-          status: item.status,
+          status: statusForm(item.status),
         });
+        setStatusDiubah(false);
       })
       .catch((err) => toast.error(err.response?.data?.message || 'Gagal memuat sesi'))
       .finally(() => setLoading(false));
@@ -82,6 +88,7 @@ function ToeflSesiFormPage() {
 
   const set = (name) => (e) => {
     setForm((value) => ({ ...value, [name]: e.target.value }));
+    if (name === 'status') setStatusDiubah(true);
     setErrors((value) => ({ ...value, [name]: undefined }));
   };
 
@@ -114,6 +121,7 @@ function ToeflSesiFormPage() {
       jam_selesai: form.jam_selesai || null,
       ruang: form.ruang || null,
     };
+    if (isEdit && !statusDiubah) delete payload.status;
 
     setSaving(true);
     try {
@@ -157,18 +165,18 @@ function ToeflSesiFormPage() {
                 <Field label="Nama sesi" error={errors.nama_sesi} full>
                   <input className="input input-plain" value={form.nama_sesi} onChange={set('nama_sesi')} placeholder="Contoh: Sesi TOEFL - November" maxLength={100} autoFocus />
                 </Field>
-                <Field label="Jenis sesi" hint="Pendaftaran terbuka untuk peserta">
-                  <input className="input input-plain" value="Sesi ujian" disabled />
-                </Field>
                 {isEdit && (
-                  <Field label="Status sesi" hint="Status operasional sesi">
-                    <select className="input input-plain select" value={form.status} onChange={set('status')}>
+                  <Field
+                    label="Status sesi"
+                    hint={form.status === 'selesai'
+                      ? 'Status selesai ditetapkan otomatis setelah hari ujian berlalu.'
+                      : 'Jadwal hanya dirilis jika kuota dan data ujian memenuhi syarat. Peserta terverifikasi harus dipindahkan sebelum sesi dibatalkan.'}
+                  >
+                    <select className="input input-plain select" value={form.status} onChange={set('status')} disabled={form.status === 'selesai'}>
                       <option value="terbuka">Pendaftaran dibuka</option>
-                      <option value="menunggu_override">Menunggu persetujuan</option>
-                      <option value="ujian_dibuka">Ujian dibuka</option>
                       <option value="dijadwalkan">Terjadwal</option>
-                      <option value="selesai">Selesai</option>
                       <option value="dibatalkan">Dibatalkan</option>
+                      {form.status === 'selesai' && <option value="selesai">Selesai (otomatis)</option>}
                     </select>
                   </Field>
                 )}

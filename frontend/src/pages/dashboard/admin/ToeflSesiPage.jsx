@@ -5,15 +5,34 @@ import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
+import { useAuth } from '../../../context/AuthContext.jsx';
 import { OVERRIDE_STATUS_META, evaluasiRilisSesi, getOverrideSesi } from '../../../utils/toeflOverride.js';
 
 const STATUS = {
   terbuka: { label: 'Pendaftaran dibuka', badge: 'badge-success' },
-  menunggu_override: { label: 'Menunggu persetujuan', badge: 'badge-warning' },
-  ujian_dibuka: { label: 'Ujian dibuka', badge: 'badge-accent' },
   dijadwalkan: { label: 'Terjadwal', badge: 'badge-success' },
   selesai: { label: 'Selesai', badge: 'badge-muted' },
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
+};
+
+const hitungMundurUjian = (value) => {
+  if (!value) return null;
+  const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
+  if (![year, month, day].every(Number.isInteger)) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const today = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  const hariIni = Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day));
+  const hariUjian = Date.UTC(year, month - 1, day);
+  const sisaHari = Math.round((hariUjian - hariIni) / 86400000);
+  if (sisaHari < 0) return 'Hari ujian telah berlalu; status selesai diperbarui otomatis.';
+  if (sisaHari === 0) return 'Ujian TOEFL berlangsung hari ini.';
+  if (sisaHari === 1) return 'Ujian TOEFL berlangsung besok.';
+  return `Ujian TOEFL berlangsung dalam ${sisaHari} hari.`;
 };
 
 const rupiah = (value) => new Intl.NumberFormat('id-ID', {
@@ -39,6 +58,7 @@ const waktu = (value) => {
 };
 
 function ToeflSesiPage() {
+  const { user } = useAuth();
   const [sesi, setSesi] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -46,6 +66,9 @@ function ToeflSesiPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [releasing, setReleasing] = useState(null);
+  const [overrideTarget, setOverrideTarget] = useState(null);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [submittingOverride, setSubmittingOverride] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,7 +97,7 @@ function ToeflSesiPage() {
 
   const summary = useMemo(() => ({
     total: sesi.length,
-    dibuka: sesi.filter((item) => item.status === 'terbuka' || item.status === 'ujian_dibuka').length,
+    dibuka: sesi.filter((item) => ['terbuka', 'ujian_dibuka', 'menunggu_override'].includes(item.status)).length,
     menunggu: sesi.filter((item) => item.status === 'menunggu_override').length,
     terjadwal: sesi.filter((item) => item.status === 'dijadwalkan').length,
   }), [sesi]);
@@ -112,6 +135,37 @@ function ToeflSesiPage() {
     }
   };
 
+  const handleAjukanOverride = async (event) => {
+    event.preventDefault();
+    const alasan = overrideReason.trim();
+    if (alasan.length < 5 || alasan.length > 500) {
+      toast.error('Alasan override harus 5-500 karakter');
+      return;
+    }
+
+    setSubmittingOverride(true);
+    try {
+      const res = await api.post('/toefl/override', {
+        id_sesi: overrideTarget.id_sesi,
+        alasan,
+      });
+      toast.success(res.data.message || 'Pengajuan override kuota berhasil dikirim');
+      setOverrideTarget(null);
+      setOverrideReason('');
+      await load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal mengajukan override kuota');
+    } finally {
+      setSubmittingOverride(false);
+    }
+  };
+
+  const tutupModalOverride = () => {
+    if (submittingOverride) return;
+    setOverrideTarget(null);
+    setOverrideReason('');
+  };
+
   const hasFilter = filter.q || filter.status;
 
   return (
@@ -119,11 +173,18 @@ function ToeflSesiPage() {
       <PageHeader
         eyebrow="TOEFL / Administrasi ujian"
         title="Kelola Sesi TOEFL"
-        subtitle="Buat sesi ujian, pantau kuota, dan rilis jadwal saat peserta telah memenuhi persyaratan."
+        subtitle="Rilis jadwal untuk mengubah sesi menjadi Terjadwal dan memberi tahu peserta mengenai tanggal ujian."
         action={
-          <Link to="/dashboard/admin/toefl/sesi/tambah" className="btn btn-primary">
-            <Icon name="plus" size={18} /> Tambah sesi
-          </Link>
+          <div className="toolbar">
+            {user?.role === 'super_admin' && (
+              <Link to="/dashboard/super-admin/override-toefl" className="btn btn-soft">
+                <Icon name="shield" size={17} /> Persetujuan override
+              </Link>
+            )}
+            <Link to="/dashboard/admin/toefl/sesi/tambah" className="btn btn-primary">
+              <Icon name="plus" size={18} /> Tambah sesi
+            </Link>
+          </div>
         }
       />
 
@@ -239,19 +300,41 @@ function ToeflSesiPage() {
                                 Alasan tolak: {itemOverride.catatan_putusan}
                               </p>
                             )}
+                            {item.status === 'dijadwalkan' && item.tanggal && (
+                              <p className="cell-sub">{hitungMundurUjian(item.tanggal)}</p>
+                            )}
+                            {rilisEval.showReleaseButton && !rilisEval.canRelease && rilisEval.reason && (
+                              <p className="cell-sub">{rilisEval.reason}</p>
+                            )}
                           </div>
                         </td>
                         <td className="actions">
+                          {user?.role === 'staf_upt'
+                            && item.status === 'terbuka'
+                            && terverifikasi < item.kuota_min
+                            && (
+                              <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={() => {
+                                  setOverrideTarget(item);
+                                  setOverrideReason('');
+                                }}
+                                title="Ajukan persetujuan untuk merilis sesi di bawah kuota minimum"
+                              >
+                                Ajukan override
+                              </button>
+                            )}
                           {rilisEval.showReleaseButton && (
                             <button
                               type="button"
-                              className="icon-action"
+                              className="btn btn-soft btn-sm"
                               onClick={() => handleRilis(item)}
                               disabled={releasing !== null || !rilisEval.canRelease}
-                              aria-label={`Rilis jadwal ${item.nama_sesi}`}
                               title={rilisEval.reason || (rilisEval.viaOverride ? 'Rilis jadwal (Override disetujui)' : 'Rilis jadwal')}
                             >
                               <Icon name="calendar" size={17} />
+                              {releasing === item.id_sesi ? 'Merilis...' : 'Rilis jadwal'}
                             </button>
                           )}
                           {item.status !== 'dibatalkan' && (
@@ -328,8 +411,47 @@ function ToeflSesiPage() {
           }
         >
           <p>
-            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi yang sudah memiliki pendaftar tidak dapat dihapus; ubah menjadi <em>Dibatalkan</em>.
+            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi yang sudah memiliki pendaftar tidak dapat dihapus. Sebelum membatalkan sesi, pindahkan peserta yang pembayarannya terverifikasi ke sesi lain.
           </p>
+        </Modal>
+      )}
+
+      {overrideTarget && (
+        <Modal
+          title="Ajukan override kuota TOEFL"
+          onClose={tutupModalOverride}
+          busy={submittingOverride}
+          size="md"
+          footer={(
+            <>
+              <button type="button" className="btn btn-outline" onClick={tutupModalOverride} disabled={submittingOverride}>
+                Batal
+              </button>
+              <button type="submit" form="toefl-override-form" className="btn btn-primary" disabled={submittingOverride}>
+                {submittingOverride ? 'Mengirim...' : 'Kirim pengajuan'}
+              </button>
+            </>
+          )}
+        >
+          <form id="toefl-override-form" onSubmit={handleAjukanOverride}>
+            <p>
+              Sesi <strong>{overrideTarget.nama_sesi}</strong> memiliki {overrideTarget.jumlah_lunas || 0} dari {overrideTarget.kuota_min} peserta minimum terverifikasi.
+              Permohonan ini perlu disetujui Super Admin sebelum jadwal dapat dirilis.
+            </p>
+            <label className="field">
+              <span className="field-label">Alasan pengajuan</span>
+              <textarea
+                className="input input-plain"
+                value={overrideReason}
+                onChange={(event) => setOverrideReason(event.target.value)}
+                minLength={5}
+                maxLength={500}
+                rows={4}
+                required
+              />
+              <span className="field-hint">{overrideReason.trim().length}/500 karakter (minimal 5)</span>
+            </label>
+          </form>
         </Modal>
       )}
     </>

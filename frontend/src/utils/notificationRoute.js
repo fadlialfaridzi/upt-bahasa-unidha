@@ -34,6 +34,10 @@ export function resolveNotificationTarget(item, role) {
     return isAdmin ? '/dashboard/admin/toefl/pembayaran' : '/dashboard/mahasiswa/toefl?mode=lanjut';
   }
 
+  if (jenis === 'jadwal_toefl') {
+    return role === 'mahasiswa' ? '/dashboard/mahasiswa/toefl?mode=lanjut' : role ? dashboardPathFor(role) : '/dashboard/mahasiswa';
+  }
+
   // Notifikasi pembayaran / verifikasi umum
   const isPaymentNotification = jenis === 'pembayaran'
     || judul.includes('verifikasi')
@@ -48,6 +52,7 @@ export function resolveNotificationTarget(item, role) {
 export function resolveNotificationIcon(item) {
   const jenis = typeof item?.jenis === 'string' ? item.jenis : '';
   if (jenis === 'override_toefl') return 'shield';
+  if (jenis === 'jadwal_toefl') return 'calendar';
   if (jenis.startsWith('terjemahan_')) return 'languages';
   if (jenis.startsWith('kelas:')) {
     if (jenis.endsWith(':materi')) return 'book';
