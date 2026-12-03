@@ -5070,7 +5070,7 @@ input {
   }
 }
 
-/* ---------- Kelola kuota TOEFL (#33) ---------- */
+/* ---------- Manajemen pendaftar TOEFL (#33) ---------- */
 .notice-warning {
   margin-bottom: 16px;
   background: var(--yellow-50);
@@ -5078,110 +5078,180 @@ input {
   border-color: #eadf96;
 }
 
-.kuota-table tbody tr {
-  cursor: pointer;
+.toefl-manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-bottom: 0;
 }
 
-.kuota-table tbody tr.row-selected {
+.toefl-manager-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  min-width: 0;
+}
+
+.toefl-manager-detail > * {
+  min-width: 0;
+}
+
+.toefl-manager-session-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.toefl-manager-session-heading h2 {
+  margin: 0 0 4px;
+  color: var(--brand-900);
+  font-size: 1.15rem;
+}
+
+.toefl-manager-session-heading .eyebrow {
+  margin-bottom: 4px;
+}
+
+.toefl-manager-stats {
+  margin-bottom: 0;
+}
+
+.toefl-manager-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+.toefl-manager-table-wrap tbody tr.row-selected {
   background: var(--brand-50);
   box-shadow: inset 3px 0 0 var(--brand-700);
 }
 
-.kuota-layout {
+.toefl-manager-applicants-table {
+  min-width: 1060px;
+}
+
+.toefl-manager-invoice {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.toefl-payment-history {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 16px;
-  margin-top: 16px;
-  align-items: start;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.kuota-form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.kuota-form-grid .field-span-2 {
-  grid-column: span 2;
-}
-
-.kuota-actions {
-  display: flex;
-  justify-content: flex-end;
+.toefl-payment-history-item {
+  display: grid;
   gap: 8px;
-  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
-.kuota-side {
-  display: grid;
-  gap: 16px;
+.toefl-payment-history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.rule-list {
-  display: grid;
-  gap: 10px;
-  font-size: 0.82rem;
+.toefl-payment-history-heading time {
   color: var(--muted);
+  font-size: 0.875rem;
 }
 
-.rule-list p {
-  display: grid;
-  grid-template-columns: 28px 1fr;
-  gap: 6px;
+.toefl-payment-history-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--yellow-50);
+  color: var(--yellow-ink);
+  overflow-wrap: anywhere;
 }
 
-.rule-list strong {
-  color: var(--brand-700);
+.toefl-payment-history-message,
+.toefl-payment-history-error {
+  margin: 0;
 }
 
-.override-history {
-  display: grid;
-  gap: 5px;
-  font-size: 0.82rem;
+.toefl-payment-history-error {
+  color: var(--danger);
 }
 
-.override-history strong {
-  color: var(--brand-800);
-  text-transform: capitalize;
-}
-
-.override-history p,
-.override-history small {
-  color: var(--muted);
-}
-
-.kuota-pendaftar-panel {
+.toefl-payment-history-preview {
   margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
-.table-wrap-kuota-pendaftar {
-  margin-bottom: -22px;
+.toefl-payment-history-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.toefl-payment-history-preview iframe {
+  display: block;
+  width: 100%;
+  height: 65vh;
+  border: 0;
 }
 
 @media (max-width: 900px) {
-  .kuota-layout {
-    grid-template-columns: minmax(0, 1fr);
+  .toefl-manager-actions {
+    justify-content: flex-start;
   }
 
-  .kuota-side {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .toefl-manager-session-heading {
+    align-items: flex-start;
   }
 }
 
 @media (max-width: 600px) {
+  .toefl-manager-actions {
+    width: 100%;
+  }
 
-  .kuota-form-grid,
-  .kuota-side {
+  .toefl-manager-actions > .btn {
+    flex: 1 1 180px;
+    justify-content: center;
+  }
+
+  .toefl-manager-session-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toefl-manager-session-heading > .btn {
+    width: 100%;
+  }
+
+  .toolbar.toefl-manager-filter {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .kuota-form-grid .field-span-2 {
+  .toolbar.toefl-manager-filter .toolbar-search {
     grid-column: auto;
   }
 
-  .kuota-actions {
-    display: grid;
-  }
-
-  .kuota-actions .btn {
+  .toolbar.toefl-manager-filter > .input,
+  .toolbar.toefl-manager-filter > .btn {
     width: 100%;
   }
 }
