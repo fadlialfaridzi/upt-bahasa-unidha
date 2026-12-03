@@ -264,6 +264,7 @@ export const getJadwalById = async (req, res) => {
 
 export const daftarTes = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const jadwalId = parseId(req.body.id_sesi ?? req.body.jadwalId);
     if (!jadwalId) return res.status(400).json({ message: 'Sesi TOEFL wajib dipilih' });
     const jadwal = await prisma.sesi_toefl.findUnique({ where: { id_sesi: jadwalId } });
@@ -288,6 +289,7 @@ export const daftarTes = async (req, res) => {
     }
 
     const hasil = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id_pengguna FROM pengguna WHERE id_pengguna = ${req.user.id} FOR UPDATE`;
       // Kunci baris sesi agar pengecekan duplikasi & kuota bersifat atomik terhadap request paralel
       await tx.$queryRaw`SELECT id_sesi FROM sesi_toefl WHERE id_sesi = ${jadwalId} FOR UPDATE`;
 
@@ -298,6 +300,19 @@ export const daftarTes = async (req, res) => {
       if (existing) {
         return { duplicate: true, pendaftaran: existing };
       }
+
+      const inProgress = await tx.pendaftaran_toefl.findFirst({
+        where: {
+          id_pengguna: req.user.id,
+          status: { not: 'dibatalkan' },
+          sesi_toefl: {
+            is: { status: { notIn: ['selesai', 'dibatalkan'] } },
+          },
+        },
+        include: includePendaftaran,
+        orderBy: { tanggal_daftar: 'desc' },
+      });
+      if (inProgress) return { inProgress: true, pendaftaran: inProgress };
 
       const terdaftar = await tx.pendaftaran_toefl.count({
         where: { id_sesi: jadwalId, status: { not: 'dibatalkan' } },
@@ -355,7 +370,15 @@ export const daftarTes = async (req, res) => {
 
     if (hasil.duplicate) {
       return res.status(409).json({
+        code: 'TOEFL_ALREADY_REGISTERED',
         message: 'Anda sudah terdaftar di sesi ini',
+        data: serializePendaftaran(hasil.pendaftaran),
+      });
+    }
+    if (hasil.inProgress) {
+      return res.status(409).json({
+        code: 'TOEFL_REGISTRATION_IN_PROGRESS',
+        message: `Pendaftaran Anda pada sesi ${hasil.pendaftaran.sesi_toefl.nama_sesi} masih aktif. Selesaikan ujian tersebut sebelum mendaftar sesi lain.`,
         data: serializePendaftaran(hasil.pendaftaran),
       });
     }
@@ -374,6 +397,7 @@ export const daftarTes = async (req, res) => {
 
 export const getMyPendaftaran = async (req, res) => {
   try {
+    await tandaiSesiToeflSelesai();
     const pendaftaran = await prisma.pendaftaran_toefl.findMany({
       where: { id_pengguna: req.user.id },
       include: includePendaftaran,
