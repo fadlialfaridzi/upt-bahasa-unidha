@@ -17,6 +17,34 @@ const parseId = (raw) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
+const parseAuditDetail = (detail) => {
+  if (!detail) return {};
+  return JSON.parse(detail);
+};
+
+const resolveUploadFile = (filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return null;
+  const uploadsRoot = path.resolve('uploads');
+  const resolvedPath = path.resolve(filePath);
+  return resolvedPath.startsWith(uploadsRoot + path.sep) ? resolvedPath : null;
+};
+
+const getPembayaranPendaftaranToefl = (idPendaftaran) => prisma.pendaftaran_toefl.findUnique({
+  where: { id_pendaftaran: idPendaftaran },
+  select: {
+    tagihan: {
+      select: {
+        pembayaran: {
+          where: { id_cicilan: null },
+          select: { id_pembayaran: true, bukti_path: true },
+          orderBy: { tanggal_unggah: 'desc' },
+          take: 1,
+        },
+      },
+    },
+  },
+});
+
 const includePendaftaran = {
   pengguna: true,
   sesi_toefl: true,
@@ -403,9 +431,8 @@ export const getBuktiToefl = async (req, res) => {
     });
     const buktiPath = pendaftaran?.tagihan?.pembayaran?.[0]?.bukti_path;
     if (!buktiPath) return res.status(404).json({ message: 'Bukti pembayaran belum tersedia' });
-    const uploadsRoot = path.resolve('uploads');
-    const filePath = path.resolve(buktiPath);
-    if (!filePath.startsWith(uploadsRoot + path.sep) || !fs.existsSync(filePath)) {
+    const filePath = resolveUploadFile(buktiPath);
+    if (!filePath || !fs.existsSync(filePath)) {
       return res.status(404).json({ message: 'File bukti tidak ditemukan' });
     }
     res.setHeader('Cache-Control', 'private, no-store');
@@ -492,7 +519,7 @@ export const uploadBuktiToefl = async (req, res) => {
         aksi: 'unggah_bukti_toefl',
         entitas: 'pembayaran',
         idEntitas: result.id_pembayaran,
-        detail: { kode_tagihan: pendaftaran.tagihan.kode_tagihan },
+        detail: { kode_tagihan: pendaftaran.tagihan.kode_tagihan, bukti_path: buktiPath },
       });
       await tx.notifikasi.create({
         data: {
@@ -911,8 +938,13 @@ export const getKuotaToefl = async (req, res) => {
     await tandaiSesiToeflSelesai();
     const { status, q } = req.query;
     const where = {};
-    if (status && ['terbuka', 'menunggu_override', 'dijadwalkan', 'selesai', 'dibatalkan'].includes(status)) where.status = status;
-    if (q?.trim()) where.nama_sesi = { contains: q.trim(), mode: 'insensitive' };
+    if (status && ['terbuka', 'menunggu_override', 'ujian_dibuka', 'dijadwalkan', 'selesai', 'dibatalkan'].includes(status)) where.status = status;
+    if (q?.trim()) {
+      where.OR = [
+        { nama_sesi: { contains: q.trim(), mode: 'insensitive' } },
+        { ruang: { contains: q.trim(), mode: 'insensitive' } },
+      ];
+    }
     const sesi = await prisma.sesi_toefl.findMany({
       where,
       include: {
@@ -1005,12 +1037,132 @@ export const getPendaftarSesi = async (req, res) => {
     if (!id) return res.status(400).json({ message: 'ID sesi tidak valid' });
     const pendaftar = await prisma.pendaftaran_toefl.findMany({
       where: { id_sesi: id },
-      include: { pengguna: { select: { id_pengguna: true, nama_lengkap: true, nim: true, email: true, no_hp: true, program_studi: true } } },
+      select: {
+        id_pendaftaran: true,
+        tanggal_daftar: true,
+        status: true,
+        skor_toefl: true,
+        status_kelulusan: true,
+        status_kehadiran: true,
+        waktu_presensi: true,
+        pengguna: {
+          select: { nama_lengkap: true, nim: true, email: true, program_studi: true },
+        },
+        tagihan: {
+          select: {
+            kode_tagihan: true,
+            status: true,
+            total_tagihan: true,
+            pembayaran: {
+              select: { status: true, tanggal_unggah: true, tanggal_verifikasi: true },
+              orderBy: { tanggal_unggah: 'desc' },
+              take: 1,
+            },
+          },
+        },
+      },
       orderBy: { tanggal_daftar: 'asc' },
     });
     res.json({ data: pendaftar });
   } catch (error) {
     res.status(500).json({ message: 'Gagal mengambil daftar pendaftar sesi', error: error.message });
+  }
+};
+
+export const getRiwayatPembayaranToefl = async (req, res) => {
+  try {
+    const idPendaftaran = parseId(req.params.id);
+    if (!idPendaftaran) return res.status(400).json({ message: 'Pendaftaran TOEFL tidak valid' });
+
+    const pendaftaran = await getPembayaranPendaftaranToefl(idPendaftaran);
+    if (!pendaftaran) return res.status(404).json({ message: 'Pendaftaran TOEFL tidak ditemukan' });
+    const pembayaran = pendaftaran.tagihan?.pembayaran?.[0];
+    if (!pembayaran) return res.json({ data: [] });
+
+    const riwayat = await prisma.audit_log.findMany({
+      where: {
+        entitas: 'pembayaran',
+        id_entitas: String(pembayaran.id_pembayaran),
+        aksi: { in: ['unggah_bukti_toefl', 'tolak_pembayaran', 'verifikasi_pembayaran'] },
+      },
+      select: {
+        id_log: true,
+        aksi: true,
+        detail: true,
+        waktu: true,
+        pengguna: { select: { nama_lengkap: true } },
+      },
+      orderBy: [{ waktu: 'desc' }, { id_log: 'desc' }],
+    });
+    const latestUploadId = riwayat.find((item) => item.aksi === 'unggah_bukti_toefl')?.id_log;
+
+    res.json({
+      data: riwayat.map((item) => {
+        const detail = parseAuditDetail(item.detail);
+        const status = item.aksi === 'unggah_bukti_toefl'
+          ? 'menunggu'
+          : item.aksi === 'tolak_pembayaran' ? 'ditolak' : 'terverifikasi';
+        return {
+          id_riwayat: item.id_log,
+          status,
+          waktu: item.waktu,
+          catatan: detail.catatan || null,
+          nama_pelaku: item.pengguna?.nama_lengkap || null,
+          bukti_tersedia: item.aksi === 'unggah_bukti_toefl'
+            && (Boolean(detail.bukti_path) || (item.id_log === latestUploadId && Boolean(pembayaran.bukti_path))),
+        };
+      }),
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengambil riwayat pembayaran TOEFL', error: error.message });
+  }
+};
+
+export const getBuktiRiwayatPembayaranToefl = async (req, res) => {
+  try {
+    const idPendaftaran = parseId(req.params.id);
+    const idRiwayat = parseId(req.params.idLog);
+    if (!idPendaftaran || !idRiwayat) {
+      return res.status(400).json({ message: 'Pendaftaran atau riwayat pembayaran tidak valid' });
+    }
+
+    const pendaftaran = await getPembayaranPendaftaranToefl(idPendaftaran);
+    if (!pendaftaran) return res.status(404).json({ message: 'Pendaftaran TOEFL tidak ditemukan' });
+    const pembayaran = pendaftaran.tagihan?.pembayaran?.[0];
+    if (!pembayaran) return res.status(404).json({ message: 'Pembayaran TOEFL tidak ditemukan' });
+
+    const log = await prisma.audit_log.findFirst({
+      where: {
+        id_log: idRiwayat,
+        entitas: 'pembayaran',
+        id_entitas: String(pembayaran.id_pembayaran),
+        aksi: 'unggah_bukti_toefl',
+      },
+      select: { detail: true },
+    });
+    let buktiPath = parseAuditDetail(log?.detail).bukti_path;
+    if (log && !buktiPath) {
+      const latestUpload = await prisma.audit_log.findFirst({
+        where: {
+          entitas: 'pembayaran',
+          id_entitas: String(pembayaran.id_pembayaran),
+          aksi: 'unggah_bukti_toefl',
+        },
+        select: { id_log: true },
+        orderBy: [{ waktu: 'desc' }, { id_log: 'desc' }],
+      });
+      if (latestUpload?.id_log === idRiwayat) buktiPath = pembayaran.bukti_path;
+    }
+    const filePath = resolveUploadFile(buktiPath);
+    if (!filePath || !fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'Bukti pembayaran tidak ditemukan' });
+    }
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(filePath);
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal membuka bukti pembayaran', error: error.message });
   }
 };
 

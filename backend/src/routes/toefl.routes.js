@@ -5,7 +5,8 @@ import {
   uploadBuktiToefl, updateStatusPendaftaran,
   getBuktiToefl,
   getAllSesi, getSesiById, createSesi, updateSesi, rilisSesi, deleteSesi,
-  getKuotaToefl, updateKuotaSesi, getPendaftarSesi, rilisSesiDariKuota,
+  getKuotaToefl, updateKuotaSesi, getPendaftarSesi, getRiwayatPembayaranToefl,
+  getBuktiRiwayatPembayaranToefl, rilisSesiDariKuota,
   ajukanOverrideToefl, getDaftarOverrideToefl, putusanOverrideToefl,
 } from '../controllers/toefl.controller.js';
 import {
@@ -40,6 +41,8 @@ router.patch('/pendaftaran/:id/status', authenticate, authorizeAdmin, updateStat
 router.get('/kuota', authenticate, authorizeAdmin, getKuotaToefl);
 router.put('/sesi/:id/kuota', authenticate, authorizeAdmin, updateKuotaSesi);
 router.get('/sesi/:id/pendaftar', authenticate, authorizeAdmin, getPendaftarSesi);
+router.get('/pendaftaran/:id/riwayat-pembayaran', authenticate, authorizeAdmin, getRiwayatPembayaranToefl);
+router.get('/pendaftaran/:id/riwayat-pembayaran/:idLog/bukti', authenticate, authorizeAdmin, getBuktiRiwayatPembayaranToefl);
 router.post('/sesi/:id/rilis-kuota', authenticate, authorizeAdmin, rilisSesiDariKuota);
 router.post('/override', authenticate, authorizeRole('staf_upt'), ajukanOverrideToefl);
 
