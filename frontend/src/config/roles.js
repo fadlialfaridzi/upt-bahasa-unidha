@@ -129,7 +129,8 @@ export const DASHBOARDS = {
         label: 'TOEFL',
         icon: 'graduation',
         children: [
-          { label: 'Tes TOEFL', icon: 'graduation', path: '/dashboard/mahasiswa/toefl' },
+          { label: 'Tes TOEFL', icon: 'graduation', path: '/dashboard/mahasiswa/toefl', exact: true },
+          { label: 'Riwayat TOEFL', icon: 'history', path: '/dashboard/mahasiswa/toefl/riwayat' },
           { label: 'Absensi TOEFL', icon: 'qr', path: '/dashboard/mahasiswa/absensi-toefl' },
         ],
       },

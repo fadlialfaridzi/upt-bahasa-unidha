@@ -4252,6 +4252,127 @@ input {
   margin: 4px 0 0;
 }
 
+.toefl-history-list {
+  display: grid;
+  gap: 12px;
+}
+
+.toefl-history-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toefl-history-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.toefl-history-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.toefl-history-card-title {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.toefl-history-card-title h3 {
+  color: var(--brand-900);
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.toefl-history-card-title p {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.toefl-history-card-score {
+  display: grid;
+  gap: 2px;
+  min-width: 120px;
+  text-align: right;
+}
+
+.toefl-history-card-score span,
+.toefl-history-label {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.toefl-history-card-score strong {
+  color: var(--brand-900);
+  font-size: 1.3rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.toefl-history-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.toefl-history-card-footer > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toefl-history-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .toefl-history-actions {
+    width: 100%;
+  }
+
+  .toefl-history-actions .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .toefl-history-card {
+    padding: 14px;
+  }
+
+  .toefl-history-card-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .toefl-history-card-score {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .toefl-history-card-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .toefl-register-hero {
   min-height: 118px;
   display: grid;

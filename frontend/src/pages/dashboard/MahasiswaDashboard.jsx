@@ -61,6 +61,14 @@ function MahasiswaDashboard() {
       badgeClass: 'badge-accent',
     },
     {
+      icon: 'history',
+      title: 'Riwayat TOEFL',
+      text: 'Lihat sesi yang selesai, kehadiran, skor, dan sertifikat',
+      path: '/dashboard/mahasiswa/toefl/riwayat',
+      badge: 'Riwayat ujian',
+      badgeClass: 'badge-muted',
+    },
+    {
       icon: 'qr',
       title: 'Absensi TOEFL',
       text: 'Pindai QR absensi ujian TOEFL & pantau status kehadiran sesi Anda',
