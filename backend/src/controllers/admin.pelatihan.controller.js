@@ -326,7 +326,7 @@ export const getRingkasanAdmin = async (req, res) => {
       perhatian.push({
         jenis: 'toefl',
         layanan: 'toefl',
-        href: '/dashboard/admin/toefl/kuota',
+        href: '/dashboard/admin/toefl/sesi',
         pesan: `${toeflOverride.length} sesi TOEFL menunggu keputusan override kuota`,
       });
     }

@@ -20,6 +20,7 @@ export const OVERRIDE_STATUS_META = {
 // Catatan domain: `ujian_dibuka` adalah status pra-rilis (pendaftaran masih dibuka bersama `terbuka`),
 // sedangkan status pasca-rilis adalah `dijadwalkan` -> `selesai`.
 export const RELEASEABLE_SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka'];
+export const OVERRIDE_REQUESTABLE_SESI_STATUS = ['terbuka', 'ujian_dibuka'];
 
 /**
  * Mengambil informasi override terakhir yang benar-benar milik sesi terkait.

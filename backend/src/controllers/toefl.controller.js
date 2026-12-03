@@ -8,6 +8,7 @@ import fs from 'fs';
 const SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka', 'dijadwalkan', 'selesai', 'dibatalkan'];
 const EDITABLE_SESI_STATUS = ['terbuka', 'dijadwalkan', 'dibatalkan'];
 const RELEASEABLE_SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka'];
+const OVERRIDE_REQUESTABLE_SESI_STATUS = ['terbuka', 'ujian_dibuka'];
 const RELEASE_ALLOWED_ROLES = ['staf_upt', 'super_admin'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
@@ -1398,11 +1399,11 @@ export const ajukanOverrideToefl = async (req, res) => {
 
     const hasil = await prisma.$transaction(async (tx) => {
       // 1. Klaim dan ubah status sesi secara atomik.
-      // Hanya sesi berstatus "terbuka" yang bisa diklaim menjadi "menunggu_override".
+      // Sesi yang masih menerima pendaftaran bisa diklaim menjadi "menunggu_override".
       // Jika dua request bersamaan masuk, baris ini mengunci row di database (row-level lock)
       // sehingga request kedua akan mendapati count === 0 dan digagalkan.
       const klaimSesi = await tx.sesi_toefl.updateMany({
-        where: { id_sesi: idSesi, status: 'terbuka' },
+        where: { id_sesi: idSesi, status: { in: OVERRIDE_REQUESTABLE_SESI_STATUS } },
         data: { status: 'menunggu_override' },
       });
 
@@ -1424,7 +1425,8 @@ export const ajukanOverrideToefl = async (req, res) => {
           throw err;
         }
 
-        const err = new Error(`Override hanya dapat diajukan untuk sesi dengan status "terbuka" (status saat ini: "${sesiSaatIni.status}")`);
+        const statusDiizinkan = OVERRIDE_REQUESTABLE_SESI_STATUS.map((status) => `"${status}"`).join(' atau ');
+        const err = new Error(`Override hanya dapat diajukan untuk sesi dengan status ${statusDiizinkan} (status saat ini: "${sesiSaatIni.status}")`);
         err.statusCode = 400;
         throw err;
       }
