@@ -127,6 +127,12 @@ export const getRuangKelas = async (req, res, next) => {
           tanggal_daftar: true,
           nilai_pretest: true,
           nilai_akhir: true,
+          pre_raw_listening: true,
+          pre_raw_structure: true,
+          pre_raw_reading: true,
+          post_raw_listening: true,
+          post_raw_structure: true,
+          post_raw_reading: true,
           pengguna: {
             select: {
               nama_lengkap: true,
@@ -244,6 +250,12 @@ export const getRuangKelas = async (req, res, next) => {
                 kode_tagihan: d.tagihan?.kode_tagihan ?? null,
                 nilai_pretest: d.nilai_pretest !== null ? Number(d.nilai_pretest) : null,
                 nilai_akhir: d.nilai_akhir !== null ? Number(d.nilai_akhir) : null,
+                pre_raw_listening: d.pre_raw_listening ?? null,
+                pre_raw_structure: d.pre_raw_structure ?? null,
+                pre_raw_reading: d.pre_raw_reading ?? null,
+                post_raw_listening: d.post_raw_listening ?? null,
+                post_raw_structure: d.post_raw_structure ?? null,
+                post_raw_reading: d.post_raw_reading ?? null,
               };
             }),
       },

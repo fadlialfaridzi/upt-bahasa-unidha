@@ -12,6 +12,7 @@ import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
 import { BerkasMateri, FormUnggahMateri, KELOMPOK_EKS } from '../../../components/kelas/MateriKelas.jsx';
 import KuesionerKelas from '../../../components/kelas/KuesionerKelas.jsx';
 import NilaiKelas from '../../../components/kelas/NilaiKelas.jsx';
+import ModalEvaluasiPeserta from '../../../components/kelas/ModalEvaluasiPeserta.jsx';
 import {
   JENIS_PELATIHAN, STATUS_KELAS, STATUS_KEHADIRAN, STATUS_WAKTU, TIPE_KELAS, formatTanggal, statusEvaluasi,
 } from '../../../config/pelatihan.js';
@@ -526,6 +527,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
   const [pageSizePeserta, setPageSizePeserta] = useState(10);
   const [modalUnggahMateri, setModalUnggahMateri] = useState(false);
   const [modalRincianNilai, setModalRincianNilai] = useState(false);
+  const [evaluasiPeserta, setEvaluasiPeserta] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -1142,6 +1144,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                           {isAdminView && <th>Status &amp; Pembayaran</th>}
                           <th className="nowrap">Kehadiran</th>
                           <th className="num nowrap">Nilai Evaluasi</th>
+                          {kelola && kelas.status !== 'dibatalkan' && <th className="num nowrap">Aksi</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -1196,6 +1199,22 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                                   <span className="badge badge-muted">Belum dinilai</span>
                                 )}
                               </td>
+                              {kelola && kelas.status !== 'dibatalkan' && (
+                                <td className="num nowrap">
+                                  {terverifikasi ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-soft btn-sm"
+                                      onClick={() => setEvaluasiPeserta(p)}
+                                    >
+                                      <Icon name="clipboard" size={14} />{' '}
+                                      {p.nilai_pretest !== null || p.nilai_akhir !== null ? 'Ubah Evaluasi' : 'Evaluasi'}
+                                    </button>
+                                  ) : (
+                                    <span className="cell-sub">—</span>
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
@@ -1310,6 +1329,16 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
               : <>Berkas <strong>{hapus.item.nama_file}</strong> akan dihapus permanen dan tidak bisa diunduh peserta lagi.</>}
           </p>
         </Modal>
+      )}
+
+      {evaluasiPeserta && (
+        <ModalEvaluasiPeserta
+          peserta={evaluasiPeserta}
+          idKelas={kelas.id_kelas}
+          jenisPelatihan={kelas.jenis_pelatihan}
+          onTersimpan={load}
+          onClose={() => setEvaluasiPeserta(null)}
+        />
       )}
     </>
   );

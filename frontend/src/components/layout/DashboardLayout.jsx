@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { DASHBOARDS, ROLE_LABELS, dashboardKeyFor } from '../../config/roles.js';
 import { resolveNotificationIcon, resolveNotificationTarget } from '../../utils/notificationRoute.js';
 import Icon from '../ui/Icon.jsx';
+import ChatbotWidget from '../dashboard/ChatbotWidget.jsx';
 import api from '../../services/api.js';
 
 const initialsOf = (name = '') =>
@@ -357,6 +358,7 @@ function DashboardLayout() {
           <Outlet />
         </main>
       </div>
+      <ChatbotWidget user={user} />
     </div>
   );
 }

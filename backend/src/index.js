@@ -18,6 +18,7 @@ import materiRoutes from './routes/materi.routes.js';
 import ruangKelasRoutes from './routes/ruang-kelas.routes.js';
 import tagihanRoutes from './routes/tagihan.routes.js';
 import sertifikatRoutes from './routes/sertifikat.routes.js';
+import chatbotRoutes from './routes/chatbot.routes.js';
 import { tandaiSesiToeflSelesai } from './services/toefl-session-status.service.js';
 
 dotenv.config();
@@ -59,6 +60,7 @@ app.use('/api/materi', materiRoutes);
 app.use('/api/ruang-kelas', ruangKelasRoutes);
 app.use('/api/tagihan', tagihanRoutes);
 app.use('/api/sertifikat', sertifikatRoutes);
+app.use('/api/chatbot', chatbotRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
