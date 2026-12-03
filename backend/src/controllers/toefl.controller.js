@@ -72,7 +72,11 @@ const serializePendaftaran = (item) => {
     : null;
   return {
     id_pendaftaran: item.id_pendaftaran,
+    id_sertifikat: item.id_sertifikat,
     status: item.status,
+    status_kehadiran: item.status_kehadiran,
+    skor_toefl: item.skor_toefl == null ? null : Number(item.skor_toefl),
+    status_kelulusan: item.status_kelulusan,
     tanggal_daftar: item.tanggal_daftar,
     pengguna: item.pengguna,
     sesi,

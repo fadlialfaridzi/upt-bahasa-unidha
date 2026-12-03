@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
@@ -204,10 +204,14 @@ function LembarSertifikatPelatihan({ detail, qrDataUrl }) {
 }
 
 export default function MahasiswaSertifikatPage() {
+  const [searchParams] = useSearchParams();
+  const pendaftaranFilter = searchParams.get('pendaftaran');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-  const [filterLayanan, setFilterLayanan] = useState('semua');
+  const [filterLayanan, setFilterLayanan] = useState(() => (
+    pendaftaranFilter ? 'TOEFL' : 'semua'
+  ));
 
   // Preview PDF Resmi TOEFL (server-side generator Issue #123)
   const [pdfPreview, setPdfPreview] = useState(null);
@@ -234,6 +238,10 @@ export default function MahasiswaSertifikatPage() {
   useEffect(() => {
     loadDaftar();
   }, [loadDaftar]);
+
+  useEffect(() => {
+    setFilterLayanan(pendaftaranFilter ? 'TOEFL' : 'semua');
+  }, [pendaftaranFilter]);
 
   // Bersihkan object URL PDF saat modal ditutup atau komponen unmount
   useEffect(() => {
@@ -365,8 +373,11 @@ export default function MahasiswaSertifikatPage() {
   }), [items]);
 
   const tampil = useMemo(
-    () => items.filter((item) => filterLayanan === 'semua' || item.jenis_layanan === filterLayanan),
-    [items, filterLayanan],
+    () => items.filter((item) => (
+      (filterLayanan === 'semua' || item.jenis_layanan === filterLayanan)
+      && (!pendaftaranFilter || String(item.id_pendaftaran) === pendaftaranFilter)
+    )),
+    [items, filterLayanan, pendaftaranFilter],
   );
 
   const validasiPathPelatihan = previewPelatihan?.qr_validasi?.kode_verifikasi
@@ -395,7 +406,7 @@ export default function MahasiswaSertifikatPage() {
         }
       />
 
-      {!loading && !errorMsg && items.length > 0 && (
+      {!loading && !errorMsg && items.length > 0 && !pendaftaranFilter && (
         <div
           className="summary-row"
           style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 18 }}
@@ -418,7 +429,7 @@ export default function MahasiswaSertifikatPage() {
             </p>
           </div>
 
-          {!loading && !errorMsg && items.length > 0 && (
+          {!loading && !errorMsg && items.length > 0 && !pendaftaranFilter && (
             <div className="preset-group" role="tablist" aria-label="Filter jenis layanan">
               {FILTER_LAYANAN.map((tab) => (
                 <button
@@ -433,6 +444,11 @@ export default function MahasiswaSertifikatPage() {
                 </button>
               ))}
             </div>
+          )}
+          {pendaftaranFilter && (
+            <Link to="/dashboard/mahasiswa/sertifikat" className="btn btn-outline btn-sm">
+              Semua sertifikat
+            </Link>
           )}
         </header>
 
@@ -449,8 +465,10 @@ export default function MahasiswaSertifikatPage() {
           ) : items.length === 0 ? (
             <EmptyState
               icon="award"
-              title="Belum ada sertifikat diterbitkan"
-              text="Sertifikat digital Anda akan tampil di sini setelah diterbitkan oleh UPT Bahasa UNIDHA untuk tes TOEFL atau kelas pelatihan yang Anda ikuti."
+              title={pendaftaranFilter ? 'Sertifikat belum tersedia' : 'Belum ada sertifikat diterbitkan'}
+              text={pendaftaranFilter
+                ? 'Sertifikat untuk pendaftaran TOEFL ini belum diterbitkan.'
+                : 'Sertifikat digital Anda akan tampil di sini setelah diterbitkan oleh UPT Bahasa UNIDHA untuk tes TOEFL atau kelas pelatihan yang Anda ikuti.'}
               action={
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
                   <Link to="/dashboard/mahasiswa/toefl" className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
@@ -465,8 +483,10 @@ export default function MahasiswaSertifikatPage() {
           ) : tampil.length === 0 ? (
             <EmptyState
               icon="award"
-              title={`Belum ada sertifikat ${filterLayanan}`}
-              text="Pilih filter lain untuk melihat seluruh sertifikat Anda."
+              title={pendaftaranFilter ? 'Sertifikat belum tersedia' : `Belum ada sertifikat ${filterLayanan}`}
+              text={pendaftaranFilter
+                ? 'Sertifikat untuk pendaftaran TOEFL ini belum diterbitkan.'
+                : 'Pilih filter lain untuk melihat seluruh sertifikat Anda.'}
             />
           ) : (
             <>
