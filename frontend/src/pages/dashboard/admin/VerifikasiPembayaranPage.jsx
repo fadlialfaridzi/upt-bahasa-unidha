@@ -1,5 +1,6 @@
 // Validasi pembayaran (admin) - #67
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
@@ -19,9 +20,14 @@ const LAYANAN = { pelatihan: 'Pelatihan', toefl: 'TOEFL', penerjemahan: 'Penerje
 const waktu = (iso) =>
   iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 
-function VerifikasiPembayaranPage({ jenisLayanan = null }) {
+function VerifikasiPembayaranPage() {
   const [status, setStatus] = useState('menunggu');
-  const [filterLayanan, setFilterLayanan] = useState('semua');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const layananQuery = searchParams.get('jenis_layanan');
+  const filterAwal = ['pelatihan', 'toefl', 'penerjemahan'].includes(layananQuery)
+    ? layananQuery
+    : 'semua';
+  const [filterLayanan, setFilterLayanan] = useState(filterAwal);
   const [bulan, setBulan] = useState('');
   const [q, setQ] = useState('');
   const [list, setList] = useState([]);
@@ -34,15 +40,19 @@ function VerifikasiPembayaranPage({ jenisLayanan = null }) {
   const [tinjau, setTinjau] = useState(null);
   const [unduhBusy, setUnduhBusy] = useState(false);
 
-  // Reset filter lokal saat admin berpindah antara halaman TOEFL vs Tagihan umum
   useEffect(() => {
-    setFilterLayanan('semua');
-    setBulan('');
-    setQ('');
-    setPage(1);
-  }, [jenisLayanan]);
+    setFilterLayanan(filterAwal);
+  }, [filterAwal]);
 
-  const layananAktif = jenisLayanan || (filterLayanan !== 'semua' ? filterLayanan : undefined);
+  const layananAktif = filterLayanan !== 'semua' ? filterLayanan : undefined;
+
+  const ubahFilterLayanan = (layanan) => {
+    setFilterLayanan(layanan);
+    const params = new URLSearchParams(searchParams);
+    if (layanan === 'semua') params.delete('jenis_layanan');
+    else params.set('jenis_layanan', layanan);
+    setSearchParams(params, { replace: true });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,11 +124,9 @@ function VerifikasiPembayaranPage({ jenisLayanan = null }) {
   return (
     <>
       <PageHeader
-        eyebrow={jenisLayanan === 'toefl' ? 'TOEFL / Pembayaran' : 'Tagihan & pembayaran'}
-        title={jenisLayanan === 'toefl' ? 'Validasi Pembayaran TOEFL' : 'Verifikasi pembayaran'}
-        subtitle={jenisLayanan === 'toefl'
-          ? 'Tinjau bukti transfer peserta TOEFL, lalu verifikasi atau tolak dengan alasan yang jelas.'
-          : 'Periksa bukti transfer peserta, lalu terima atau tolak dengan alasan.'}
+        eyebrow="Tagihan & pembayaran"
+        title="Verifikasi pembayaran"
+        subtitle="Periksa bukti transfer peserta, lalu terima atau tolak dengan alasan."
         action={
           <button type="button" className="btn btn-outline btn-sm" onClick={unduhRekapPdf} disabled={unduhBusy}>
             <Icon name="download" size={16} /> {unduhBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap (PDF)'}
@@ -173,30 +181,24 @@ function VerifikasiPembayaranPage({ jenisLayanan = null }) {
               type="search"
               className="input"
               style={{ height: 40, fontSize: '0.88rem' }}
-              placeholder={
-                jenisLayanan === 'toefl'
-                  ? 'Cari nama peserta, NIM, sesi TOEFL, atau kode tagihan...'
-                  : 'Cari nama peserta, NIM, kelas/layanan, atau kode tagihan...'
-              }
+              placeholder="Cari nama peserta, NIM, kelas/layanan, atau kode tagihan..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
               aria-label="Cari pembayaran"
             />
           </div>
-          {!jenisLayanan && (
-            <select
-              className="input input-plain select"
-              style={{ width: 175, height: 40, fontSize: '0.88rem' }}
-              value={filterLayanan}
-              onChange={(e) => setFilterLayanan(e.target.value)}
-              aria-label="Filter jenis layanan"
-            >
-              <option value="semua">Semua layanan</option>
-              <option value="pelatihan">Pelatihan</option>
-              <option value="toefl">TOEFL</option>
-              <option value="penerjemahan">Penerjemahan</option>
-            </select>
-          )}
+          <select
+            className="input input-plain select"
+            style={{ width: 175, height: 40, fontSize: '0.88rem' }}
+            value={filterLayanan}
+            onChange={(e) => ubahFilterLayanan(e.target.value)}
+            aria-label="Filter jenis layanan"
+          >
+            <option value="semua">Semua layanan</option>
+            <option value="pelatihan">Pelatihan</option>
+            <option value="toefl">TOEFL</option>
+            <option value="penerjemahan">Penerjemahan</option>
+          </select>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <input
               type="month"
@@ -233,10 +235,10 @@ function VerifikasiPembayaranPage({ jenisLayanan = null }) {
             title={q || filterLayanan !== 'semua'
               ? 'Tidak ada yang cocok'
               : status === 'menunggu'
-                ? `Tidak ada bukti ${jenisLayanan === 'toefl' ? 'TOEFL ' : ''}yang menunggu`
+                ? 'Tidak ada bukti yang menunggu'
                 : 'Belum ada data'}
             text={status === 'menunggu' && !q && filterLayanan === 'semua'
-              ? `Bukti pembayaran${jenisLayanan === 'toefl' ? ' TOEFL' : ''} yang diunggah peserta akan muncul di sini.`
+              ? 'Bukti pembayaran yang diunggah peserta akan muncul di sini.'
               : 'Coba ubah kata kunci pencarian atau filter layanan.'}
           />
         ) : (

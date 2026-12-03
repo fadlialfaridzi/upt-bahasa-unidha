@@ -31,7 +31,7 @@ export function resolveNotificationTarget(item, role) {
 
   // Notifikasi pembayaran TOEFL
   if (jenis === 'pembayaran_toefl') {
-    return isAdmin ? '/dashboard/admin/toefl/pembayaran' : '/dashboard/mahasiswa/toefl?mode=lanjut';
+    return isAdmin ? '/dashboard/admin/pembayaran?jenis_layanan=toefl' : '/dashboard/mahasiswa/toefl?mode=lanjut';
   }
 
   if (jenis === 'jadwal_toefl') {

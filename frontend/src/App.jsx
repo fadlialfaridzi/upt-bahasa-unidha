@@ -90,7 +90,7 @@ function App() {
             <Route path="admin/kelas/:idKelas/presensi/:idPertemuan" element={<RoleRoute dashboard="admin"><PresensiPertemuanPage /></RoleRoute>} />
             <Route path="admin/toefl/pendaftar" element={<RoleRoute dashboard="admin"><ManajemenPendaftarToeflPage /></RoleRoute>} />
             <Route path="admin/toefl/kuota" element={<Navigate replace to="/dashboard/admin/toefl/pendaftar" />} />
-            <Route path="admin/toefl/pembayaran" element={<RoleRoute dashboard="admin"><VerifikasiPembayaranPage jenisLayanan="toefl" /></RoleRoute>} />
+            <Route path="admin/toefl/pembayaran" element={<Navigate replace to="/dashboard/admin/pembayaran?jenis_layanan=toefl" />} />
             <Route path="admin/toefl/sesi" element={<RoleRoute dashboard="admin"><ToeflSesiPage /></RoleRoute>} />
             <Route path="admin/toefl/sesi/tambah" element={<RoleRoute dashboard="admin"><ToeflSesiFormPage /></RoleRoute>} />
             <Route path="admin/toefl/sesi/:id/edit" element={<RoleRoute dashboard="admin"><ToeflSesiFormPage /></RoleRoute>} />
