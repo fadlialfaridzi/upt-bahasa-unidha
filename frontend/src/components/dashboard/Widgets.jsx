@@ -35,9 +35,9 @@ export function TempNotice() {
   );
 }
 
-export function StatGrid({ items }) {
+export function StatGrid({ items, className = '' }) {
   return (
-    <div className="stat-grid">
+    <div className={`stat-grid ${className}`.trim()}>
       {items.map((s) => (
         <div className="stat-card" key={s.label}>
           <div className="stat-top">

@@ -31,6 +31,7 @@ import MahasiswaTerjemahanPage from './pages/dashboard/mahasiswa/MahasiswaTerjem
 import TagihanToeflPage from './pages/dashboard/mahasiswa/TagihanToeflPage.jsx';
 import MahasiswaAbsensiToeflPage from './pages/dashboard/mahasiswa/MahasiswaAbsensiToeflPage.jsx';
 import MahasiswaRiwayatToeflPage from './pages/dashboard/mahasiswa/MahasiswaRiwayatToeflPage.jsx';
+import MahasiswaPindahJadwalToeflPage from './pages/dashboard/mahasiswa/MahasiswaPindahJadwalToeflPage.jsx';
 import MahasiswaSertifikatPage from './pages/dashboard/mahasiswa/MahasiswaSertifikatPage.jsx';
 import TagihanSayaPage from './pages/dashboard/mahasiswa/TagihanSayaPage.jsx';
 import MahasiswaKelasSayaPage from './pages/dashboard/mahasiswa/MahasiswaKelasSayaPage.jsx';
@@ -124,6 +125,7 @@ function App() {
             <Route path="mahasiswa/terjemahan/ajukan" element={<RoleRoute dashboard="mahasiswa"><TerjemahanPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl/tagihan" element={<Navigate to="/dashboard/mahasiswa/tagihan?layanan=toefl" replace />} />
             <Route path="mahasiswa/toefl/riwayat" element={<RoleRoute dashboard="mahasiswa"><MahasiswaRiwayatToeflPage /></RoleRoute>} />
+            <Route path="mahasiswa/toefl/pindah-jadwal" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPindahJadwalToeflPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl" element={<RoleRoute dashboard="mahasiswa"><ToeflDaftarPage /></RoleRoute>} />
             <Route path="mahasiswa/absensi-toefl" element={<RoleRoute dashboard="mahasiswa"><MahasiswaAbsensiToeflPage /></RoleRoute>} />
             <Route path="mahasiswa/sertifikat" element={<RoleRoute dashboard="mahasiswa"><MahasiswaSertifikatPage /></RoleRoute>} />

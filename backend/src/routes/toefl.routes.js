@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getAllJadwal, getJadwalById, daftarTes, getMyPendaftaran,
+  getMyPengajuanPindahJadwalToefl, ajukanPindahJadwalToefl,
   getTagihanToeflPeserta,
   uploadBuktiToefl, updateStatusPendaftaran,
   getBuktiToefl,
@@ -30,6 +31,8 @@ router.get('/jadwal/:id', getJadwalById);
 // User - butuh login
 router.post('/daftar', authenticate, daftarTes);
 router.get('/my-pendaftaran', authenticate, getMyPendaftaran);
+router.get('/pindah-jadwal/saya', authenticate, getMyPengajuanPindahJadwalToefl);
+router.post('/pendaftaran/:id/pindah-jadwal', authenticate, ajukanPindahJadwalToefl);
 router.get('/tagihan', authenticate, getTagihanToeflPeserta);
 router.post('/pembayaran/upload', authenticate, uploadBukti.single('bukti'), uploadBuktiToefl);
 router.get('/pendaftaran/:id/bukti', authenticate, getBuktiToefl);
