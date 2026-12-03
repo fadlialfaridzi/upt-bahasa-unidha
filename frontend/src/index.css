@@ -4241,6 +4241,17 @@ input {
   padding-bottom: 24px;
 }
 
+.toefl-registration-lock {
+  margin: 16px 0;
+  border: 1px solid #eadf96;
+  background: var(--yellow-50);
+  color: var(--yellow-ink);
+}
+
+.toefl-registration-lock p {
+  margin: 4px 0 0;
+}
+
 .toefl-register-hero {
   min-height: 118px;
   display: grid;

@@ -29,6 +29,14 @@ const formatWaktu = (value) => value
   ? String(value).slice(11, 16)
   : '-';
 
+const isSesiBelumSelesai = (pendaftaran) => !['selesai', 'dibatalkan'].includes(pendaftaran?.sesi?.status);
+
+const getStepPendaftaran = (item) => {
+  if (item.status === 'terverifikasi') return 6;
+  if (item.tagihan?.pembayaran?.status === 'menunggu') return 5;
+  return 4;
+};
+
 const getBuktiUrl = (buktiPath) => {
   return buktiPath ? '' : '';
 };
@@ -65,13 +73,14 @@ function ToeflDaftarPage() {
   const [buktiPreview, setBuktiPreview] = useState(false);
   const [activeRegistration, setActiveRegistration] = useState(null);
   const [registeredSessionIds, setRegisteredSessionIds] = useState([]);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let active = true;
     Promise.all([
       api.get('/auth/profile'),
       api.get('/toefl/jadwal'),
-      api.get('/toefl/my-pendaftaran').catch(() => ({ data: { data: [] } })),
+      api.get('/toefl/my-pendaftaran'),
     ]).then(([profileRes, sessionRes, registrationRes]) => {
       if (!active) return;
       const p = profileRes.data.data;
@@ -83,33 +92,27 @@ function ToeflDaftarPage() {
         email: p.email || '',
       });
       setSessions(sessionRes.data.data || []);
-      const aktifList = (registrationRes.data.data || []).filter((item) => item.status !== 'dibatalkan');
+      const semuaPendaftaran = registrationRes.data.data || [];
+      const aktifList = semuaPendaftaran.filter((item) => item.status !== 'dibatalkan');
       setRegisteredSessionIds(aktifList.map((item) => item.sesi?.id_sesi).filter(Boolean));
-      const owned = aktifList.find((item) =>
-        !jadwalId || item.sesi.id_sesi === Number(jadwalId)
-      );
-      setActiveRegistration(owned || null);
-
       const resumeMode = searchParams.get('mode') === 'lanjut';
-      const newMode = searchParams.get('mode') === 'baru';
+      const registrationInProgress = aktifList.find(isSesiBelumSelesai);
+      const registrationToShow = registrationInProgress
+        || (resumeMode ? aktifList[0] : null)
+        || (jadwalId ? aktifList.find((item) => item.sesi?.id_sesi === Number(jadwalId)) : null);
 
-      if (owned && resumeMode) {
-        setPendaftaran(owned);
-        setSelectedId(owned.sesi.id_sesi);
-        setSelected(owned.sesi);
-        const buktiPath = owned.tagihan?.pembayaran?.bukti_path;
-        if (buktiPath) setFilePreviewUrl(getBuktiUrlByPendaftaran(owned.id_pendaftaran));
-        const paymentStatus = owned.tagihan?.pembayaran?.status;
-        if (owned.status === 'terverifikasi') setStep(6);
-        else if (paymentStatus === 'menunggu') setStep(5);
-        else setStep(4);
-      } else if (newMode) {
-        setPendaftaran(null);
-        setSelectedId(null);
-        setSelected(null);
-        setActiveRegistration(null);
-        setStep(1);
+      setActiveRegistration(registrationInProgress || null);
+      if (registrationToShow) {
+        setPendaftaran(registrationToShow);
+        setSelectedId(registrationToShow.sesi?.id_sesi || null);
+        setSelected(registrationToShow.sesi || null);
+        const buktiPath = registrationToShow.tagihan?.pembayaran?.bukti_path;
+        if (buktiPath) setFilePreviewUrl(getBuktiUrlByPendaftaran(registrationToShow.id_pendaftaran));
+        setStep(getStepPendaftaran(registrationToShow));
       } else if (jadwalId) {
+        setPendaftaran(null);
+        setSelectedId(Number(jadwalId));
+        setSelected(null);
         setStep(2);
       } else {
         setPendaftaran(null);
@@ -117,6 +120,11 @@ function ToeflDaftarPage() {
         setSelected(null);
         setStep(1);
       }
+    }).catch((error) => {
+      if (!active) return;
+      const message = error.response?.data?.message || 'Gagal memuat data pendaftaran TOEFL. Coba muat ulang halaman.';
+      setLoadError(message);
+      toast.error(message);
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -191,6 +199,10 @@ function ToeflDaftarPage() {
   }, [filePreviewUrl]);
 
   const goNext = async () => {
+    if (activeRegistration) {
+      toast.error('Selesaikan sesi TOEFL yang sedang berjalan sebelum mendaftar sesi lain.');
+      return;
+    }
     if (step === 1) {
       if (!profile.nama_lengkap.trim() || profile.nama_lengkap.trim().length < 3) {
         toast.error('Nama lengkap minimal 3 karakter');
@@ -226,7 +238,7 @@ function ToeflDaftarPage() {
   };
 
   const createRegistration = async () => {
-    if (!selectedId || submitting) return;
+    if (!selectedId || submitting || activeRegistration) return;
     setSubmitting(true);
     try {
       const res = await api.post('/toefl/daftar', {
@@ -234,12 +246,17 @@ function ToeflDaftarPage() {
         data_peserta: profile,
       });
       setPendaftaran(res.data.data);
+      setActiveRegistration(res.data.data);
       setStep(4);
       toast.success(res.data.message);
     } catch (err) {
       if (err.response?.status === 409 && err.response?.data?.data) {
-        setPendaftaran(err.response.data.data);
-        setStep(4);
+        const existingRegistration = err.response.data.data;
+        setPendaftaran(existingRegistration);
+        setActiveRegistration(existingRegistration);
+        setSelectedId(existingRegistration.sesi?.id_sesi || null);
+        setSelected(existingRegistration.sesi || null);
+        setStep(getStepPendaftaran(existingRegistration));
       }
       toast.error(err.response?.data?.message || 'Gagal membuat pendaftaran');
     } finally {
@@ -351,6 +368,23 @@ function ToeflDaftarPage() {
   const buktiDitolak = pendaftaran?.tagihan?.pembayaran?.status === 'ditolak';
 
   if (loading) return <div className="toefl-register-page"><p className="table-message">Memuat pendaftaran TOEFL...</p></div>;
+  if (loadError) {
+    return (
+      <div className="toefl-register-page">
+        <section className="panel toefl-register-main">
+          <div className="panel-body">
+            <div className="alert alert-danger" role="alert">
+              <Icon name="alert" size={18} />
+              <span>{loadError}</span>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+              Muat ulang
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="toefl-register-page">
@@ -359,6 +393,19 @@ function ToeflDaftarPage() {
         <h1>Pendaftaran Ujian TOEFL ITP</h1>
         <span>UPT Bahasa Universitas Dharma Andalas</span>
       </section>
+
+      {activeRegistration && (
+        <div className="alert alert-warning toefl-registration-lock" role="status">
+          <Icon name="lock" size={18} />
+          <div>
+            <strong>Pendaftaran sesi lain dikunci</strong>
+            <p>
+              Anda masih terdaftar pada {activeRegistration.sesi?.nama_sesi || 'sesi TOEFL'}.
+              Pendaftaran baru tersedia setelah sesi ujian tersebut selesai.
+            </p>
+          </div>
+        </div>
+      )}
 
       <nav className="toefl-stepper" aria-label="Tahapan pendaftaran">
         {STEPS.map((label, index) => {
@@ -626,9 +673,6 @@ function ToeflDaftarPage() {
               <Link to="/dashboard/mahasiswa/absensi-toefl" className="btn btn-soft btn-block exam-screen-actions" style={{ textDecoration: 'none' }}>
                 <Icon name="qr" size={17} /> Absensi QR Ujian TOEFL
               </Link>
-              <button type="button" className="btn btn-outline btn-block exam-screen-actions" onClick={() => navigate('/dashboard/mahasiswa/toefl?mode=baru')}>
-                Daftar Ujian Baru
-              </button>
             </div>
           </section>
           <aside className="toefl-register-side">
