@@ -1563,8 +1563,15 @@ input {
 }
 
 .summary-item {
-  border-left: 3px solid var(--brand-700);
-  padding: 2px 0 2px 14px;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .summary-item strong {
@@ -3884,6 +3891,10 @@ input {
 
   .summary-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table-wrap {
+    contain: paint;
   }
 }
 
