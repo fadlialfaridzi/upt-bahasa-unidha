@@ -6,8 +6,80 @@ const router = Router();
 
 router.use(authenticate);
 
+const fmtRp = (n) => `Rp${Number(n || 0).toLocaleString('id-ID')}`;
+const fmtTgl = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+
+async function sinkronNotifikasiAngsuran(idPengguna) {
+  const sekarang = new Date();
+  const batasPengingat = new Date(sekarang.getTime() + 7 * 86400000);
+
+  const cicilanJatuhTempo = await prisma.cicilan.findMany({
+    where: {
+      status: 'menunggu_pembayaran',
+      jatuh_tempo: { lte: batasPengingat },
+      skema_angsuran: {
+        status: 'disetujui',
+        tagihan: {
+          status: { notIn: ['lunas', 'dibatalkan', 'kedaluwarsa'] },
+          pendaftaran_pelatihan: { id_pengguna: idPengguna },
+        },
+      },
+    },
+    include: {
+      skema_angsuran: {
+        select: {
+          jumlah_cicilan: true,
+          tagihan: {
+            select: {
+              kode_tagihan: true,
+              pendaftaran_pelatihan: {
+                select: { kelas_pelatihan: { select: { nama_kelas: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (cicilanJatuhTempo.length === 0) return;
+
+  const jenisList = cicilanJatuhTempo.map((c) => `angsuran:${c.id_cicilan}`);
+  const sudahAda = await prisma.notifikasi.findMany({
+    where: { id_pengguna: idPengguna, jenis: { in: jenisList } },
+    select: { jenis: true },
+  });
+  const adaSet = new Set(sudahAda.map((n) => n.jenis));
+
+  const hariIni = new Date(sekarang.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+  const baru = cicilanJatuhTempo
+    .filter((c) => !adaSet.has(`angsuran:${c.id_cicilan}`))
+    .map((c) => {
+      const tglTempo = new Date(new Date(c.jatuh_tempo).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+      const terlambat = tglTempo < hariIni;
+      const namaKelas = c.skema_angsuran.tagihan.pendaftaran_pelatihan?.kelas_pelatihan?.nama_kelas || 'Pelatihan';
+      const kode = c.kode_tagihan_termin || c.skema_angsuran.tagihan.kode_tagihan;
+      const judul = terlambat ? 'Angsuran melewati jatuh tempo' : 'Pengingat jatuh tempo angsuran';
+      const pesan = terlambat
+        ? `Cicilan ke-${c.cicilan_ke}/${c.skema_angsuran.jumlah_cicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} melewati jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`
+        : `Cicilan ke-${c.cicilan_ke}/${c.skema_angsuran.jumlah_cicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`;
+
+      return {
+        id_pengguna: idPengguna,
+        jenis: `angsuran:${c.id_cicilan}`,
+        judul,
+        pesan: pesan.slice(0, 255),
+      };
+    });
+
+  if (baru.length > 0) {
+    await prisma.notifikasi.createMany({ data: baru });
+  }
+}
+
 router.get('/', async (req, res) => {
   try {
+    await sinkronNotifikasiAngsuran(req.user.id);
     const data = await prisma.notifikasi.findMany({
       where: { id_pengguna: req.user.id },
       orderBy: { waktu: 'desc' },

@@ -1,0 +1,157 @@
+const ROLE_PANDUAN = {
+  peserta: 'Pengguna adalah Peserta/Mahasiswa. Bantu seputar pendaftaran pelatihan bahasa, presensi QR & batas kehadiran 75% (EWS), tes TOEFL (jadwal, pindah jadwal, absensi QR, riwayat), jasa penerjemahan, tagihan & angsuran/cicilan bank, serta sertifikat.',
+  pengajar: 'Pengguna adalah Dosen/Pengajar. Bantu seputar pengelolaan kelas, posting pengumuman & materi, sesi presensi QR, input nilai evaluasi (pre-test & post-test/TOEFL raw score), kuesioner evaluasi pengajar, dan tugas penerjemahan.',
+  staf_upt: 'Pengguna adalah Staf UPT Bahasa (Admin). Bantu seputar verifikasi pembayaran & cicilan, manajemen kelas pelatihan, sesi TOEFL, penjadwalan dosen, penerjemahan, sertifikat, dan pemantauan operasional.',
+  super_admin: 'Pengguna adalah Super Admin. Bantu seputar pemantauan operasional menyeluruh, manajemen pengguna, override kuota TOEFL, dan evaluasi sistem UPT Bahasa.',
+};
+
+function buatSystemPrompt(user) {
+  const role = user?.role || 'peserta';
+  const panduanRole = ROLE_PANDUAN[role] || ROLE_PANDUAN.peserta;
+  return [
+    'Anda adalah Asisten AI resmi Sistem Informasi UPT Bahasa Universitas Dharma Andalas (UNIDHA).',
+    'Jawablah dengan bahasa Indonesia yang ramah, ringkas, jelas, dan terstruktur.',
+    panduanRole,
+    'Jika pertanyaan di luar sistem atau membutuhkan tindakan admin/keuangan sensitif, arahkan pengguna ke menu terkait di dashboard atau Staf UPT Bahasa.',
+  ].join(' ');
+}
+
+function ekstrakDariJson(data) {
+  const choice = data?.choices?.[0];
+  return (
+    choice?.message?.content
+    || choice?.delta?.content
+    || choice?.text
+    || ''
+  );
+}
+
+function ekstrakDariSse(rawText) {
+  let hasil = '';
+  let model = null;
+  let errorMsg = null;
+
+  for (const line of rawText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) continue;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const chunk = JSON.parse(payload);
+      if (chunk?.error?.message) {
+        errorMsg = chunk.error.message;
+        continue;
+      }
+      if (!model && chunk?.model) model = chunk.model;
+      const piece = chunk?.choices?.[0]?.delta?.content ?? chunk?.choices?.[0]?.message?.content ?? '';
+      if (typeof piece === 'string') hasil += piece;
+    } catch {
+      // abaikan baris chunk yang tidak valid
+    }
+  }
+
+  return { reply: hasil.trim(), model, errorMsg };
+}
+
+export const kirimPesanChatbot = async (req, res) => {
+  const apiKey = process.env.NINE_ROUTER_API_KEY;
+  const baseUrl = (process.env.NINE_ROUTER_BASE_URL || 'http://43.134.64.120:20128/v1').replace(/\/+$/, '');
+  const model = process.env.NINE_ROUTER_MODEL || 'Deepseek-prod/deepseek-v4-pro';
+
+  if (!apiKey) {
+    return res.status(503).json({
+      message: 'Layanan AI Chatbot belum dikonfigurasi (NINE_ROUTER_API_KEY kosong)',
+    });
+  }
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    return res.status(400).json({ message: 'Pesan percakapan tidak boleh kosong' });
+  }
+
+  const sanitized = rawMessages
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-12)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim().slice(0, 2000),
+    }));
+
+  if (sanitized.length === 0 || sanitized[sanitized.length - 1].role !== 'user') {
+    return res.status(400).json({ message: 'Pesan terakhir harus berasal dari pengguna' });
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+  try {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          { role: 'system', content: buatSystemPrompt(req.user) },
+          ...sanitized,
+        ],
+        temperature: 0.6,
+        max_tokens: 1024,
+      }),
+      signal: controller.signal,
+    });
+
+    const rawText = await response.text();
+    let parsedJson = null;
+    if (rawText.trim().startsWith('{')) {
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        parsedJson = null;
+      }
+    }
+
+    if (!response.ok) {
+      const detail = parsedJson?.error?.message || parsedJson?.message || `HTTP ${response.status}`;
+      return res.status(502).json({
+        message: `Gagal mendapatkan respons dari 9Router: ${detail}`,
+      });
+    }
+
+    let reply = '';
+    let usedModel = parsedJson?.model || model;
+
+    if (parsedJson) {
+      reply = String(ekstrakDariJson(parsedJson)).trim();
+    } else if (rawText.includes('data:')) {
+      const sse = ekstrakDariSse(rawText);
+      if (sse.errorMsg && !sse.reply) {
+        return res.status(502).json({ message: `Gagal mendapatkan respons dari 9Router: ${sse.errorMsg}` });
+      }
+      reply = sse.reply;
+      if (sse.model) usedModel = sse.model;
+    }
+
+    if (!reply) {
+      return res.status(502).json({ message: 'Respons AI kosong dari 9Router' });
+    }
+
+    return res.json({
+      reply,
+      model: usedModel,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      return res.status(504).json({ message: 'Permintaan ke AI timeout, silakan coba lagi' });
+    }
+    return res.status(502).json({
+      message: 'Tidak dapat terhubung ke server AI 9Router',
+      error: err.message,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import api from '../../services/api.js';
@@ -33,6 +33,42 @@ function MahasiswaDashboard() {
   );
   const menungguValidasi = pendaftaran.filter(
     (p) => p.tagihan?.status === 'menunggu_verifikasi'
+  );
+
+  // Kumpulkan notifikasi angsuran aktif (belum lunas pada skema cicilan)
+  const notifikasiAngsuran = useMemo(() => {
+    const hariIni = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+    const items = [];
+
+    for (const p of pendaftaran) {
+      const tagihan = p.tagihan;
+      if (!tagihan?.is_cicilan || ['lunas', 'dibatalkan', 'kedaluwarsa'].includes(tagihan.status)) continue;
+      const skema = tagihan.skema_angsuran;
+      if (!skema?.cicilan?.length) continue;
+
+      for (const c of skema.cicilan) {
+        if (c.status !== 'menunggu_pembayaran' && c.status !== 'menunggu_verifikasi') continue;
+        const tglTempo = new Date(new Date(c.jatuh_tempo).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+        const selisihHari = Math.round((tglTempo.getTime() - hariIni.getTime()) / 86400000);
+        items.push({
+          id_cicilan: c.id_cicilan,
+          nama_kelas: p.kelas.nama_kelas,
+          cicilan_ke: c.cicilan_ke,
+          jumlah_cicilan: skema.jumlah_cicilan,
+          nominal: c.nominal,
+          jatuh_tempo: c.jatuh_tempo,
+          kode_termin: c.kode_termin || tagihan.kode_tagihan,
+          status: c.status,
+          selisihHari,
+        });
+      }
+    }
+
+    return items.sort((a, b) => a.selisihHari - b.selisihHari);
+  }, [pendaftaran]);
+
+  const adaAngsuranMendesak = notifikasiAngsuran.some(
+    (a) => a.status === 'menunggu_pembayaran' && a.selisihHari <= 7
   );
 
   const QUICK_ACTIONS = [
@@ -143,6 +179,97 @@ function MahasiswaDashboard() {
           },
         ]}
       />
+
+      {/* Notifikasi Angsuran / Cicilan */}
+      {!loading && notifikasiAngsuran.length > 0 && (
+        <Panel
+          title="Notifikasi Angsuran"
+          subtitle={
+            adaAngsuranMendesak
+              ? 'Ada cicilan yang mendekati atau melewati jatuh tempo — segera lakukan pembayaran'
+              : 'Jadwal pembayaran cicilan pelatihan Anda'
+          }
+          icon="bell"
+          style={{
+            marginBottom: 20,
+            borderColor: adaAngsuranMendesak ? '#f59e0b' : undefined,
+          }}
+        >
+          <div style={{ display: 'grid', gap: '10px' }}>
+            {notifikasiAngsuran.map((ang) => {
+              const menungguBayar = ang.status === 'menunggu_pembayaran';
+              const terlambat = menungguBayar && ang.selisihHari < 0;
+              const hariIni = menungguBayar && ang.selisihHari === 0;
+              const segera = menungguBayar && ang.selisihHari > 0 && ang.selisihHari <= 7;
+
+              let labelStatus = 'Menunggu Validasi Admin';
+              let badgeClass = 'badge-accent';
+              if (menungguBayar) {
+                if (terlambat) {
+                  labelStatus = `Terlambat ${Math.abs(ang.selisihHari)} hari`;
+                  badgeClass = 'badge-danger';
+                } else if (hariIni) {
+                  labelStatus = 'Jatuh tempo hari ini';
+                  badgeClass = 'badge-danger';
+                } else if (segera) {
+                  labelStatus = `Jatuh tempo ${ang.selisihHari} hari lagi`;
+                  badgeClass = 'badge-warning';
+                } else {
+                  labelStatus = `Jatuh tempo ${formatTanggal(ang.jatuh_tempo)}`;
+                  badgeClass = 'badge-muted';
+                }
+              }
+
+              return (
+                <div
+                  key={ang.id_cicilan}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                    padding: '12px 14px',
+                    borderRadius: '8px',
+                    background: terlambat || hariIni ? '#fef2f2' : segera ? '#fffbeb' : '#f8fafc',
+                    border: `1px solid ${terlambat || hariIni ? '#fecaca' : segera ? '#fde68a' : 'var(--line)'}`,
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '0.9rem', color: 'var(--brand-900)' }}>
+                        {ang.nama_kelas}
+                      </strong>
+                      <span className="badge badge-accent" style={{ fontSize: '0.72rem' }}>
+                        Cicilan ke-{ang.cicilan_ke} dari {ang.jumlah_cicilan}
+                      </span>
+                      <span className={`badge ${badgeClass}`} style={{ fontSize: '0.72rem' }}>
+                        {labelStatus}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '4px' }}>
+                      Kode termin: <code style={{ color: 'var(--ink-2)' }}>{ang.kode_termin}</code> · Jatuh tempo: {formatTanggal(ang.jatuh_tempo)}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <strong style={{ fontSize: '0.95rem', color: 'var(--brand-800)' }}>
+                      {formatRupiah(ang.nominal)}
+                    </strong>
+                    <Link
+                      to="/dashboard/mahasiswa/tagihan"
+                      className={`btn btn-sm ${menungguBayar ? 'btn-primary' : 'btn-outline'}`}
+                      style={{ textDecoration: 'none' }}
+                    >
+                      {menungguBayar ? 'Bayar Cicilan' : 'Lihat Detail'}
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
 
       {/* Panel Layanan Cepat */}
       <Panel title="Layanan UPT Bahasa" subtitle="Pilih layanan bahasa yang ingin Anda ikuti" icon="grid">
