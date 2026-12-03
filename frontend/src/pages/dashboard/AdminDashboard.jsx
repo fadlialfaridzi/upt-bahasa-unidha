@@ -134,7 +134,7 @@ function AdminDashboard() {
         ? '/dashboard/admin/pembayaran'
         : penerjemahan.perlu_cek > 0
           ? '/dashboard/admin/terjemahan'
-          : '/dashboard/admin/toefl/kuota';
+          : '/dashboard/admin/toefl/sesi';
 
   return (
     <>

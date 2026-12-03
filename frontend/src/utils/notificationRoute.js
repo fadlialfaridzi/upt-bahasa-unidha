@@ -12,7 +12,7 @@ export function resolveNotificationTarget(item, role) {
   // Notifikasi override kuota TOEFL (Issue #80)
   if (jenis === 'override_toefl') {
     if (role === 'super_admin') return '/dashboard/super-admin/override-toefl';
-    if (role === 'staf_upt') return '/dashboard/admin/toefl/kuota';
+    if (role === 'staf_upt') return '/dashboard/admin/toefl/sesi';
     return role ? dashboardPathFor(role) : '/dashboard/mahasiswa';
   }
 
