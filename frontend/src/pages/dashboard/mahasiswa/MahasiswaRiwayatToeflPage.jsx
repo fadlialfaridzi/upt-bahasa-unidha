@@ -88,7 +88,7 @@ export default function MahasiswaRiwayatToeflPage() {
             >
               <Icon name="refresh" size={15} /> Muat ulang
             </button>
-            <Link to="/dashboard/mahasiswa/toefl" className="btn btn-primary">
+            <Link to="/dashboard/mahasiswa/toefl" className="btn btn-primary btn-sm">
               <Icon name="graduation" size={16} /> Tes TOEFL
             </Link>
           </div>
@@ -96,6 +96,7 @@ export default function MahasiswaRiwayatToeflPage() {
       />
 
       <StatGrid
+        className="toefl-history-stats"
         items={[
           {
             label: 'Sesi selesai',
@@ -161,7 +162,9 @@ export default function MahasiswaRiwayatToeflPage() {
                     </div>
                     <div className="toefl-history-card-score">
                       <span>Skor TOEFL</span>
-                      <strong>{formatSkor(item.skor_toefl)}</strong>
+                      {item.skor_toefl != null && Number.isFinite(Number(item.skor_toefl))
+                        ? <strong>{formatSkor(item.skor_toefl)}</strong>
+                        : <span className="cell-sub">Belum tersedia</span>}
                     </div>
                   </div>
 

@@ -209,6 +209,7 @@ model pengguna {
   komentar_pengumuman   komentar_pengumuman[]
   override_diajukan     override_kuota[]        @relation("override_pengaju")
   override_diputuskan   override_kuota[]        @relation("override_penyetuju")
+  pindah_jadwal_diputuskan pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_penyetuju")
 
   @@index([id_role])
 }
@@ -284,6 +285,8 @@ model sesi_toefl {
 
   pendaftaran_toefl pendaftaran_toefl[]
   override_kuota    override_kuota[]
+  pengajuan_pindah_jadwal_asal   pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_sesi_asal")
+  pengajuan_pindah_jadwal_tujuan pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_sesi_tujuan")
 }
 
 // Satu pendaftaran = satu nilai akhir (skor_toefl) dan maksimal satu sertifikat.
@@ -311,9 +314,32 @@ model pendaftaran_toefl {
   sesi_toefl sesi_toefl  @relation(fields: [id_sesi], references: [id_sesi])
   tagihan    tagihan?    @relation(fields: [id_tagihan], references: [id_tagihan])
   sertifikat sertifikat? @relation(fields: [id_sertifikat], references: [id_sertifikat])
+  pengajuan_pindah_jadwal pengajuan_pindah_jadwal_toefl[]
 
   @@index([id_pengguna])
   @@index([id_sesi, status])
+}
+
+model pengajuan_pindah_jadwal_toefl {
+  id_pengajuan    Int                @id @default(autoincrement())
+  id_pendaftaran  Int
+  id_sesi_asal    Int
+  id_sesi_tujuan  Int
+  id_penyetuju    Int?
+  alasan          String             @db.VarChar(500)
+  status          status_persetujuan @default(diajukan)
+  catatan_putusan String?
+  tanggal_ajuan   DateTime           @default(now())
+  tanggal_putusan DateTime?
+
+  pendaftaran pendaftaran_toefl @relation(fields: [id_pendaftaran], references: [id_pendaftaran], onDelete: Restrict)
+  sesi_asal   sesi_toefl        @relation("pindah_jadwal_sesi_asal", fields: [id_sesi_asal], references: [id_sesi], onDelete: Restrict)
+  sesi_tujuan sesi_toefl        @relation("pindah_jadwal_sesi_tujuan", fields: [id_sesi_tujuan], references: [id_sesi], onDelete: Restrict)
+  penyetuju   pengguna?         @relation("pindah_jadwal_penyetuju", fields: [id_penyetuju], references: [id_pengguna], onDelete: SetNull)
+
+  @@index([id_pendaftaran, status])
+  @@index([status, tanggal_ajuan])
+  @@index([id_sesi_tujuan])
 }
 
 model override_kuota {
