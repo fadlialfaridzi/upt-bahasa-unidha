@@ -1,0 +1,261 @@
+/* Gaya khusus halaman Home (Status live hero & Jadwal pendaftaran dibuka) */
+
+.hero-live-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hero-live-list li {
+  list-style: none;
+}
+
+.hero-live-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font-size: 0.86rem;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.hero-live-list a:hover {
+  background: rgba(255, 255, 255, 0.17);
+}
+
+.hero-live-list a span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.94;
+}
+
+.hero-live-list a strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--yellow-400);
+  white-space: nowrap;
+}
+
+.open-filter-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  border: 1px solid var(--line);
+}
+
+.open-tab {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+
+.open-tab:hover {
+  color: var(--brand-800);
+}
+
+.open-tab.is-active {
+  background: var(--brand-700);
+  color: #fff;
+}
+
+.open-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.open-grid.is-double {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.open-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.open-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+}
+
+.open-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.open-card-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: auto;
+}
+
+.open-card.is-featured {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr);
+  gap: 28px;
+  align-items: center;
+  padding: 26px 28px;
+}
+
+.open-card.is-featured .open-card-side {
+  margin-top: 0;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+
+.open-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.open-card h3 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  color: var(--ink);
+  margin: 0;
+}
+
+.open-meta {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.open-meta li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.open-meta svg {
+  color: var(--brand-600);
+  flex-shrink: 0;
+}
+
+.open-quota {
+  display: grid;
+  gap: 6px;
+}
+
+.open-quota-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.open-quota-head strong {
+  color: var(--ink);
+}
+
+.open-quota-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--brand-100);
+  overflow: hidden;
+}
+
+.open-quota-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-600);
+}
+
+.open-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.open-price {
+  display: grid;
+  gap: 1px;
+}
+
+.open-price span {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.open-price strong {
+  font-size: 0.98rem;
+  color: var(--brand-800);
+}
+
+.open-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 24px;
+  color: var(--muted);
+}
+
+.open-empty strong {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+
+@media (max-width: 960px) {
+  .open-grid,
+  .open-grid.is-double {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .open-card.is-featured {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px;
+  }
+
+  .open-card.is-featured .open-card-side {
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 640px) {
+  .open-grid,
+  .open-grid.is-double {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.open-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}

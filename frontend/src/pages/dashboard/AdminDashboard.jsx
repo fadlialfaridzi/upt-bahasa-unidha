@@ -209,7 +209,7 @@ function AdminDashboard() {
                   <li key={k.id_kelas}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <strong><Link to={`/dashboard/admin/kelas/${k.id_kelas}`}>{k.nama_kelas}</Link></strong>
+                        <strong><Link to={`/dashboard/admin/kelas/${k.id_kelas}/ruang`}>{k.nama_kelas}</Link></strong>
                         <span className={`badge ${STATUS_KELAS[k.status]?.badge ?? 'badge-muted'}`}>{STATUS_KELAS[k.status]?.label ?? k.status}</span>
                       </div>
                       <span>{terisi}/{k.kuota_maks} kursi · {k.pertemuan_terjadwal}/{k.jumlah_pertemuan} pertemuan terjadwal</span>
@@ -446,7 +446,7 @@ function AdminDashboard() {
                       <tr key={k.id_kelas}>
                         <td>
                           <p className="cell-title">
-                            <Link to={`/dashboard/admin/kelas/${k.id_kelas}`} style={{ color: 'inherit', textDecoration: 'none' }}>{k.nama_kelas}</Link>
+                            <Link to={`/dashboard/admin/kelas/${k.id_kelas}/ruang`} style={{ color: 'inherit', textDecoration: 'none' }}>{k.nama_kelas}</Link>
                           </p>
                           <p className="cell-sub">
                             {JENIS_PELATIHAN[k.jenis_pelatihan]} · {TIPE_KELAS[k.tipe_kelas]}{' '}

@@ -7,6 +7,7 @@ import Icon from '../ui/Icon.jsx';
 const NAV_LINKS = [
   { href: '/', label: 'Beranda', hash: '' },
   { href: '/#layanan', label: 'Layanan', hash: '#layanan' },
+  { href: '/#pendaftaran-dibuka', label: 'Pendaftaran', hash: '#pendaftaran-dibuka' },
   { href: '/#alur', label: 'Alur Layanan', hash: '#alur' },
   { to: '/validasi-sertifikat', label: 'Validasi Sertifikat' },
 ];
