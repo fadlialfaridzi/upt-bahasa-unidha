@@ -51,6 +51,7 @@ import VerifikasiPembayaranPage from './pages/dashboard/admin/VerifikasiPembayar
 import AdminHasilTerjemahanPage from './pages/dashboard/admin/AdminHasilTerjemahanPage.jsx';
 import ManajemenTerjemahanPage from './pages/dashboard/admin/ManajemenTerjemahanPage.jsx';
 import ManajemenPendaftarToeflPage from './pages/dashboard/admin/ManajemenPendaftarToeflPage.jsx';
+import AdminPindahJadwalToeflPage from './pages/dashboard/admin/AdminPindahJadwalToeflPage.jsx';
 import KegiatanDosenPage from './pages/dashboard/dosen/KegiatanDosenPage.jsx';
 import KelasSayaPage from './pages/dashboard/dosen/KelasSayaPage.jsx';
 import KuesionerDosenPage from './pages/dashboard/dosen/KuesionerDosenPage.jsx';
@@ -90,6 +91,7 @@ function App() {
             <Route path="admin/kelas/:idKelas/ruang" element={<RoleRoute dashboard="admin"><RuangKelasPage /></RoleRoute>} />
             <Route path="admin/kelas/:idKelas/presensi/:idPertemuan" element={<RoleRoute dashboard="admin"><PresensiPertemuanPage /></RoleRoute>} />
             <Route path="admin/toefl/pendaftar" element={<RoleRoute dashboard="admin"><ManajemenPendaftarToeflPage /></RoleRoute>} />
+            <Route path="admin/toefl/pindah-jadwal" element={<RoleRoute dashboard="admin"><AdminPindahJadwalToeflPage /></RoleRoute>} />
             <Route path="admin/toefl/kuota" element={<Navigate replace to="/dashboard/admin/toefl/pendaftar" />} />
             <Route path="admin/toefl/pembayaran" element={<Navigate replace to="/dashboard/admin/pembayaran?jenis_layanan=toefl" />} />
             <Route path="admin/toefl/sesi" element={<RoleRoute dashboard="admin"><ToeflSesiPage /></RoleRoute>} />
