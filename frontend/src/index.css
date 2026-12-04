@@ -5709,12 +5709,33 @@ input {
   margin-bottom: 0;
 }
 
+.toefl-manager-sesi-wrap {
+  container-type: inline-size;
+}
+
+.toefl-manager-sesi-row {
+  scroll-margin-top: 90px;
+}
+
+.toefl-manager-sesi-wrap .toefl-manager-detail-row,
+.toefl-manager-sesi-wrap .toefl-manager-detail-row:hover {
+  background: var(--brand-50);
+}
+
+.toefl-manager-sesi-wrap .toefl-manager-detail-row > td {
+  padding: 0;
+}
+
+/* Selebar area yang terlihat, walaupun tabel sesi bisa digeser di layar sempit. */
 .toefl-manager-detail {
+  position: sticky;
+  left: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  margin-top: 16px;
+  width: 100cqw;
   min-width: 0;
+  padding: 16px;
 }
 
 .toefl-manager-detail > * {
@@ -5842,6 +5863,15 @@ input {
     justify-content: flex-start;
   }
 
+  /* Tabel sesi mengikuti lebar layar agar tombol buka/tutup selalu terlihat. */
+  .toefl-manager-sesi-wrap > .table {
+    min-width: 0;
+  }
+
+  .toefl-manager-sesi-wrap > .table > * > tr > :first-child {
+    min-width: 0;
+  }
+
   .toefl-manager-session-heading {
     align-items: flex-start;
   }
@@ -5864,6 +5894,59 @@ input {
 
   .toefl-manager-session-heading > .btn {
     width: 100%;
+  }
+
+  /* Baris sesi disusun ke bawah supaya tombolnya terlihat tanpa menggeser tabel. */
+  .toefl-manager-sesi-wrap > .table {
+    display: block;
+    min-width: 0;
+  }
+
+  .toefl-manager-sesi-wrap > .table > thead {
+    display: none;
+  }
+
+  .toefl-manager-sesi-wrap > .table > tbody,
+  .toefl-manager-sesi-wrap .toefl-manager-detail-row,
+  .toefl-manager-sesi-wrap .toefl-manager-detail-row > td {
+    display: block;
+  }
+
+  .toefl-manager-sesi-wrap .toefl-manager-sesi-row {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .toefl-manager-sesi-wrap .toefl-manager-sesi-row > td {
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .toefl-manager-sesi-wrap .toefl-manager-sesi-row > .actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .toefl-manager-detail {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .toefl-manager-detail .panel {
+    padding: 14px;
+  }
+
+  .toefl-manager-detail .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .toefl-manager-detail .table-wrap {
+    margin: 0 -14px -14px;
   }
 
   .toolbar.toefl-manager-filter {
