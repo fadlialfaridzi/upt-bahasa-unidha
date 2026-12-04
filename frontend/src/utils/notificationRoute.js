@@ -35,7 +35,7 @@ export function resolveNotificationTarget(item, role) {
   }
 
   if (jenis === 'jadwal_toefl') {
-    return role === 'mahasiswa' ? '/dashboard/mahasiswa/toefl?mode=lanjut' : role ? dashboardPathFor(role) : '/dashboard/mahasiswa';
+    return role === 'peserta' ? '/dashboard/mahasiswa/toefl?mode=lanjut' : role ? dashboardPathFor(role) : '/dashboard/mahasiswa';
   }
 
   // Notifikasi angsuran / cicilan
