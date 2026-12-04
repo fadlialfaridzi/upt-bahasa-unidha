@@ -7,6 +7,16 @@ import QRCameraScanner from '../../../components/ui/QRCameraScanner.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { formatTanggal, STATUS_PRESENSI, STATUS_WAKTU } from '../../../config/pelatihan.js';
 
+const formatJam = (value) => {
+  if (!value) return '—';
+  if (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)) {
+    return value.slice(0, 5);
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(11, 16);
+};
+
 export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey = 0 } = {}) {
   const [tokenInput, setTokenInput] = useState('');
   const [submittingToken, setSubmittingToken] = useState(false);
@@ -22,7 +32,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
       const data = res.data.data || [];
       setKelasEws(data);
       if (data.length > 0 && !selectedKelasId) {
-        setSelectedKelasId(data[0].id_kelas);
+        setSelectedKelasId(data[0].kelas.id_kelas);
       }
     } catch {
       toast.error('Gagal memuat data presensi dan status EWS');
@@ -96,7 +106,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
     handleScanFromCamera(tokenUrl);
   }, [tokenUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedKelas = kelasEws.find((k) => k.id_kelas === selectedKelasId) || kelasEws[0];
+  const selectedKelas = kelasEws.find((k) => k.kelas.id_kelas === selectedKelasId) || kelasEws[0];
 
   return (
     <>
@@ -285,7 +295,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
           <EmptyState
             icon="graduation"
             title="Belum ada kelas aktif"
-            text="Anda belum terdaftar di kelas pelatihan yang terverifikasi. Silakan mendaftar kelas terlebih dahulu di menu Kelas Pelatihan."
+            text="Belum ada pendaftaran kelas pelatihan Anda yang terverifikasi. Rekap EWS akan muncul setelah pendaftaran diverifikasi."
           />
         </section>
       ) : (
@@ -295,21 +305,21 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
             <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
               {kelasEws.map((k) => (
                 <button
-                  key={k.id_kelas}
+                  key={k.kelas.id_kelas}
                   type="button"
-                  onClick={() => setSelectedKelasId(k.id_kelas)}
+                  onClick={() => setSelectedKelasId(k.kelas.id_kelas)}
                   style={{
                     padding: '8px 16px',
                     borderRadius: '8px',
-                    border: k.id_kelas === selectedKelas?.id_kelas ? '2px solid var(--brand-700)' : '1px solid var(--line)',
-                    background: k.id_kelas === selectedKelas?.id_kelas ? '#fff' : '#f8fafc',
-                    color: k.id_kelas === selectedKelas?.id_kelas ? 'var(--brand-900)' : 'var(--ink-2)',
-                    fontWeight: k.id_kelas === selectedKelas?.id_kelas ? 700 : 500,
+                    border: k.kelas.id_kelas === selectedKelas?.kelas.id_kelas ? '2px solid var(--brand-700)' : '1px solid var(--line)',
+                    background: k.kelas.id_kelas === selectedKelas?.kelas.id_kelas ? '#fff' : '#f8fafc',
+                    color: k.kelas.id_kelas === selectedKelas?.kelas.id_kelas ? 'var(--brand-900)' : 'var(--ink-2)',
+                    fontWeight: k.kelas.id_kelas === selectedKelas?.kelas.id_kelas ? 700 : 500,
                     cursor: 'pointer',
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {k.nama_kelas}
+                  {k.kelas.nama_kelas}
                 </button>
               ))}
             </div>
@@ -340,10 +350,10 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
               >
                 <div>
                   <h3 style={{ margin: '0 0 6px', fontSize: '1.3rem', color: 'var(--brand-900)', fontWeight: 700 }}>
-                    {selectedKelas.nama_kelas}
+                    {selectedKelas.kelas.nama_kelas}
                   </h3>
                   <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>
-                    Total {selectedKelas.total_pertemuan} Pertemuan Perkuliahan
+                    Total {selectedKelas.rekap.total_pertemuan} Pertemuan Perkuliahan
                   </p>
                 </div>
 
@@ -351,16 +361,16 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'block' }}>Tingkat Kehadiran</span>
-                    <strong style={{ fontSize: '1.4rem', color: selectedKelas.status_ews === 'peringatan' ? '#dc2626' : '#16a34a' }}>
-                      {selectedKelas.persentase_kehadiran}%
+                    <strong style={{ fontSize: '1.4rem', color: selectedKelas.rekap.status_ews === 'peringatan' ? '#dc2626' : '#16a34a' }}>
+                      {selectedKelas.rekap.persentase}%
                     </strong>
                     <span style={{ fontSize: '0.74rem', color: 'var(--ink-2)', display: 'block' }}>
-                      {selectedKelas.hadir_count} dari {selectedKelas.total_pertemuan} hadir
+                      {selectedKelas.rekap.hadir} dari {selectedKelas.rekap.sesi_berjalan} sesi dibuka
                     </span>
                   </div>
 
                   <div>
-                    {selectedKelas.status_ews === 'peringatan' ? (
+                    {selectedKelas.rekap.status_ews === 'peringatan' ? (
                       <div
                         style={{
                           background: '#fef2f2',
@@ -402,7 +412,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
               </div>
 
               {/* Peringatan Early Warning jika status peringatan */}
-              {selectedKelas.status_ews === 'peringatan' && selectedKelas.hadir_count > 0 && (
+              {selectedKelas.rekap.status_ews === 'peringatan' && selectedKelas.rekap.hadir > 0 && (
                 <div
                   style={{
                     background: '#fffbeb',
@@ -439,7 +449,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedKelas.pertemuan?.map((p) => {
+                    {selectedKelas.detail_pertemuan?.map((p) => {
                       const isHadir = p.status_kehadiran_saya === 'hadir';
                       const isIzin = p.status_kehadiran_saya === 'izin';
                       const isSelesai = p.status_pertemuan === 'selesai';
@@ -453,7 +463,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
                             <p className="cell-title">{formatTanggal(p.tanggal)}</p>
                           </td>
                           <td className="nowrap">
-                            {p.jam_mulai} – {p.jam_selesai} WIB
+                            {formatJam(p.jam_mulai)} – {formatJam(p.jam_selesai)} WIB
                           </td>
                           <td className="nowrap">
                             <span className={`badge ${STATUS_WAKTU[p.status_pertemuan]?.badge || 'badge-muted'}`}>
@@ -461,8 +471,8 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
                             </span>
                           </td>
                           <td className="nowrap">
-                            <span className={`badge ${STATUS_PRESENSI[p.status_presensi_pertemuan]?.badge || 'badge-muted'}`}>
-                              {STATUS_PRESENSI[p.status_presensi_pertemuan]?.label || 'Belum Dibuka'}
+                            <span className={`badge ${STATUS_PRESENSI[p.status_presensi_sesi]?.badge || 'badge-muted'}`}>
+                              {STATUS_PRESENSI[p.status_presensi_sesi]?.label || 'Belum Dibuka'}
                             </span>
                           </td>
                           <td className="nowrap">

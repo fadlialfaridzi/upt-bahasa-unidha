@@ -1,6 +1,7 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { sinkronStatusKelas } from '../services/pelatihan.service.js';
+import { sekarangWIB, statusWaktu } from '../utils/waktu.js';
 
 // Helper membuat kode tagihan unik: TAG-PLT-YYYYMMDD-XXXX
 const generateKodeTagihan = () => {
@@ -739,6 +740,7 @@ export const getMyPresensiEws = async (req, res) => {
   try {
     const idPengguna = req.user.id;
     const AMBANG_EWS = 75; // Minimal kehadiran 75%
+    const now = sekarangWIB();
 
     // Ambil seluruh pendaftaran terverifikasi milik mahasiswa
     const pendaftaranList = await prisma.pendaftaran_pelatihan.findMany({
@@ -793,6 +795,7 @@ export const getMyPresensiEws = async (req, res) => {
           ruang: pt.ruang,
           topik: pt.topik,
           pengajar: pt.pengajar?.nama_lengkap,
+          status_pertemuan: statusWaktu(pt, now),
           status_presensi_sesi: pt.status_presensi, // 'dibuka' | 'ditutup' | null
           token_qr_aktif: pt.status_presensi === 'dibuka',
           status_kehadiran_saya: presensiRecord?.status ?? (pt.status_presensi === 'dibuka' ? 'belum_absen' : pt.status_presensi === 'ditutup' ? 'tidak_hadir' : 'belum_mulai'),
