@@ -22,6 +22,8 @@ import { catatAudit } from '../utils/audit.js';
 import { fmtJam, fmtTanggal, namaHari, sekarangWIB, statusWaktu } from '../utils/waktu.js';
 import { buatPdfRekapKelas, buatPdfRekapPresensi } from '../services/rekap-presensi-pdf.service.js';
 import { aksesKelas } from '../services/ruang-kelas.service.js';
+import { scanPresensiMahasiswa } from './pelatihan.controller.js';
+import { scanAbsensiToefl } from './toefl-absensi.controller.js';
 
 const STATUS_KEHADIRAN = ['hadir', 'izin', 'sakit', 'alpha'];
 const JAM = 3600000;
@@ -482,6 +484,39 @@ export const simpanPresensiManual = async (req, res, next) => {
       await catatAudit(tx, req, { aksi: 'catat_presensi_manual', entitas: 'pertemuan_kelas', idEntitas: p.id_pertemuan, detail: { jumlah: daftar.length } });
     });
     await kirimDetail(res, p.id_pertemuan, { message: 'Kehadiran disimpan' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/presensi/scan  body: { token_qr }
+// Deteksi otomatis apakah token QR berasal dari pertemuan kelas pelatihan atau sesi TOEFL.
+export const scanPresensiTerpadu = async (req, res, next) => {
+  try {
+    const token = String(req.body?.token_qr ?? '').trim().toUpperCase();
+    if (!token) {
+      return res.status(400).json({ message: 'Kode QR / token presensi wajib diisi' });
+    }
+
+    const pertemuan = await prisma.pertemuan_kelas.findFirst({
+      where: { token_qr: token },
+      select: { id_pertemuan: true },
+    });
+    if (pertemuan) {
+      return scanPresensiMahasiswa(req, res);
+    }
+
+    const sesiToefl = await prisma.sesi_toefl.findUnique({
+      where: { token_qr: token },
+      select: { id_sesi: true },
+    });
+    if (sesiToefl) {
+      return scanAbsensiToefl(req, res);
+    }
+
+    return res.status(404).json({
+      message: 'Kode QR atau token presensi tidak valid atau tidak ditemukan (Pelatihan maupun TOEFL).',
+    });
   } catch (err) {
     next(err);
   }

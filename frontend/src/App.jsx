@@ -1,4 +1,4 @@
-import { Navigate, Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import Layout from './components/layout/Layout.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
@@ -26,10 +26,9 @@ import AdminDashboard from './pages/dashboard/AdminDashboard.jsx';
 import DosenDashboard from './pages/dashboard/DosenDashboard.jsx';
 import MahasiswaDashboard from './pages/dashboard/MahasiswaDashboard.jsx';
 import MahasiswaPelatihanPage from './pages/dashboard/mahasiswa/MahasiswaPelatihanPage.jsx';
-import MahasiswaPresensiEwsPage from './pages/dashboard/mahasiswa/MahasiswaPresensiEwsPage.jsx';
+import MahasiswaPresensiTerpaduPage from './pages/dashboard/mahasiswa/MahasiswaPresensiTerpaduPage.jsx';
 import MahasiswaTerjemahanPage from './pages/dashboard/mahasiswa/MahasiswaTerjemahanPage.jsx';
 import TagihanToeflPage from './pages/dashboard/mahasiswa/TagihanToeflPage.jsx';
-import MahasiswaAbsensiToeflPage from './pages/dashboard/mahasiswa/MahasiswaAbsensiToeflPage.jsx';
 import MahasiswaRiwayatToeflPage from './pages/dashboard/mahasiswa/MahasiswaRiwayatToeflPage.jsx';
 import MahasiswaPindahJadwalToeflPage from './pages/dashboard/mahasiswa/MahasiswaPindahJadwalToeflPage.jsx';
 import MahasiswaSertifikatPage from './pages/dashboard/mahasiswa/MahasiswaSertifikatPage.jsx';
@@ -59,6 +58,16 @@ import JobOrderTerjemahanPage from './pages/dashboard/dosen/JobOrderTerjemahanPa
 import PresensiPertemuanPage from './pages/dashboard/dosen/PresensiPertemuanPage.jsx';
 import RuangKelasPage from './pages/dashboard/kelas/RuangKelasPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+
+function RedirectPresensiTerpadu({ defaultTab }) {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (!params.get('token') && defaultTab === 'toefl' && !params.get('tab')) {
+    params.set('tab', 'toefl');
+  }
+  const qs = params.toString();
+  return <Navigate to={`/dashboard/mahasiswa/presensi${qs ? `?${qs}` : ''}`} replace />;
+}
 
 function App() {
   return (
@@ -122,14 +131,15 @@ function App() {
             <Route path="mahasiswa/kelas" element={<RoleRoute dashboard="mahasiswa"><MahasiswaKelasSayaPage /></RoleRoute>} />
             <Route path="mahasiswa/kelas/:idKelas" element={<RoleRoute dashboard="mahasiswa"><RuangKelasPage /></RoleRoute>} />
             <Route path="mahasiswa/tagihan" element={<RoleRoute dashboard="mahasiswa"><TagihanSayaPage /></RoleRoute>} />
-            <Route path="mahasiswa/presensi-ews" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPresensiEwsPage /></RoleRoute>} />
+            <Route path="mahasiswa/presensi" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPresensiTerpaduPage /></RoleRoute>} />
+            <Route path="mahasiswa/presensi-ews" element={<RedirectPresensiTerpadu defaultTab="pelatihan" />} />
             <Route path="mahasiswa/terjemahan" element={<RoleRoute dashboard="mahasiswa"><MahasiswaTerjemahanPage /></RoleRoute>} />
             <Route path="mahasiswa/terjemahan/ajukan" element={<RoleRoute dashboard="mahasiswa"><TerjemahanPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl/tagihan" element={<Navigate to="/dashboard/mahasiswa/tagihan?layanan=toefl" replace />} />
             <Route path="mahasiswa/toefl/riwayat" element={<RoleRoute dashboard="mahasiswa"><MahasiswaRiwayatToeflPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl/pindah-jadwal" element={<RoleRoute dashboard="mahasiswa"><MahasiswaPindahJadwalToeflPage /></RoleRoute>} />
             <Route path="mahasiswa/toefl" element={<RoleRoute dashboard="mahasiswa"><ToeflDaftarPage /></RoleRoute>} />
-            <Route path="mahasiswa/absensi-toefl" element={<RoleRoute dashboard="mahasiswa"><MahasiswaAbsensiToeflPage /></RoleRoute>} />
+            <Route path="mahasiswa/absensi-toefl" element={<RedirectPresensiTerpadu defaultTab="toefl" />} />
             <Route path="mahasiswa/sertifikat" element={<RoleRoute dashboard="mahasiswa"><MahasiswaSertifikatPage /></RoleRoute>} />
           </Route>
         </Route>

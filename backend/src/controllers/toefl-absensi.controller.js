@@ -747,6 +747,7 @@ export const scanAbsensiToefl = async (req, res) => {
     }
 
     res.json({
+      jenis: 'toefl',
       message: 'Presensi TOEFL berhasil dicatat sebagai hadir',
       data: hasil.data,
     });

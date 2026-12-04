@@ -372,7 +372,7 @@ function TabPresensi({ data, idKelas, isAdmin = false }) {
           </button>
         )}
         {!pantauPresensi && data.akses === 'lihat' && data.kehadiran_saya && (
-          <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-soft btn-sm"><Icon name="qr" size={15} /> Scan presensi</Link>
+          <Link to="/dashboard/mahasiswa/presensi" className="btn btn-soft btn-sm"><Icon name="qr" size={15} /> Scan presensi</Link>
         )}
       </header>
 
@@ -478,7 +478,7 @@ function TabPresensi({ data, idKelas, isAdmin = false }) {
                           ) : p.kehadiran_saya ? (
                             <span className={`badge ${STATUS_KEHADIRAN[p.kehadiran_saya].badge}`}>{STATUS_KEHADIRAN[p.kehadiran_saya].label}</span>
                           ) : p.status_presensi === 'dibuka' ? (
-                            <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-primary btn-sm">Scan sekarang</Link>
+                            <Link to="/dashboard/mahasiswa/presensi" className="btn btn-primary btn-sm">Scan sekarang</Link>
                           ) : (
                             <span className="cell-sub">—</span>
                           )}
@@ -689,7 +689,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                     </Link>
                   )}
                   {isPeserta && b.status_presensi === 'dibuka' && !b.kehadiran_saya && (
-                    <Link to="/dashboard/mahasiswa/presensi-ews" className="btn btn-primary btn-sm">Presensi dibuka · scan sekarang</Link>
+                    <Link to="/dashboard/mahasiswa/presensi" className="btn btn-primary btn-sm">Presensi dibuka · scan sekarang</Link>
                   )}
                 </>
               ) : (

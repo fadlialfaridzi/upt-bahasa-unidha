@@ -7,7 +7,7 @@ import QRCameraScanner from '../../../components/ui/QRCameraScanner.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { formatTanggal, STATUS_PRESENSI, STATUS_WAKTU } from '../../../config/pelatihan.js';
 
-export default function MahasiswaPresensiEwsPage() {
+export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey = 0 } = {}) {
   const [tokenInput, setTokenInput] = useState('');
   const [submittingToken, setSubmittingToken] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -34,6 +34,10 @@ export default function MahasiswaPresensiEwsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (refreshKey > 0) loadData();
+  }, [refreshKey, loadData]);
 
   // Handler Kirim Presensi Token Manual
   const handleSubmitToken = async (e) => {
@@ -96,14 +100,16 @@ export default function MahasiswaPresensiEwsPage() {
 
   return (
     <>
-      <PageHeader
-        eyebrow="Portal Peserta / Presensi & EWS"
-        title="Presensi & Early Warning System (EWS)"
-        subtitle="Input token presensi kelas yang sedang berlangsung serta pantau indikator kehadiran Anda."
-      />
+      {!embedded && (
+        <>
+          <PageHeader
+            eyebrow="Portal Peserta / Presensi & EWS"
+            title="Presensi & Early Warning System (EWS)"
+            subtitle="Input token presensi kelas yang sedang berlangsung serta pantau indikator kehadiran Anda."
+          />
 
-      {/* Grid Atas: Formulir Input Presensi & Info Ketentuan */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', marginBottom: '24px' }}>
+          {/* Grid Atas: Formulir Input Presensi & Info Ketentuan */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', marginBottom: '24px' }}>
         {/* Card Input Presensi */}
         <div
           style={{
@@ -266,6 +272,8 @@ export default function MahasiswaPresensiEwsPage() {
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Bagian Bawah: Rekap Presensi & EWS Per Kelas */}
       {loading ? (

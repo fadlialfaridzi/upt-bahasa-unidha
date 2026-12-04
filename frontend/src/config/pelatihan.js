@@ -102,7 +102,7 @@ export function statusEvaluasi(nilaiPretest, nilaiAkhir) {
  * Pemindai di aplikasi membaca parameter `token`; kamera HP biasa membuka halaman ini lalu presensi
  * dikirim otomatis ke POST /api/pelatihan/presensi/scan.
  */
-export const urlPresensiQr = (token) => `${window.location.origin}/dashboard/mahasiswa/presensi-ews?token=${encodeURIComponent(token)}`;
+export const urlPresensiQr = (token) => `${window.location.origin}/dashboard/mahasiswa/presensi?token=${encodeURIComponent(token)}`;
 
 export const JENIS_BENTROK ={ pengajar: 'Pengajar', kegiatan: 'Kegiatan dosen', ruang: 'Ruang', kelas: 'Kelas' };
 

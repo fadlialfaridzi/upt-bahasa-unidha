@@ -1101,6 +1101,26 @@ input {
   font-weight: 600;
 }
 
+.side-link-highlight {
+  margin-top: 8px;
+  background: linear-gradient(135deg, #22c591, #22c591);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.34);
+}
+
+.side-link-highlight:hover:not(:disabled) {
+  background: linear-gradient(135deg, #4ade80, #16a34a);
+  color: #fff;
+}
+
+.side-link-highlight.active {
+  background: linear-gradient(135deg, #4ade80, #15803d);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(22, 163, 74, 0.42);
+}
+
 .side-group {
   display: grid;
   gap: 2px;

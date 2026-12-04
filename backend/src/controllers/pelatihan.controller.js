@@ -717,6 +717,7 @@ export const scanPresensiMahasiswa = async (req, res) => {
       });
 
     res.status(201).json({
+      jenis: 'pelatihan',
       message: `Presensi berhasil! Anda tercatat HADIR pada pertemuan ke-${pertemuan.pertemuan_ke} (${pertemuan.kelas_pelatihan.nama_kelas}).`,
       data: {
         ...presensiBaru,
