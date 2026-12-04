@@ -2,7 +2,7 @@ import path from 'path';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { resolvePrivateHasilPath } from '../utils/private-terjemahan-file.js';
-import { HARI_PENGERJAAN_REVISI } from '../services/aturan-terjemahan.service.js';
+import { HARI_PENGERJAAN_REVISI, infoWaktuJob } from '../services/aturan-terjemahan.service.js';
 import { tambahHariKerja } from '../utils/hari-kerja.js';
 import { fmtTanggal, sekarangWIB } from '../utils/waktu.js';
 
@@ -80,6 +80,12 @@ export const getPesananTerjemahanSaya = async (req, res) => {
       },
     });
 
+    // Tanggal batas revisi selama revisi masih berjalan, selain itu null.
+    const batasRevisi = (job, item) => {
+      const waktu = infoWaktuJob({ ...job, pesanan_terjemahan: item });
+      return waktu.revisi && item.status !== 'selesai' ? waktu.tenggat : null;
+    };
+
     const data = pesanan.map(({ job_order: job, tagihan, ...item }) => ({
       ...item,
       tagihan: tagihan
@@ -102,6 +108,7 @@ export const getPesananTerjemahanSaya = async (req, res) => {
           versi_hasil: job.versi_hasil,
           catatan_revisi: job.catatan_revisi,
           tanggal_unggah_hasil: job.tanggal_unggah_hasil,
+          batas_revisi: batasRevisi(job, item),
         }
         : null,
     }));

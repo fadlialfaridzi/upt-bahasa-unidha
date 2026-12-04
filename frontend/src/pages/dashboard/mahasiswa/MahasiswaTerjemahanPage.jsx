@@ -424,10 +424,13 @@ function MahasiswaTerjemahanPage() {
                     </div>
                   )}
 
-                  {item.status === 'revisi' && (
+                  {(item.status === 'revisi' || job?.batas_revisi) && (
                     <div className="student-translation-revision-note" role="status">
                       <strong>Catatan revisi Anda</strong>
                       <p>{job?.catatan_revisi || 'Pengajuan revisi sudah diterima dan menunggu tindak lanjut penerjemah.'}</p>
+                      {job?.batas_revisi && (
+                        <p>Batas waktu revisi: <strong>{formatTanggal(job.batas_revisi)}</strong> (3 hari kerja sejak diajukan).</p>
+                      )}
                       <small>Penerjemah akan melihat catatan ini sebelum mengunggah hasil revisi.</small>
                     </div>
                   )}
