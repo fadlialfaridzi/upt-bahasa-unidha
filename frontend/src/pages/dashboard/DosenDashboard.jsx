@@ -328,7 +328,7 @@ function DosenDashboard() {
                       </span>
                       {j.tenggat && (
                         <span style={{ display: 'block', marginTop: 2 }}>
-                          Tenggat: {formatTanggal(j.tenggat, { day: 'numeric', month: 'short', year: 'numeric' })}
+                          {j.waktu.label} · tenggat {formatTanggal(j.waktu.tenggat, { day: 'numeric', month: 'short', year: 'numeric' })}
                         </span>
                       )}
                     </div>
@@ -414,7 +414,7 @@ function DosenDashboard() {
                         {j.status_pesanan === 'revisi' ? 'Revisi terjemahan' : j.status === 'ditugaskan' ? 'Job order terjemahan baru' : 'Terjemahan dalam pengerjaan'}
                       </Link>
                     </strong>
-                    <span>{j.pemohon}{j.bahasa ? ` · ${j.bahasa}` : ''}{j.tenggat ? ` · tenggat ${formatTanggal(j.tenggat, { day: 'numeric', month: 'short' })}` : ''}</span>
+                    <span>{j.pemohon}{j.bahasa ? ` · ${j.bahasa}` : ''}{j.waktu ? ` · ${j.waktu.label} (tenggat ${formatTanggal(j.waktu.tenggat, { day: 'numeric', month: 'short' })})` : ''}</span>
                   </div>
                 </li>
               ))}

@@ -20,6 +20,7 @@ import tagihanRoutes from './routes/tagihan.routes.js';
 import sertifikatRoutes from './routes/sertifikat.routes.js';
 import chatbotRoutes from './routes/chatbot.routes.js';
 import { tandaiSesiToeflSelesai } from './services/toefl-session-status.service.js';
+import { kirimPengingatTerjemahan } from './services/pengingat-terjemahan.service.js';
 
 dotenv.config();
 
@@ -91,4 +92,16 @@ app.listen(PORT, () => {
   void perbaruiStatusSesiToefl();
   const intervalStatusSesiToefl = setInterval(perbaruiStatusSesiToefl, 15 * 60 * 1000);
   intervalStatusSesiToefl.unref();
+
+  const periksaTenggatTerjemahan = async () => {
+    try {
+      const jumlah = await kirimPengingatTerjemahan();
+      if (jumlah > 0) console.log(`[Terjemahan] ${jumlah} pengingat tenggat dikirim ke dosen`);
+    } catch (error) {
+      console.error('[Terjemahan] Gagal mengirim pengingat tenggat:', error);
+    }
+  };
+  void periksaTenggatTerjemahan();
+  const intervalTenggatTerjemahan = setInterval(periksaTenggatTerjemahan, 15 * 60 * 1000);
+  intervalTenggatTerjemahan.unref();
 });

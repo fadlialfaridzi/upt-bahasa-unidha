@@ -2,6 +2,9 @@ import path from 'path';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { resolvePrivateHasilPath } from '../utils/private-terjemahan-file.js';
+import { HARI_PENGERJAAN_REVISI } from '../services/aturan-terjemahan.service.js';
+import { tambahHariKerja } from '../utils/hari-kerja.js';
+import { fmtTanggal, sekarangWIB } from '../utils/waktu.js';
 
 const MIN_ALASAN_REVISI = 10;
 const MAX_ALASAN_REVISI = 1000;
@@ -224,12 +227,13 @@ export const ajukanRevisiTerjemahan = async (req, res) => {
           keterangan: 'Pemohon mengajukan revisi hasil terjemahan.',
         },
       });
+      const batasRevisi = fmtTanggal(tambahHariKerja(sekarangWIB().tanggal, HARI_PENGERJAAN_REVISI));
       await tx.notifikasi.create({
         data: {
           id_pengguna: job.id_penerjemah,
           jenis: 'terjemahan_revisi',
           judul: 'Peserta mengajukan revisi',
-          pesan: `Peserta meminta revisi untuk pesanan #${idPesanan}: ${alasan}`.slice(0, 255),
+          pesan: `Revisi pesanan #${idPesanan}, ${HARI_PENGERJAAN_REVISI} hari kerja (sampai ${batasRevisi}): ${alasan}`.slice(0, 255),
         },
       });
       await catatAudit(tx, req, {
