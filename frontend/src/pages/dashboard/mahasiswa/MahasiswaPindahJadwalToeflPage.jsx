@@ -32,12 +32,6 @@ const formatJam = (value) => {
   return Number.isNaN(date.getTime()) ? 'Waktu belum ditentukan' : `${date.toISOString().slice(11, 16)} WIB`;
 };
 
-const formatRupiah = (value) => new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-}).format(Number(value || 0));
-
 const waktuMulaiSesi = (sesi) => {
   const tanggalRaw = sesi?.tanggal;
   const jamRaw = sesi?.jam_mulai ?? sesi?.waktu;
@@ -132,12 +126,10 @@ export default function MahasiswaPindahJadwalToeflPage() {
   );
   const targetSessions = useMemo(() => {
     if (!selectedRegistration?.sesi) return [];
-    const currentPrice = Number(selectedRegistration.sesi.tarif);
     return sessions.filter((session) => {
       const start = waktuMulaiSesi(session);
       return session.id !== selectedRegistration.sesi.id_sesi
         && !previousSessionIds.has(session.id)
-        && Number(session.biaya) === currentPrice
         && Number(session.kuotaTerisi) < Number(session.kuota)
         && start
         && start.getTime() - Date.now() >= NOTICE_MS;
@@ -168,7 +160,7 @@ export default function MahasiswaPindahJadwalToeflPage() {
       <PageHeader
         eyebrow="TOEFL / Peserta"
         title="Pindah Jadwal TOEFL"
-        subtitle="Ajukan perpindahan dari sesi TOEFL yang sudah terverifikasi ke sesi lain dengan tarif yang sama."
+        subtitle="Ajukan perpindahan dari sesi TOEFL yang sudah terverifikasi ke sesi lain."
         action={(
           <div className="toefl-move-actions">
             <button type="button" className="btn btn-soft btn-sm" onClick={loadData} disabled={loading}>
@@ -235,7 +227,6 @@ export default function MahasiswaPindahJadwalToeflPage() {
               <span className="toefl-move-label">Sesi saat ini</span>
               <strong>{selectedRegistration?.sesi?.nama_sesi}</strong>
               <span>{formatTanggal(selectedRegistration?.sesi?.tanggal)} · {formatJam(selectedRegistration?.sesi?.jam_mulai)}</span>
-              <span>Tarif terverifikasi: {formatRupiah(selectedRegistration?.sesi?.tarif)}</span>
             </div>
 
             {pendingRequest ? (
@@ -267,7 +258,7 @@ export default function MahasiswaPindahJadwalToeflPage() {
                   </select>
                   {!targetSessions.length && (
                     <span className="toefl-move-hint">
-                      Belum ada sesi lain dengan tarif yang sama dan kuota tersedia.
+                      Belum ada sesi lain yang masih tersedia dan memiliki kuota.
                     </span>
                   )}
                 </div>

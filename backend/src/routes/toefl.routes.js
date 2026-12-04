@@ -18,6 +18,8 @@ import {
   listSesiNilaiToefl, getNilaiSesiToefl, simpanNilaiSesiToefl,
 } from '../controllers/toefl-nilai.controller.js';
 import { getMonitoringToefl } from '../controllers/toefl.monitoring.controller.js';
+import { getTarif, updateTarif } from '../controllers/toefl-tarif.controller.js';
+import { getDataDiri, updateDataDiri } from '../controllers/toefl-data-diri.controller.js';
 import { authenticate, authorizeAdmin, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
 import { uploadBukti } from '../middlewares/upload.middleware.js';
@@ -29,6 +31,9 @@ router.get('/jadwal', getAllJadwal);
 router.get('/jadwal/:id', getJadwalById);
 
 // User - butuh login
+router.get('/tarif', authenticate, getTarif);
+router.get('/data-diri', authenticate, getDataDiri);
+router.put('/data-diri', authenticate, updateDataDiri);
 router.post('/daftar', authenticate, daftarTes);
 router.get('/my-pendaftaran', authenticate, getMyPendaftaran);
 router.get('/pindah-jadwal/saya', authenticate, getMyPengajuanPindahJadwalToefl);
@@ -40,6 +45,7 @@ router.get('/absensi/saya', authenticate, getAbsensiToeflSaya);
 router.post('/absensi/scan', authenticate, scanAbsensiToefl);
 
 // Admin only
+router.put('/tarif', authenticate, authorizeAdmin, updateTarif);
 router.patch('/pendaftaran/:id/status', authenticate, authorizeAdmin, updateStatusPendaftaran);
 router.get('/kuota', authenticate, authorizeAdmin, getKuotaToefl);
 router.put('/sesi/:id/kuota', authenticate, authorizeAdmin, updateKuotaSesi);

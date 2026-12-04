@@ -14,7 +14,6 @@ const EMPTY = {
   ruang: '',
   kuota_min: 10,
   kuota_maks: 24,
-  tarif: 650000,
   status: 'terbuka',
 };
 
@@ -32,12 +31,6 @@ const toTimeInput = (value) => {
 const statusForm = (status) => (
   ['terbuka', 'dijadwalkan', 'selesai', 'dibatalkan'].includes(status) ? status : 'terbuka'
 );
-
-const rupiah = (value) => new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-}).format(Number(value || 0));
 
 const formatTanggal = (value) => value
   ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${value}T00:00:00`))
@@ -77,7 +70,6 @@ function ToeflSesiFormPage() {
           ruang: item.ruang || '',
           kuota_min: item.kuota_min,
           kuota_maks: item.kuota_maks,
-          tarif: Number(item.tarif),
           status: statusForm(item.status),
         });
         setStatusDiubah(false);
@@ -98,7 +90,6 @@ function ToeflSesiFormPage() {
     if (!Number.isInteger(Number(form.kuota_min)) || Number(form.kuota_min) < 1 || Number(form.kuota_min) > 24) found.kuota_min = 'Bilangan bulat 1-24';
     if (!Number.isInteger(Number(form.kuota_maks)) || Number(form.kuota_maks) < 1 || Number(form.kuota_maks) > 24) found.kuota_maks = 'Bilangan bulat 1-24';
     if (Number(form.kuota_min) > Number(form.kuota_maks)) found.kuota_maks = 'Tidak boleh kurang dari kuota minimum';
-    if (form.tarif === '' || Number(form.tarif) < 0 || !Number.isFinite(Number(form.tarif))) found.tarif = 'Isi tarif yang valid';
     if (form.jam_mulai && form.jam_selesai && form.jam_mulai >= form.jam_selesai) found.jam_selesai = 'Harus setelah waktu mulai';
     return found;
   };
@@ -114,7 +105,6 @@ function ToeflSesiFormPage() {
       nama_sesi: form.nama_sesi.trim(),
       kuota_min: Number(form.kuota_min),
       kuota_maks: Number(form.kuota_maks),
-      tarif: Number(form.tarif),
       batas_pendaftaran: form.batas_pendaftaran || null,
       tanggal: form.tanggal || null,
       jam_mulai: form.jam_mulai || null,
@@ -147,7 +137,7 @@ function ToeflSesiFormPage() {
       <PageHeader
         eyebrow="TOEFL / Kelola sesi"
         title={isEdit ? 'Ubah Sesi TOEFL' : 'Tambah Sesi TOEFL'}
-        subtitle="Lengkapi informasi ujian, jadwal, kuota, dan biaya pendaftaran."
+        subtitle="Lengkapi informasi ujian, jadwal, dan kuota peserta."
       />
 
       <form id="toefl-sesi-form" className="toefl-form-layout" onSubmit={handleSubmit} noValidate>
@@ -218,7 +208,7 @@ function ToeflSesiFormPage() {
               <div className="toefl-section-number">03</div>
               <div>
                 <h2 className="panel-title">Kuota dan pendaftaran</h2>
-                <p className="panel-sub">Tentukan kuota minimum, maksimum, dan tarif peserta.</p>
+                <p className="panel-sub">Tentukan kuota minimum dan maksimum peserta.</p>
               </div>
             </header>
             <div className="panel-body">
@@ -228,9 +218,6 @@ function ToeflSesiFormPage() {
                 </Field>
                 <Field label="Kuota maksimum" error={errors.kuota_maks} hint="Maksimal 24 peserta">
                   <input className="input input-plain" type="number" min="1" max="24" value={form.kuota_maks} onChange={set('kuota_maks')} />
-                </Field>
-                <Field label="Biaya ujian" error={errors.tarif} hint="Tarif per peserta">
-                  <input className="input input-plain" type="number" min="0" step="1000" value={form.tarif} onChange={set('tarif')} />
                 </Field>
               </div>
             </div>
@@ -248,7 +235,6 @@ function ToeflSesiFormPage() {
                 <div><dt>Waktu</dt><dd>{form.jam_mulai || '-'} - {form.jam_selesai || '-'}</dd></div>
                 <div><dt>Lokasi</dt><dd>{form.ruang || 'Belum ditentukan'}</dd></div>
                 <div><dt>Kuota</dt><dd>{form.kuota_min} - {form.kuota_maks} peserta</dd></div>
-                <div><dt>Biaya ujian</dt><dd>{rupiah(form.tarif)}</dd></div>
               </dl>
             </div>
           </section>

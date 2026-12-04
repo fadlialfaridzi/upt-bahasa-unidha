@@ -185,6 +185,7 @@ model pengguna {
   password_hash  String         @db.VarChar(100)
   no_hp          String?        @db.VarChar(20)
   nim            String?        @db.VarChar(20)
+  nik            String?        @db.VarChar(16)
   program_studi  String?        @db.VarChar(100)
   tempat_lahir   String?        @db.VarChar(50)
   tanggal_lahir  DateTime?      @db.Date
@@ -275,7 +276,6 @@ model sesi_toefl {
   ruang                String?                    @db.VarChar(50)
   kuota_min            Int                        @default(8) @db.SmallInt
   kuota_maks           Int                        @default(10) @db.SmallInt
-  tarif                Decimal                    @db.Decimal(12, 2)
   status               status_sesi_toefl          @default(terbuka)
   tanggal_rilis        DateTime?
   token_qr             String?                    @unique @db.VarChar(64)

@@ -14,6 +14,8 @@ const ROLES = [
 const PARAMETER_SISTEM = [
   { kunci: 'kuota_min_toefl', nilai: '8', keterangan: 'Nilai awal kuota minimum saat sesi TOEFL dibuat (A1: 8 sampai 10)' },
   { kunci: 'kuota_maks_toefl', nilai: '10', keterangan: 'Nilai awal kuota maksimum saat sesi TOEFL dibuat (ASUMSI)' },
+  { kunci: 'tarif_toefl_civitas', nilai: '50000', keterangan: 'Tarif ujian TOEFL untuk civitas akademika Unidha: mahasiswa, dosen, staf (rupiah)' },
+  { kunci: 'tarif_toefl_umum', nilai: '60000', keterangan: 'Tarif ujian TOEFL untuk peserta umum (rupiah)' },
   { kunci: 'ambang_ews_persen', nilai: '75', keterangan: 'Ambang batas kehadiran EWS (ASUMSI, belum ditetapkan UPT)' },
   { kunci: 'kehadiran_min_lulus_persen', nilai: '75', keterangan: 'Syarat kehadiran kelulusan pelatihan (ASUMSI, belum ditetapkan UPT)' },
   { kunci: 'nilai_lulus_posttest', nilai: '70', keterangan: 'Nilai minimum post-test untuk lulus pelatihan (ASUMSI, belum ditetapkan UPT)' },
@@ -96,7 +98,6 @@ async function main() {
         jam_mulai: new Date('1970-01-01T08:00:00Z'),
         jam_selesai: new Date('1970-01-01T12:00:00Z'),
         ruang: 'Ruang UPT Bahasa Lantai 2',
-        tarif: 150000,
       },
     });
     console.log('Contoh sesi TOEFL dibuat');
