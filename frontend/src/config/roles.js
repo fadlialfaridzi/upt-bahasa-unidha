@@ -91,13 +91,13 @@ export const DASHBOARDS = {
     label: 'Dosen',
     menu: [
       { label: 'Ringkasan', icon: 'grid', path: '/dashboard/dosen' },
+      { label: 'Jadwal kegiatan', icon: 'calendar', path: '/dashboard/dosen/jadwal' },
       {
         key: 'pelatihan',
         label: 'Pelatihan',
         icon: 'book',
         children: [
           { label: 'Kelas saya', icon: 'graduation', path: '/dashboard/dosen/kelas' },
-          { label: 'Jadwal kegiatan', icon: 'calendar', path: '/dashboard/dosen/jadwal' },
           { label: 'Kuesioner evaluasi', icon: 'award', path: '/dashboard/dosen/kuesioner' },
         ],
       },
