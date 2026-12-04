@@ -13,6 +13,8 @@ const EDITABLE_SESI_STATUS = ['terbuka', 'dijadwalkan', 'dibatalkan'];
 const RELEASEABLE_SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka'];
 const OVERRIDE_REQUESTABLE_SESI_STATUS = ['terbuka', 'ujian_dibuka'];
 const RELEASE_ALLOWED_ROLES = ['staf_upt', 'super_admin'];
+const STATUS_PENDAFTARAN_RELOKASI_TOEFL = ['terverifikasi', 'menunggu_pembayaran'];
+const STATUS_SESI_TUJUAN_RELOKASI_TOEFL = ['terbuka', 'ujian_dibuka', 'dijadwalkan'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
 
@@ -128,12 +130,69 @@ const serializePengajuanPindahJadwal = (item) => ({
   sesi_tujuan: item.sesi_tujuan,
 });
 
+const serializePengajuanPindahJadwalAdmin = (item) => ({
+  ...serializePengajuanPindahJadwal(item),
+  id_penyetuju: item.id_penyetuju,
+  pendaftaran: item.pendaftaran ? {
+    status: item.pendaftaran.status,
+    peserta: item.pendaftaran.pengguna,
+  } : null,
+  penyetuju: item.penyetuju
+    ? { id_pengguna: item.penyetuju.id_pengguna, nama_lengkap: item.penyetuju.nama_lengkap }
+    : null,
+});
+
 const includePengajuanPindahJadwal = {
   sesi_asal: {
     select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true },
   },
   sesi_tujuan: {
     select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true },
+  },
+};
+
+const includePengajuanPindahJadwalAdmin = {
+  ...includePengajuanPindahJadwal,
+  sesi_asal: {
+    select: {
+      id_sesi: true,
+      nama_sesi: true,
+      tanggal: true,
+      jam_mulai: true,
+      ruang: true,
+      status: true,
+    },
+  },
+  sesi_tujuan: {
+    select: {
+      id_sesi: true,
+      nama_sesi: true,
+      tanggal: true,
+      jam_mulai: true,
+      ruang: true,
+      status: true,
+      kuota_maks: true,
+    },
+  },
+  pendaftaran: {
+    select: {
+      id_pendaftaran: true,
+      id_pengguna: true,
+      id_sesi: true,
+      status: true,
+      pengguna: {
+        select: {
+          id_pengguna: true,
+          nama_lengkap: true,
+          email: true,
+          nim: true,
+          program_studi: true,
+        },
+      },
+    },
+  },
+  penyetuju: {
+    select: { id_pengguna: true, nama_lengkap: true },
   },
 };
 
@@ -451,6 +510,454 @@ export const getMyPengajuanPindahJadwalToefl = async (req, res) => {
   }
 };
 
+export const getPesertaRelokasiToeflAdmin = async (req, res) => {
+  const idSesi = parseId(req.params.id);
+  if (!idSesi) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+
+  try {
+    const sesiAsal = await prisma.sesi_toefl.findUnique({
+      where: { id_sesi: idSesi },
+      select: {
+        id_sesi: true,
+        nama_sesi: true,
+        tanggal: true,
+        jam_mulai: true,
+        status: true,
+      },
+    });
+    if (!sesiAsal) return res.status(404).json({ message: 'Sesi TOEFL tidak ditemukan' });
+
+    const [pendaftaranList, kandidatTujuan] = await Promise.all([
+      prisma.pendaftaran_toefl.findMany({
+        where: { id_sesi: idSesi, status: { not: 'dibatalkan' } },
+        select: {
+          id_pendaftaran: true,
+          id_pengguna: true,
+          status: true,
+          status_kehadiran: true,
+          waktu_presensi: true,
+          pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true, email: true } },
+          tagihan: { select: { kode_tagihan: true, status: true, total_tagihan: true } },
+          pengajuan_pindah_jadwal: {
+            where: { status: 'diajukan' },
+            select: { id_pengajuan: true },
+          },
+        },
+        orderBy: [{ status: 'asc' }, { pengguna: { nama_lengkap: 'asc' } }],
+      }),
+      prisma.sesi_toefl.findMany({
+        where: {
+          id_sesi: { not: idSesi },
+          status: { in: STATUS_SESI_TUJUAN_RELOKASI_TOEFL },
+        },
+        include: {
+          _count: {
+            select: { pendaftaran_toefl: { where: { status: { not: 'dibatalkan' } } } },
+          },
+        },
+        orderBy: [{ tanggal: 'asc' }, { jam_mulai: 'asc' }, { nama_sesi: 'asc' }],
+      }),
+    ]);
+
+    const now = new Date();
+    const mulaiAsal = waktuMulaiSesi(sesiAsal);
+    let alasanSesiAsalTidakTersedia = '';
+    if (['selesai', 'dibatalkan'].includes(sesiAsal.status)) {
+      alasanSesiAsalTidakTersedia = 'Sesi selesai atau dibatalkan; relokasi harus dilakukan sebelum sesi dibatalkan.';
+    } else if (mulaiAsal && mulaiAsal <= now) {
+      alasanSesiAsalTidakTersedia = 'Sesi sudah dimulai.';
+    }
+
+    const peserta = pendaftaranList.map((item) => {
+      let alasanTidakDapatDirelokasi = alasanSesiAsalTidakTersedia;
+      if (!alasanTidakDapatDirelokasi && !STATUS_PENDAFTARAN_RELOKASI_TOEFL.includes(item.status)) {
+        alasanTidakDapatDirelokasi = 'Status pendaftaran tidak aktif.';
+      } else if (!alasanTidakDapatDirelokasi && (item.status_kehadiran || item.waktu_presensi)) {
+        alasanTidakDapatDirelokasi = 'Peserta sudah memiliki catatan presensi.';
+      } else if (!alasanTidakDapatDirelokasi && item.pengajuan_pindah_jadwal.length > 0) {
+        alasanTidakDapatDirelokasi = 'Peserta masih memiliki pengajuan pindah jadwal yang menunggu keputusan.';
+      }
+
+      return {
+        id_pendaftaran: item.id_pendaftaran,
+        id_pengguna: item.id_pengguna,
+        nama_lengkap: item.pengguna.nama_lengkap,
+        nim: item.pengguna.nim,
+        program_studi: item.pengguna.program_studi,
+        email: item.pengguna.email,
+        status: item.status,
+        status_kehadiran: item.status_kehadiran,
+        tagihan: item.tagihan
+          ? {
+              kode_tagihan: item.tagihan.kode_tagihan,
+              status: item.tagihan.status,
+              total_tagihan: Number(item.tagihan.total_tagihan),
+            }
+          : null,
+        dapat_direlokasi: !alasanTidakDapatDirelokasi,
+        alasan_tidak_dapat_direlokasi: alasanTidakDapatDirelokasi || null,
+      };
+    });
+
+    const sesi_tujuan = kandidatTujuan
+      .map((item) => {
+        const jumlahPeserta = item._count.pendaftaran_toefl;
+        const sisa_kuota = Math.max(0, item.kuota_maks - jumlahPeserta);
+        return {
+          id_sesi: item.id_sesi,
+          nama_sesi: item.nama_sesi,
+          tanggal: item.tanggal,
+          jam_mulai: item.jam_mulai,
+          ruang: item.ruang,
+          status: item.status,
+          batas_pendaftaran: item.batas_pendaftaran,
+          pendaftaran_ditutup: Boolean(item.batas_pendaftaran && item.batas_pendaftaran < now),
+          kuota_maks: item.kuota_maks,
+          jumlah_peserta: jumlahPeserta,
+          sisa_kuota,
+          mulai: waktuMulaiSesi(item),
+        };
+      })
+      .filter((item) => {
+        const mulai = item.mulai;
+        return item.sisa_kuota > 0
+          && mulai
+          && mulai > now;
+      })
+      .map(({ mulai: _mulai, ...item }) => item);
+
+    res.json({
+      data: {
+        sesi_asal: sesiAsal,
+        peserta,
+        sesi_tujuan,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengambil data relokasi peserta TOEFL', error: error.message });
+  }
+};
+
+export const relokasiPesertaToeflAdmin = async (req, res) => {
+  const idSesiAsal = parseId(req.params.id);
+  const idSesiTujuan = parseId(req.body?.id_sesi_tujuan);
+  const alasan = typeof req.body?.alasan === 'string' ? req.body.alasan.trim() : '';
+  const idsRaw = req.body?.id_pendaftaran;
+
+  if (!idSesiAsal || !idSesiTujuan) {
+    return res.status(400).json({ message: 'ID sesi asal dan tujuan harus valid' });
+  }
+  if (idSesiAsal === idSesiTujuan) {
+    return res.status(400).json({ message: 'Sesi tujuan harus berbeda dari sesi asal' });
+  }
+  if (!Array.isArray(idsRaw) || idsRaw.length === 0) {
+    return res.status(400).json({ message: 'Pilih minimal satu peserta untuk direlokasi' });
+  }
+
+  const ids = idsRaw.map(parseId);
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ message: 'Daftar pendaftaran harus berisi ID unik yang valid' });
+  }
+  if (alasan.length < 5 || alasan.length > 500) {
+    return res.status(400).json({ message: 'Alasan relokasi wajib diisi (5-500 karakter)' });
+  }
+
+  try {
+    const hasil = await prisma.$transaction(async (tx) => {
+      for (const idPendaftaran of [...ids].sort((a, b) => a - b)) {
+        await tx.$queryRaw`SELECT id_pendaftaran FROM pendaftaran_toefl WHERE id_pendaftaran = ${idPendaftaran} FOR UPDATE`;
+      }
+
+      const sessionIds = [idSesiAsal, idSesiTujuan].sort((a, b) => a - b);
+      for (const idSesi of sessionIds) {
+        await tx.$queryRaw`SELECT id_sesi FROM sesi_toefl WHERE id_sesi = ${idSesi} FOR UPDATE`;
+      }
+
+      const [sesiAsal, sesiTujuan, pendaftaran] = await Promise.all([
+        tx.sesi_toefl.findUnique({ where: { id_sesi: idSesiAsal } }),
+        tx.sesi_toefl.findUnique({ where: { id_sesi: idSesiTujuan } }),
+        tx.pendaftaran_toefl.findMany({
+          where: { id_pendaftaran: { in: ids }, id_sesi: idSesiAsal },
+          include: {
+            pengguna: { select: { id_pengguna: true, nama_lengkap: true } },
+            pengajuan_pindah_jadwal: {
+              where: { status: 'diajukan' },
+              select: { id_pengajuan: true },
+            },
+          },
+        }),
+      ]);
+
+      if (!sesiAsal || !sesiTujuan) return { sessionMissing: true };
+      if (pendaftaran.length !== ids.length) return { registrationsChanged: true };
+      if (['selesai', 'dibatalkan'].includes(sesiAsal.status)) return { sourceUnavailable: true };
+      if (!STATUS_SESI_TUJUAN_RELOKASI_TOEFL.includes(sesiTujuan.status)) return { targetUnavailable: true };
+
+      const now = new Date();
+      const mulaiAsal = waktuMulaiSesi(sesiAsal);
+      const mulaiTujuan = waktuMulaiSesi(sesiTujuan);
+      if (mulaiAsal && mulaiAsal <= now) return { sourceStarted: true };
+      if (!mulaiTujuan || mulaiTujuan <= now) return { targetStarted: true };
+      // Batas pendaftaran tidak mengikat relokasi oleh admin, asalkan peserta sudah lunas
+      const tujuanDitutup = sesiTujuan.batas_pendaftaran && sesiTujuan.batas_pendaftaran < now;
+      if (tujuanDitutup && pendaftaran.some((item) => item.status !== 'terverifikasi')) {
+        return { unpaidToClosedTarget: true };
+      }
+
+      const tidakLayak = pendaftaran.filter((item) =>
+        !STATUS_PENDAFTARAN_RELOKASI_TOEFL.includes(item.status)
+        || item.status_kehadiran
+        || item.waktu_presensi
+        || item.pengajuan_pindah_jadwal.length > 0
+      );
+      if (tidakLayak.length > 0) return { participantsUnavailable: true };
+
+      const penggunaIds = pendaftaran.map((item) => item.id_pengguna);
+      const duplikat = await tx.pendaftaran_toefl.findMany({
+        where: {
+          id_sesi: idSesiTujuan,
+          id_pengguna: { in: penggunaIds },
+          status: { not: 'dibatalkan' },
+        },
+        select: { id_pengguna: true },
+      });
+      if (duplikat.length > 0) {
+        const nama = new Set(duplikat.map((item) =>
+          pendaftaran.find((p) => p.id_pengguna === item.id_pengguna)?.pengguna.nama_lengkap
+        ));
+        return { alreadyRegistered: [...nama].filter(Boolean) };
+      }
+
+      const jumlahTujuan = await tx.pendaftaran_toefl.count({
+        where: { id_sesi: idSesiTujuan, status: { not: 'dibatalkan' } },
+      });
+      if (jumlahTujuan + pendaftaran.length > sesiTujuan.kuota_maks) {
+        return { targetFull: true, sisaKuota: Math.max(0, sesiTujuan.kuota_maks - jumlahTujuan) };
+      }
+
+      const updated = await tx.pendaftaran_toefl.updateMany({
+        where: {
+          id_pendaftaran: { in: ids },
+          id_sesi: idSesiAsal,
+          status: { in: STATUS_PENDAFTARAN_RELOKASI_TOEFL },
+          status_kehadiran: null,
+          waktu_presensi: null,
+        },
+        data: { id_sesi: idSesiTujuan },
+      });
+      if (updated.count !== ids.length) {
+        const error = new Error('Data peserta berubah saat relokasi berlangsung. Muat ulang lalu coba lagi.');
+        error.code = 'RELOKASI_STALE';
+        throw error;
+      }
+
+      await tx.notifikasi.createMany({
+        data: pendaftaran.map((item) => ({
+          id_pengguna: item.id_pengguna,
+          jenis: 'pindah_jadwal_toefl',
+          judul: 'Jadwal TOEFL dipindahkan oleh admin',
+          pesan: `Pendaftaran TOEFL Anda dipindahkan admin dari sesi "${sesiAsal.nama_sesi}" ke "${sesiTujuan.nama_sesi}". Alasan: ${alasan}`.slice(0, 255),
+        })),
+      });
+
+      await catatAudit(tx, req, {
+        aksi: 'relokasi_peserta_toefl',
+        entitas: 'sesi_toefl',
+        idEntitas: idSesiAsal,
+        detail: {
+          id_sesi_asal: idSesiAsal,
+          id_sesi_tujuan: idSesiTujuan,
+          id_pendaftaran: ids,
+          jumlah_peserta: ids.length,
+          alasan,
+        },
+      });
+
+      return { moved: pendaftaran.length, target: sesiTujuan.nama_sesi };
+    });
+
+    if (hasil.sessionMissing) return res.status(404).json({ message: 'Sesi asal atau tujuan tidak ditemukan' });
+    if (hasil.registrationsChanged) return res.status(409).json({ message: 'Sebagian peserta sudah tidak berada di sesi asal. Muat ulang daftar peserta.' });
+    if (hasil.sourceUnavailable) return res.status(409).json({ message: 'Sesi asal sudah selesai atau dibatalkan' });
+    if (hasil.targetUnavailable) return res.status(409).json({ message: 'Sesi tujuan tidak lagi menerima peserta' });
+    if (hasil.sourceStarted) return res.status(409).json({ message: 'Sesi asal sudah dimulai dan tidak dapat direlokasi' });
+    if (hasil.targetStarted) return res.status(409).json({ message: 'Sesi tujuan sudah dimulai atau waktunya belum ditetapkan' });
+    if (hasil.unpaidToClosedTarget) return res.status(409).json({ message: 'Pendaftaran sesi tujuan sudah ditutup. Hanya peserta yang sudah lunas yang dapat dipindahkan ke sesi ini.' });
+    if (hasil.participantsUnavailable) return res.status(409).json({ message: 'Sebagian peserta sudah presensi, tidak aktif, atau masih memiliki pengajuan pindah jadwal. Muat ulang daftar peserta.' });
+    if (hasil.alreadyRegistered) return res.status(409).json({ message: `${hasil.alreadyRegistered.join(', ')} sudah terdaftar di sesi tujuan` });
+    if (hasil.targetFull) return res.status(409).json({ message: `Kuota sesi tujuan tidak mencukupi (tersisa ${hasil.sisaKuota})` });
+
+    res.json({
+      message: `${hasil.moved} peserta berhasil direlokasi ke sesi ${hasil.target}`,
+      data: { jumlah_direlokasi: hasil.moved, nama_sesi_tujuan: hasil.target },
+    });
+  } catch (error) {
+    if (error.code === 'RELOKASI_STALE') {
+      return res.status(409).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Gagal merelokasi peserta TOEFL', error: error.message });
+  }
+};
+
+export const getPengajuanPindahJadwalToeflAdmin = async (req, res) => {
+  try {
+    const pengajuan = await prisma.pengajuan_pindah_jadwal_toefl.findMany({
+      include: includePengajuanPindahJadwalAdmin,
+      orderBy: [{ status: 'asc' }, { tanggal_ajuan: 'desc' }, { id_pengajuan: 'desc' }],
+    });
+    res.json({ data: pengajuan.map(serializePengajuanPindahJadwalAdmin) });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengambil daftar pengajuan pindah jadwal TOEFL', error: error.message });
+  }
+};
+
+export const putusanPengajuanPindahJadwalToefl = async (req, res) => {
+  const idPengajuan = parseId(req.params.id);
+  const body = req.body ?? {};
+  const keputusan = body.keputusan;
+  const catatan = typeof body.catatan_putusan === 'string' ? body.catatan_putusan.trim() : '';
+
+  if (!idPengajuan) return res.status(400).json({ message: 'ID pengajuan pindah jadwal tidak valid' });
+  if (!['disetujui', 'ditolak'].includes(keputusan)) {
+    return res.status(400).json({ message: 'Keputusan harus disetujui atau ditolak' });
+  }
+  if (catatan.length > 500 || (keputusan === 'ditolak' && catatan.length < 5)) {
+    return res.status(400).json({
+      message: keputusan === 'ditolak'
+        ? 'Alasan penolakan wajib diisi (5-500 karakter)'
+        : 'Catatan keputusan maksimal 500 karakter',
+    });
+  }
+
+  try {
+    const hasil = await prisma.$transaction(async (tx) => {
+      const metadata = await tx.pengajuan_pindah_jadwal_toefl.findUnique({
+        where: { id_pengajuan: idPengajuan },
+        select: { id_pendaftaran: true, id_sesi_asal: true, id_sesi_tujuan: true },
+      });
+      if (!metadata) return { notFound: true };
+
+      await tx.$queryRaw`SELECT id_pendaftaran FROM pendaftaran_toefl WHERE id_pendaftaran = ${metadata.id_pendaftaran} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id_pengajuan FROM pengajuan_pindah_jadwal_toefl WHERE id_pengajuan = ${idPengajuan} FOR UPDATE`;
+
+      const pengajuan = await tx.pengajuan_pindah_jadwal_toefl.findUnique({
+        where: { id_pengajuan: idPengajuan },
+        include: includePengajuanPindahJadwalAdmin,
+      });
+      if (!pengajuan) return { notFound: true };
+      if (pengajuan.status !== 'diajukan') return { alreadyDecided: true };
+      if (pengajuan.id_pendaftaran !== metadata.id_pendaftaran) return { staleRequest: true };
+
+      let pendaftaranBerubah = false;
+      if (keputusan === 'disetujui') {
+        const sessionIds = [pengajuan.id_sesi_asal, pengajuan.id_sesi_tujuan].sort((a, b) => a - b);
+        for (const idSesi of sessionIds) {
+          await tx.$queryRaw`SELECT id_sesi FROM sesi_toefl WHERE id_sesi = ${idSesi} FOR UPDATE`;
+        }
+
+        const [sesiAsal, sesiTujuan] = await Promise.all([
+          tx.sesi_toefl.findUnique({ where: { id_sesi: pengajuan.id_sesi_asal } }),
+          tx.sesi_toefl.findUnique({ where: { id_sesi: pengajuan.id_sesi_tujuan } }),
+        ]);
+        if (!sesiAsal || !sesiTujuan) return { sessionMissing: true };
+
+        const pendaftaran = pengajuan.pendaftaran;
+        if (!pendaftaran || pendaftaran.id_sesi !== pengajuan.id_sesi_asal) return { registrationMoved: true };
+        if (pendaftaran.status !== 'terverifikasi') return { registrationNotVerified: true };
+        if (['selesai', 'dibatalkan'].includes(sesiAsal.status)) return { sourceUnavailable: true };
+        if (!['terbuka', 'ujian_dibuka', 'dijadwalkan'].includes(sesiTujuan.status)) return { targetUnavailable: true };
+
+        const now = new Date();
+        const sourceStart = waktuMulaiSesi(sesiAsal);
+        const targetStart = waktuMulaiSesi(sesiTujuan);
+        if (!sourceStart || sourceStart <= now) return { sourceStarted: true };
+        if (!targetStart || targetStart <= now) return { targetStarted: true };
+
+        const duplicateRegistration = await tx.pendaftaran_toefl.findFirst({
+          where: {
+            id_pengguna: pendaftaran.id_pengguna,
+            id_sesi: sesiTujuan.id_sesi,
+            id_pendaftaran: { not: pendaftaran.id_pendaftaran },
+            status: { not: 'dibatalkan' },
+          },
+          select: { id_pendaftaran: true },
+        });
+        if (duplicateRegistration) return { alreadyRegistered: true };
+
+        const targetCount = await tx.pendaftaran_toefl.count({
+          where: { id_sesi: sesiTujuan.id_sesi, status: { not: 'dibatalkan' } },
+        });
+        if (targetCount >= sesiTujuan.kuota_maks) return { targetFull: true };
+
+        await tx.pendaftaran_toefl.update({
+          where: { id_pendaftaran: pendaftaran.id_pendaftaran },
+          data: { id_sesi: sesiTujuan.id_sesi },
+        });
+        pendaftaranBerubah = true;
+      }
+
+      const updated = await tx.pengajuan_pindah_jadwal_toefl.update({
+        where: { id_pengajuan: idPengajuan },
+        data: {
+          status: keputusan,
+          id_penyetuju: req.user.id,
+          catatan_putusan: catatan || null,
+          tanggal_putusan: new Date(),
+        },
+        include: includePengajuanPindahJadwalAdmin,
+      });
+
+      await tx.notifikasi.create({
+        data: {
+          id_pengguna: pengajuan.pendaftaran.pengguna.id_pengguna,
+          jenis: 'pindah_jadwal_toefl',
+          judul: keputusan === 'disetujui' ? 'Pindah jadwal TOEFL disetujui' : 'Pindah jadwal TOEFL ditolak',
+          pesan: (keputusan === 'disetujui'
+            ? `Pengajuan pindah jadwal TOEFL Anda disetujui. Pendaftaran telah dipindahkan ke sesi "${pengajuan.sesi_tujuan.nama_sesi}".`
+            : `Pengajuan pindah jadwal TOEFL Anda ditolak. Alasan: ${catatan}`).slice(0, 255),
+        },
+      });
+
+      await catatAudit(tx, req, {
+        aksi: keputusan === 'disetujui' ? 'setujui_pindah_jadwal_toefl' : 'tolak_pindah_jadwal_toefl',
+        entitas: 'pengajuan_pindah_jadwal_toefl',
+        idEntitas: idPengajuan,
+        detail: {
+          id_pendaftaran: pengajuan.id_pendaftaran,
+          id_sesi_asal: pengajuan.id_sesi_asal,
+          id_sesi_tujuan: pengajuan.id_sesi_tujuan,
+          pendaftaran_dipindahkan: pendaftaranBerubah,
+          catatan_putusan: catatan || null,
+        },
+      });
+
+      return { pengajuan: updated };
+    });
+
+    if (hasil.notFound) return res.status(404).json({ message: 'Pengajuan pindah jadwal tidak ditemukan' });
+    if (hasil.alreadyDecided) return res.status(409).json({ message: 'Pengajuan ini sudah diputuskan' });
+    if (hasil.staleRequest) return res.status(409).json({ message: 'Data pengajuan berubah. Muat ulang lalu coba lagi.' });
+    if (hasil.sessionMissing) return res.status(409).json({ message: 'Sesi asal atau sesi tujuan tidak lagi tersedia' });
+    if (hasil.registrationMoved) return res.status(409).json({ message: 'Pendaftaran sudah tidak berada pada sesi asal' });
+    if (hasil.registrationNotVerified) return res.status(409).json({ message: 'Pendaftaran tidak lagi berstatus terverifikasi' });
+    if (hasil.sourceUnavailable) return res.status(409).json({ message: 'Sesi asal sudah selesai atau dibatalkan' });
+    if (hasil.targetUnavailable) return res.status(409).json({ message: 'Sesi tujuan tidak lagi menerima peserta' });
+    if (hasil.sourceStarted) return res.status(409).json({ message: 'Sesi asal sudah dimulai atau waktunya tidak valid' });
+    if (hasil.targetStarted) return res.status(409).json({ message: 'Sesi tujuan sudah dimulai atau waktunya tidak valid' });
+    if (hasil.alreadyRegistered) return res.status(409).json({ message: 'Peserta sudah terdaftar pada sesi tujuan' });
+    if (hasil.targetFull) return res.status(409).json({ message: 'Kuota sesi tujuan sudah penuh' });
+
+    res.json({
+      message: keputusan === 'disetujui'
+        ? 'Pengajuan disetujui dan pendaftaran peserta dipindahkan ke sesi tujuan'
+        : 'Pengajuan pindah jadwal ditolak',
+      data: serializePengajuanPindahJadwalAdmin(hasil.pengajuan),
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memutuskan pengajuan pindah jadwal TOEFL', error: error.message });
+  }
+};
+
 export const ajukanPindahJadwalToefl = async (req, res) => {
   const idPendaftaran = parseId(req.params.id);
   const body = req.body ?? {};
@@ -526,6 +1033,24 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
           id_sesi_tujuan: idSesiTujuan,
         },
       });
+
+      const stafUpt = await tx.pengguna.findMany({
+        where: {
+          status_aktif: true,
+          role: { nama_role: 'staf_upt' },
+        },
+        select: { id_pengguna: true },
+      });
+      if (stafUpt.length > 0) {
+        await tx.notifikasi.createMany({
+          data: stafUpt.map(({ id_pengguna }) => ({
+            id_pengguna,
+            jenis: 'pindah_jadwal_toefl',
+            judul: 'Pengajuan pindah jadwal TOEFL baru',
+            pesan: `Peserta mengajukan pindah jadwal dari "${pendaftaran.sesi_toefl.nama_sesi}" ke "${sesiTujuan.nama_sesi}". Silakan tinjau pengajuan TOEFL.`.slice(0, 255),
+          })),
+        });
+      }
 
       return { pengajuan };
     });
@@ -931,6 +1456,17 @@ const prosesRilisSesi = async (tx, req, { id, pesanJadwalBelumLengkap, formatPes
     throw err;
   }
 
+  if (
+    !Number.isInteger(sesi.kuota_min)
+    || sesi.kuota_min < 1
+    || !Number.isInteger(sesi.kuota_maks)
+    || sesi.kuota_maks < sesi.kuota_min
+  ) {
+    const err = new Error('Konfigurasi kuota minimum atau maksimum sesi tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+
   const ruang = typeof sesi.ruang === 'string' ? sesi.ruang.trim() : '';
   if (!sesi.tanggal || !sesi.jam_mulai || !sesi.jam_selesai || !ruang) {
     const err = new Error(pesanJadwalBelumLengkap);
@@ -1022,8 +1558,13 @@ const prosesRilisSesi = async (tx, req, { id, pesanJadwalBelumLengkap, formatPes
       year: 'numeric',
       timeZone: 'Asia/Jakarta',
     }).format(sesi.tanggal);
-    const jamUjian = sesi.jam_mulai.toISOString().slice(11, 16);
-    const pesan = `Jadwal ${sesi.nama_sesi} dirilis: ${tanggalUjian}, pukul ${jamUjian}, ${ruang}. Cek kartu ujian untuk detail.`.slice(0, 255);
+    const jamUjian = new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Jakarta',
+    }).format(sesi.jam_mulai);
+    const pesan = `Jadwal ${sesi.nama_sesi} dirilis: ${tanggalUjian}, pukul ${jamUjian} WIB, ${ruang}. Cek kartu ujian untuk detail.`.slice(0, 255);
     await tx.notifikasi.createMany({
       data: pesertaTerdaftar.map(({ id_pengguna }) => ({
         id_pengguna,

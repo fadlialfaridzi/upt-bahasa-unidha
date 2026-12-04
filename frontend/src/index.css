@@ -4563,6 +4563,297 @@ input {
   }
 }
 
+.toefl-relokasi-form {
+  display: grid;
+  gap: 16px;
+}
+
+.toefl-relokasi-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.toefl-relokasi-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.toefl-relokasi-list li {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.toefl-relokasi-participant {
+  display: flex;
+  align-items: flex-start;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.toefl-relokasi-participant-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .toefl-relokasi-list-head {
+    align-items: flex-start;
+  }
+
+  .toefl-relokasi-list li {
+    align-items: flex-start;
+  }
+}
+
+.stat-grid.toefl-move-admin-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.toefl-move-admin-tabs {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.toefl-move-admin-tabs .tab {
+  flex: 1;
+  justify-content: center;
+}
+
+.toefl-move-admin-tabpanel[hidden] {
+  display: none;
+}
+
+.toefl-move-admin-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toefl-move-admin-list {
+  display: grid;
+  gap: 14px;
+}
+
+.toefl-move-admin-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.toefl-move-admin-card-head,
+.toefl-move-admin-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toefl-move-admin-person,
+.toefl-move-admin-meta {
+  display: grid;
+  gap: 5px;
+}
+
+.toefl-move-admin-person strong,
+.toefl-move-admin-route strong {
+  color: var(--brand-900);
+  overflow-wrap: anywhere;
+}
+
+.toefl-move-admin-person span,
+.toefl-move-admin-meta time,
+.toefl-move-admin-route small,
+.toefl-move-admin-note small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.toefl-move-admin-meta {
+  justify-items: end;
+}
+
+.toefl-move-admin-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.toefl-move-admin-route > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.toefl-relokasi-source-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.toefl-relokasi-source-details > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.toefl-relokasi-source-details span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.toefl-relokasi-source-details strong {
+  color: var(--brand-900);
+  overflow-wrap: anywhere;
+}
+
+.toefl-move-admin-route > div > span,
+.toefl-move-admin-reason > strong,
+.toefl-move-admin-note > strong {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.toefl-move-admin-reason,
+.toefl-move-admin-note {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.toefl-move-admin-reason p,
+.toefl-move-admin-note p {
+  overflow-wrap: anywhere;
+}
+
+.toefl-move-admin-note {
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.toefl-move-admin-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toefl-move-admin-modal-form {
+  display: grid;
+  gap: 10px;
+}
+
+.toefl-move-admin-modal-form label {
+  color: var(--brand-900);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.toefl-move-admin-modal-form textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.toefl-move-admin-confirm,
+.toefl-move-admin-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.toefl-move-admin-confirm svg,
+.toefl-move-admin-warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.toefl-move-admin-warning {
+  border-color: #eadf96;
+  background: var(--yellow-50);
+  color: var(--yellow-ink);
+}
+
+@media (max-width: 1024px) {
+  .stat-grid.toefl-move-admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .stat-grid.toefl-move-admin-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toefl-move-admin-filters {
+    width: 100%;
+  }
+
+  .toefl-move-admin-tabs .tab {
+    flex-basis: 100%;
+  }
+
+  .toefl-move-admin-filters .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .toefl-move-admin-card {
+    padding: 14px;
+  }
+
+  .toefl-move-admin-meta {
+    justify-items: start;
+  }
+
+  .toefl-move-admin-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toefl-relokasi-source-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toefl-move-admin-route > svg {
+    transform: rotate(90deg);
+  }
+
+  .toefl-move-admin-actions,
+  .toefl-move-admin-actions .btn {
+    width: 100%;
+  }
+
+  .toefl-move-admin-actions .btn {
+    justify-content: center;
+  }
+}
+
 .toefl-register-hero {
   min-height: 118px;
   display: grid;

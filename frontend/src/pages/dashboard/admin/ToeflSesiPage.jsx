@@ -391,7 +391,7 @@ function ToeflSesiPage() {
                   <tr>
                     <th>Sesi / tanggal ujian</th>
                     <th>Waktu / lokasi</th>
-                    <th>Kuota peserta</th>
+                    <th>Peserta terverifikasi / kapasitas</th>
                     <th>Status pendaftaran</th>
                     <th className="actions"><span className="sr-only">Aksi</span></th>
                   </tr>
@@ -423,9 +423,9 @@ function ToeflSesiPage() {
                           <p className="cell-sub">{waktu(item.jam_mulai)}-{waktu(item.jam_selesai)} · {item.ruang || 'Ruangan belum ditentukan'}</p>
                         </td>
                         <td>
-                          <p className="nowrap"><strong>{terverifikasi}</strong> / {item.kuota_maks} peserta</p>
+                          <p className="nowrap"><strong>{terverifikasi}</strong> / {item.kuota_maks} kapasitas</p>
                           <div className="progress" aria-hidden="true"><span style={{ width: `${persen}%` }} /></div>
-                          <p className="cell-sub">Min. {item.kuota_min} untuk rilis</p>
+                          <p className="cell-sub">Minimal {item.kuota_min} peserta terverifikasi untuk rilis</p>
                         </td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
@@ -597,7 +597,7 @@ function ToeflSesiPage() {
           }
         >
           <p>
-            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi yang sudah memiliki pendaftar tidak dapat dihapus. Sebelum membatalkan sesi, pindahkan peserta yang pembayarannya terverifikasi ke sesi lain.
+            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi yang sudah memiliki pendaftar tidak dapat dihapus. Sebelum membatalkan sesi, relokasikan peserta aktif yang belum presensi melalui halaman Pindah Jadwal TOEFL ke sesi lain.
           </p>
         </Modal>
       )}

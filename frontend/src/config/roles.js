@@ -59,6 +59,7 @@ export const DASHBOARDS = {
         children: [
           { label: 'Sesi TOEFL', icon: 'calendar', path: '/dashboard/admin/toefl/sesi' },
           { label: 'Manajemen Pendaftar', icon: 'users', path: '/dashboard/admin/toefl/pendaftar' },
+          { label: 'Pindah Jadwal TOEFL', icon: 'calendar', path: '/dashboard/admin/toefl/pindah-jadwal' },
           { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/admin/toefl/nilai' },
         ],
       },
