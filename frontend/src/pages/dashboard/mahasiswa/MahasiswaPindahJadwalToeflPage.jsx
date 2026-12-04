@@ -4,8 +4,7 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import { EmptyState, PageHeader, Panel } from '../../../components/dashboard/Widgets.jsx';
-
-const NOTICE_MS = 24 * 60 * 60 * 1000;
+import { formatBatasPindah, masihDalamBatasPindah } from '../../../utils/batasPindahToefl.js';
 
 const STATUS_PENGAJUAN = {
   diajukan: { label: 'Menunggu persetujuan', badge: 'badge-warning' },
@@ -30,16 +29,6 @@ const formatJam = (value) => {
   if (!value) return 'Waktu belum ditentukan';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Waktu belum ditentukan' : `${date.toISOString().slice(11, 16)} WIB`;
-};
-
-const waktuMulaiSesi = (sesi) => {
-  const tanggalRaw = sesi?.tanggal;
-  const jamRaw = sesi?.jam_mulai ?? sesi?.waktu;
-  if (!tanggalRaw || !jamRaw) return null;
-  const tanggal = new Date(tanggalRaw);
-  const jam = new Date(jamRaw);
-  if (Number.isNaN(tanggal.getTime()) || Number.isNaN(jam.getTime())) return null;
-  return new Date(`${tanggal.toISOString().slice(0, 10)}T${jam.toISOString().slice(11, 16)}:00+07:00`);
 };
 
 const formatRingkasanSesi = (sesi) => (
@@ -105,10 +94,7 @@ export default function MahasiswaPindahJadwalToeflPage() {
     [pendaftaran],
   );
   const eligibleRegistrations = useMemo(
-    () => verifiedRegistrations.filter((item) => {
-      const start = waktuMulaiSesi(item.sesi);
-      return start && start.getTime() - Date.now() >= NOTICE_MS;
-    }),
+    () => verifiedRegistrations.filter((item) => masihDalamBatasPindah(item.sesi.tanggal)),
     [verifiedRegistrations],
   );
   const selectedRegistration = eligibleRegistrations.find(
@@ -126,14 +112,12 @@ export default function MahasiswaPindahJadwalToeflPage() {
   );
   const targetSessions = useMemo(() => {
     if (!selectedRegistration?.sesi) return [];
-    return sessions.filter((session) => {
-      const start = waktuMulaiSesi(session);
-      return session.id !== selectedRegistration.sesi.id_sesi
+    return sessions.filter((session) => (
+      session.id !== selectedRegistration.sesi.id_sesi
         && !previousSessionIds.has(session.id)
         && Number(session.kuotaTerisi) < Number(session.kuota)
-        && start
-        && start.getTime() - Date.now() >= NOTICE_MS;
-    });
+        && masihDalamBatasPindah(session.tanggal)
+    ));
   }, [previousSessionIds, selectedRegistration, sessions]);
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -193,7 +177,7 @@ export default function MahasiswaPindahJadwalToeflPage() {
               icon="calendar"
               title={verifiedRegistrations.length ? 'Batas pengajuan sudah lewat' : 'Belum ada sesi TOEFL yang memenuhi syarat'}
               text={verifiedRegistrations.length
-                ? 'Pengajuan pindah jadwal harus dikirim minimal 24 jam sebelum sesi asal dimulai.'
+                ? 'Pengajuan pindah jadwal harus dikirim paling lambat hari kerja sebelum ujian, pukul 15.00 WIB.'
                 : 'Pengajuan pindah jadwal tersedia setelah pembayaran terverifikasi dan sebelum sesi TOEFL dimulai.'}
             />
             <Link to="/dashboard/mahasiswa/toefl" className="btn btn-outline btn-sm">
@@ -284,7 +268,7 @@ export default function MahasiswaPindahJadwalToeflPage() {
                   <Icon name="alert" size={18} />
                   <div>
                     <strong>Ketentuan pengajuan</strong>
-                    <p>Ajukan minimal 24 jam sebelum sesi dimulai (H-1). Sesi baru berlaku setelah disetujui admin; kuota belum ditahan selama pengajuan menunggu.</p>
+                    <p>Ajukan paling lambat {formatBatasPindah(selectedRegistration.sesi.tanggal)} (H-1 hari kerja). Sesi baru berlaku setelah disetujui admin; kuota belum ditahan selama pengajuan menunggu.</p>
                   </div>
                 </div>
 

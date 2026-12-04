@@ -1,6 +1,7 @@
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { menit, sekarangWIB } from '../utils/waktu.js';
+import { masihDalamBatasPindah } from '../utils/batas-pindah-toefl.js';
 import { tandaiSesiToeflSelesai } from '../services/toefl-session-status.service.js';
 import { getTarifToefl, kategoriTarifToefl } from '../services/tarif-toefl.service.js';
 import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.service.js';
@@ -14,7 +15,6 @@ const OVERRIDE_REQUESTABLE_SESI_STATUS = ['terbuka', 'ujian_dibuka'];
 const RELEASE_ALLOWED_ROLES = ['staf_upt', 'super_admin'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
-const PINDAH_JADWAL_NOTICE_MS = 24 * 60 * 60 * 1000;
 
 const parseId = (raw) => {
   const id = Number(raw);
@@ -27,11 +27,6 @@ const waktuMulaiSesi = (sesi) => {
   const jam = new Date(sesi.jam_mulai);
   if (Number.isNaN(tanggal.getTime()) || Number.isNaN(jam.getTime())) return null;
   return new Date(`${tanggal.toISOString().slice(0, 10)}T${jam.toISOString().slice(11, 16)}:00+07:00`);
-};
-
-const masihDalamBatasPindah = (sesi, now = new Date()) => {
-  const mulai = waktuMulaiSesi(sesi);
-  return Boolean(mulai && mulai.getTime() - now.getTime() >= PINDAH_JADWAL_NOTICE_MS);
 };
 
 const parseAuditDetail = (detail) => {
@@ -480,7 +475,7 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
       if (['selesai', 'dibatalkan'].includes(pendaftaran.sesi_toefl.status)) return { sourceUnavailable: true };
 
       const now = new Date();
-      if (!masihDalamBatasPindah(pendaftaran.sesi_toefl, now)) return { deadlinePassed: true };
+      if (!masihDalamBatasPindah(pendaftaran.sesi_toefl.tanggal, now)) return { deadlinePassed: true };
 
       const pengajuanAktif = await tx.pengajuan_pindah_jadwal_toefl.findFirst({
         where: { id_pendaftaran: idPendaftaran, status: 'diajukan' },
@@ -494,7 +489,7 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
       if (idSesiTujuan === pendaftaran.id_sesi) return { sameSession: true };
       if (!['terbuka', 'ujian_dibuka', 'dijadwalkan'].includes(sesiTujuan.status)) return { targetUnavailable: true };
       if (sesiTujuan.batas_pendaftaran && sesiTujuan.batas_pendaftaran < now) return { targetUnavailable: true };
-      if (!masihDalamBatasPindah(sesiTujuan, now)) return { targetDeadlinePassed: true };
+      if (!masihDalamBatasPindah(sesiTujuan.tanggal, now)) return { targetDeadlinePassed: true };
 
       const sudahTerdaftarDiTujuan = await tx.pendaftaran_toefl.findFirst({
         where: {
@@ -538,12 +533,12 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
     if (hasil.notFound) return res.status(404).json({ message: 'Pendaftaran TOEFL tidak ditemukan' });
     if (hasil.notVerified) return res.status(400).json({ message: 'Pindah jadwal hanya dapat diajukan setelah pembayaran terverifikasi' });
     if (hasil.sourceUnavailable) return res.status(400).json({ message: 'Sesi asal sudah selesai atau dibatalkan' });
-    if (hasil.deadlinePassed) return res.status(400).json({ message: 'Pengajuan hanya dapat dilakukan minimal 24 jam sebelum sesi asal dimulai' });
+    if (hasil.deadlinePassed) return res.status(400).json({ message: 'Batas pengajuan sudah lewat: paling lambat hari kerja sebelum ujian sesi asal, pukul 15.00 WIB' });
     if (hasil.pendingExists) return res.status(409).json({ message: 'Masih ada pengajuan pindah jadwal yang menunggu keputusan' });
     if (hasil.targetNotFound) return res.status(404).json({ message: 'Sesi tujuan tidak ditemukan' });
     if (hasil.sameSession) return res.status(400).json({ message: 'Pilih sesi tujuan yang berbeda dari sesi saat ini' });
     if (hasil.targetUnavailable) return res.status(400).json({ message: 'Sesi tujuan tidak menerima pengajuan pindah jadwal' });
-    if (hasil.targetDeadlinePassed) return res.status(400).json({ message: 'Sesi tujuan harus dimulai minimal 24 jam setelah pengajuan' });
+    if (hasil.targetDeadlinePassed) return res.status(400).json({ message: 'Sesi tujuan terlalu dekat: batas pengajuannya sudah lewat' });
     if (hasil.alreadyRegistered) return res.status(409).json({ message: 'Anda sudah memiliki pendaftaran pada sesi tujuan' });
     if (hasil.targetFull) return res.status(409).json({ message: 'Kuota sesi tujuan sudah penuh' });
 
