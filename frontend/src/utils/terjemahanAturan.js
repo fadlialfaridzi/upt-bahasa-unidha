@@ -3,8 +3,6 @@
  * untuk Modul Penerjemahan UPT Bahasa UNIDHA (sinkron dengan backend/src/utils/terjemahan-aturan.js).
  */
 
-export const BATAS_HARI_KERJA_PREVIEW_MANUAL = 10;
-
 export const PASANGAN_BAHASA_RESMI = [
   { label: 'Indonesia → Inggris', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris' },
   { label: 'Inggris → Indonesia', bahasa_asal: 'Inggris', bahasa_tujuan: 'Indonesia' },
@@ -127,25 +125,6 @@ export const hitungEstimasiTerjemahan = ({ jenisDokumen, jumlahHalaman, tarifPer
       : `${estimasiHari} hari kerja`,
     tier_durasi: kategori.tier_durasi,
   };
-};
-
-/**
- * Menambahkan N hari kerja (Senin–Jumat, melewati Sabtu & Minggu) dari tanggal dasar YYYY-MM-DD.
- */
-export const tambahHariKerjaIso = (baseIso, jumlahHariKerja) => {
-  const target = Math.max(0, Math.floor(Number(jumlahHariKerja) || 0));
-  const d = new Date(`${String(baseIso).slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) return String(baseIso).slice(0, 10);
-
-  let terhitung = 0;
-  while (terhitung < target) {
-    d.setUTCDate(d.getUTCDate() + 1);
-    const day = d.getUTCDay(); // 0 = Minggu, 6 = Sabtu
-    if (day !== 0 && day !== 6) {
-      terhitung += 1;
-    }
-  }
-  return d.toISOString().slice(0, 10);
 };
 
 export const ringkasTierDurasi = (tierDurasi = []) => (

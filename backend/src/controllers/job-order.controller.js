@@ -3,6 +3,7 @@ import path from 'path';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { resolvePrivateHasilPath } from '../utils/private-terjemahan-file.js';
+import { HARI_PENGERJAAN_REVISI, durasiPengerjaan, infoWaktuJob } from '../services/aturan-terjemahan.service.js';
 
 const UPLOADS_ROOT = path.resolve('uploads');
 
@@ -53,6 +54,9 @@ const toResponse = (job) => {
     status_pesanan: pesanan.status,
     kategori: kategoriStatus(job),
     tenggat: job.tenggat,
+    waktu: infoWaktuJob(job),
+    durasi_aturan: durasiPengerjaan(pesanan.tarif_penerjemahan.jenis_dokumen, pesanan.jumlah_halaman),
+    durasi_revisi: HARI_PENGERJAAN_REVISI,
     tanggal_alokasi: job.tanggal_alokasi,
     nama_file: namaFile(pesanan.file_asli_path),
     jenis_dokumen: pesanan.tarif_penerjemahan.jenis_dokumen,
@@ -420,16 +424,14 @@ export const ubahStatusJobOrder = async (req, res) => {
             keterangan: mulaiRevisi ? 'Penerjemah mulai mengerjakan revisi.' : 'Penerjemah mulai mengerjakan terjemahan.',
           },
         });
-        if (mulaiPekerjaan) {
-          await tx.notifikasi.create({
-            data: {
-              id_pengguna: job.pesanan_terjemahan.id_pemohon,
-              jenis: 'terjemahan_proses',
-              judul: 'Pesanan terjemahan mulai dikerjakan',
-              pesan: `Penerjemah telah mulai ${mulaiRevisi ? 'memperbaiki' : 'menerjemahkan'} pesanan #${job.id_pesanan}.`,
-            },
-          });
-        }
+        await tx.notifikasi.create({
+          data: {
+            id_pengguna: job.pesanan_terjemahan.id_pemohon,
+            jenis: 'terjemahan_proses',
+            judul: mulaiRevisi ? 'Revisi mulai dikerjakan' : 'Pesanan terjemahan mulai dikerjakan',
+            pesan: `Penerjemah telah mulai ${mulaiRevisi ? 'memperbaiki' : 'menerjemahkan'} pesanan #${job.id_pesanan}.`,
+          },
+        });
         await catatAudit(tx, req, {
           aksi: mulaiRevisi ? 'mulai_revisi_terjemahan' : 'mulai_terjemahan',
           entitas: 'job_order',

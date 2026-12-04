@@ -7,6 +7,7 @@ import {
   resolveKategoriTerjemahan,
   tambahHariKerjaDateUtc,
 } from '../utils/terjemahan-aturan.js';
+import { aturanTenggat, validasiTenggatManual } from '../services/aturan-terjemahan.service.js';
 
 const UPLOADS_ROOT = path.resolve('uploads');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -518,15 +519,15 @@ export const getAdminPesananTerjemahan = async (req, res) => {
       const pembayaran = p.tagihan?.pembayaran?.[0] ?? null;
       const riwayatPenolakan = penolakanByPesanan.get(p.id_pesanan) ?? [];
       const aturanKategori = resolveKategoriTerjemahan(p.tarif_penerjemahan?.jenis_dokumen);
-      const perluTenggatManual = p.estimasi_hari == null
-        || (p.jumlah_halaman != null && Number(p.jumlah_halaman) > aturanKategori.batas_maks_otomatis);
+      const aturanWaktu = aturanTenggat(p.tarif_penerjemahan?.jenis_dokumen, p.jumlah_halaman);
       return {
         id_pesanan: p.id_pesanan,
         jumlah_halaman: p.jumlah_halaman,
         estimasi_biaya: p.estimasi_biaya != null ? Number(p.estimasi_biaya) : null,
         estimasi_hari: p.estimasi_hari,
-        perlu_tenggat_manual: perluTenggatManual,
+        perlu_tenggat_manual: !aturanWaktu.durasi,
         batas_maks_otomatis: aturanKategori.batas_maks_otomatis,
+        aturan_waktu: aturanWaktu,
         status: p.status,
         tanggal_ajuan: p.tanggal_ajuan,
         ada_dokumen_asli: Boolean(p.file_asli_path),
@@ -1047,23 +1048,24 @@ export const alokasiPenerjemah = async (req, res) => {
         throw httpError(400, 'Pengguna yang dipilih bukan Dosen (pengajar) aktif');
       }
 
-      let tenggatDate;
+      const hariIni = parseDateOnlyUtc(todayIso).date;
+      const aturan = aturanTenggat(pesanan.tarif_penerjemahan.jenis_dokumen, pesanan.jumlah_halaman, hariIni);
       if (tenggatManual) {
-        tenggatDate = tenggatManual.date;
-      } else {
-        if (pesanan.estimasi_hari == null || Number(pesanan.estimasi_hari) <= 0) {
-          throw httpError(
-            400,
-            'Jumlah lembar pesanan ini melebihi batas estimasi otomatis. Admin wajib menentukan tanggal tenggat pengerjaan secara manual.',
-          );
-        }
-        tenggatDate = tambahHariKerjaDateUtc(todayIso, Number(pesanan.estimasi_hari));
+        const pesanTidakValid = validasiTenggatManual(tenggatManual.date, hariIni);
+        if (pesanTidakValid) throw httpError(400, pesanTidakValid);
+      } else if (!aturan.durasi) {
+        throw httpError(
+          400,
+          'Jumlah lembar pesanan ini melebihi batas estimasi otomatis. Admin wajib menentukan tanggal tenggat pengerjaan secara manual.',
+        );
       }
-      const tenggatIso = tenggatDate.toISOString().slice(0, 10);
+      const tenggatIso = tenggatManual ? tenggatManual.iso : aturan.tenggat_otomatis;
+      const tenggatDate = parseDateOnlyUtc(tenggatIso).date;
+      const durasiTeks = tenggatManual ? '' : `${aturan.durasi} hari kerja, `;
 
       const updatedPesanan = await tx.pesanan_terjemahan.updateMany({
         where: { id_pesanan: idPesanan, status: 'terverifikasi' },
-        data: { status: 'dialokasikan' },
+        data: { status: 'dialokasikan', ...(tenggatManual ? {} : { estimasi_hari: aturan.durasi }) },
       });
       if (!updatedPesanan.count) {
         throw httpError(409, 'Status pesanan sudah berubah. Muat ulang halaman.');
@@ -1103,7 +1105,7 @@ export const alokasiPenerjemah = async (req, res) => {
           id_pengguna: idPenerjemah,
           jenis: 'terjemahan_tugas',
           judul: 'Penugasan penerjemahan baru',
-          pesan: `Anda ditugaskan menerjemahkan pesanan #${idPesanan} (${pesanan.tarif_penerjemahan.jenis_dokumen}, ${pesanan.jumlah_halaman ?? '-'} hal.) dengan tenggat ${tenggatIso}.`.slice(0, 255),
+          pesan: `Anda ditugaskan menerjemahkan pesanan #${idPesanan} (${pesanan.tarif_penerjemahan.jenis_dokumen}, ${pesanan.jumlah_halaman ?? '-'} lbr). Waktu pengerjaan: ${durasiTeks}tenggat ${tenggatIso}.`.slice(0, 255),
         },
       });
 

@@ -188,20 +188,6 @@ function TerjemahanPage() {
     judulInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  const selectedTarif = useMemo(
-    () => tarifList.find((t) => String(t.id_tarif) === String(form.idTarif)) || null,
-    [tarifList, form.idTarif],
-  );
-
-  const estimasiForm = useMemo(() => {
-    if (!selectedTarif || !form.halaman) return null;
-    return hitungEstimasiTerjemahan({
-      jenisDokumen: selectedTarif.jenis_dokumen,
-      jumlahHalaman: form.halaman,
-      tarifPerHalaman: selectedTarif.tarif_per_halaman,
-    });
-  }, [selectedTarif, form.halaman]);
-
   const handleFilePick = (picked) => {
     if (!picked) return;
     setFile(picked);
@@ -272,34 +258,6 @@ function TerjemahanPage() {
           subtitle="Status awal setelah dikirim adalah Menunggu pengecekan staf."
           icon="file"
         >
-          {estimasiForm && (
-            <div style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
-              <div className="translation-live-summary" role="status" style={{ marginBottom: 0 }}>
-                <div>
-                  <span>Estimasi biaya ({selectedTarif.jenis_dokumen})</span>
-                  <strong>{rupiah(estimasiForm.estimasi_biaya)}</strong>
-                </div>
-                <div>
-                  <span>Estimasi durasi</span>
-                  <strong>
-                    {estimasiForm.perlu_tenggat_manual
-                      ? 'Ditentukan manual oleh Admin'
-                      : `${estimasiForm.estimasi_hari} hari kerja`}
-                  </strong>
-                </div>
-              </div>
-              {estimasiForm.perlu_tenggat_manual && (
-                <div className="notice notice-warning" role="status" style={{ margin: 0 }}>
-                  <Icon name="alert" size={17} />
-                  <p style={{ margin: 0, fontSize: '0.8rem' }}>
-                    Jumlah lembar ({estimasiForm.jumlah_halaman} lembar) melebihi batas estimasi otomatis ({estimasiForm.batas_maks_otomatis} lembar).
-                    Durasi dan tanggal tenggat akan ditentukan secara manual oleh Admin UPT.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
           <form onSubmit={handleSubmit} className="translation-form">
             <div className="field">
               <label htmlFor="judul-dokumen" className="field-label">

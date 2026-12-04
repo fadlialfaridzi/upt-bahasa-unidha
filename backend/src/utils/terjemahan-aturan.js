@@ -8,6 +8,8 @@
  * - Jika melewati batas otomatis (>50 Legal, >60 Abstract & Questionnaire, >70 Artikel/Buku),
  *   estimasi_hari = null dan Admin menetapkan tenggat secara manual.
  */
+import { tambahHariKerja } from './hari-kerja.js';
+import { fmtTanggal } from './waktu.js';
 
 export const BATAS_HARI_KERJA_PREVIEW_MANUAL = 10;
 
@@ -128,22 +130,13 @@ export const hitungEstimasiTerjemahan = ({ jenisDokumen, jumlahHalaman, tarifPer
 };
 
 /**
- * Menambahkan N hari kerja (Senin–Jumat, melewati Sabtu & Minggu) dari tanggal dasar YYYY-MM-DD.
+ * Menambahkan N hari kerja (Sabtu, Minggu, dan tanggal merah dilewati) dari tanggal dasar YYYY-MM-DD.
  */
 export const tambahHariKerjaIso = (baseIso, jumlahHariKerja) => {
   const target = Math.max(0, Math.floor(Number(jumlahHariKerja) || 0));
   const d = new Date(`${String(baseIso).slice(0, 10)}T00:00:00.000Z`);
   if (Number.isNaN(d.getTime())) return String(baseIso).slice(0, 10);
-
-  let terhitung = 0;
-  while (terhitung < target) {
-    d.setUTCDate(d.getUTCDate() + 1);
-    const day = d.getUTCDay(); // 0 = Minggu, 6 = Sabtu
-    if (day !== 0 && day !== 6) {
-      terhitung += 1;
-    }
-  }
-  return d.toISOString().slice(0, 10);
+  return fmtTanggal(tambahHariKerja(d, target));
 };
 
 export const tambahHariKerjaDateUtc = (baseIso, jumlahHariKerja) => (

@@ -15,10 +15,8 @@ import {
   EmptyState, PageHeader, Panel, StatGrid,
 } from '../../../components/dashboard/Widgets.jsx';
 import {
-  BATAS_HARI_KERJA_PREVIEW_MANUAL,
   formatDurasiTerjemahan,
   resolveKategoriTerjemahan,
-  tambahHariKerjaIso,
 } from '../../../utils/terjemahanAturan.js';
 
 /* ─── HELPERS ─────────────────────────────────────────────────────────────── */
@@ -547,17 +545,14 @@ function TabAlokasi({ pesanan, onRefresh }) {
   const startIso = todayIso();
 
   const isManualDeadline = useCallback((p) => (
-    Boolean(p.perlu_tenggat_manual || p.estimasi_hari == null)
+    !p.aturan_waktu?.durasi
   ), []);
 
   const getEndIsoFor = useCallback((p) => {
     const manual = tenggatMap[p.id_pesanan];
     if (manual && manual >= startIso) return manual;
-    if (isManualDeadline(p)) {
-      return tambahHariKerjaIso(startIso, BATAS_HARI_KERJA_PREVIEW_MANUAL);
-    }
-    return tambahHariKerjaIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1));
-  }, [startIso, tenggatMap, isManualDeadline]);
+    return p.aturan_waktu?.tenggat_otomatis || p.aturan_waktu?.tenggat_maksimal || startIso;
+  }, [startIso, tenggatMap]);
 
   const activeRangeKeys = useMemo(() => {
     const keys = new Set();
@@ -682,9 +677,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
         const perluManual = isManualDeadline(p);
         const aturanKategori = resolveKategoriTerjemahan(p.tarif_penerjemahan?.jenis_dokumen);
         const batasOtomatis = p.batas_maks_otomatis ?? aturanKategori.batas_maks_otomatis;
-        const defaultTenggatIso = !perluManual
-          ? tambahHariKerjaIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1))
-          : null;
+        const durasiAturan = p.aturan_waktu?.durasi ?? null;
         const belumIsiTenggatManual = perluManual && !tenggatMap[p.id_pesanan];
         const dokumenBesar = !perluManual && halamanDokumen > 10;
         const totalBebanTerpilih = selectedDosen ? (selectedDosen.halaman_aktif + halamanDokumen) : 0;
@@ -707,7 +700,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
                 <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
                 <RowKV
                   label="Halaman & Estimasi"
-                  value={`${p.jumlah_halaman ?? '—'} lbr · ${formatDurasiTerjemahan(p.estimasi_hari)}`}
+                  value={`${p.jumlah_halaman ?? '—'} lbr · ${formatDurasiTerjemahan(durasiAturan)}`}
                 />
                 {p.tagihan?.total_tagihan != null && (
                   <RowKV label="Tagihan Lunas" value={`${rupiah(p.tagihan.total_tagihan)} (${p.tagihan.kode_tagihan})`} />
@@ -725,12 +718,13 @@ function TabAlokasi({ pesanan, onRefresh }) {
                 >
                   {perluManual
                     ? 'Tenggat pengerjaan (WAJIB manual *)'
-                    : `Tenggat pengerjaan (default +${p.estimasi_hari} hari kerja · ${tgl(defaultTenggatIso)})`}
+                    : `Tenggat pengerjaan (default +${durasiAturan} hari kerja · ${tgl(p.aturan_waktu.tenggat_otomatis)})`}
                 </label>
                 <input
                   id={`tenggat-${p.id_pesanan}`}
                   type="date"
                   min={startIso}
+                  max={p.aturan_waktu?.tenggat_maksimal}
                   required={perluManual}
                   value={tenggatMap[p.id_pesanan] || ''}
                   onChange={(e) => setTenggatMap((prev) => ({ ...prev, [p.id_pesanan]: e.target.value }))}

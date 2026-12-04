@@ -38,17 +38,22 @@ const BATAS_UKURAN_HASIL = 10 * 1024 * 1024;
 const MIN_ALASAN_TOLAK = 5;
 const MAX_ALASAN_TOLAK = 500;
 
-const tenggatLabel = (value) => {
-  if (!value) return 'Tenggat belum ditentukan';
-  const tenggat = new Date(value);
-  const hariIni = new Date();
-  hariIni.setHours(0, 0, 0, 0);
-  tenggat.setHours(0, 0, 0, 0);
-  const selisih = Math.round((tenggat - hariIni) / 86400000);
-  if (selisih < 0) return `Terlambat ${Math.abs(selisih)} hari`;
-  if (selisih === 0) return 'Tenggat hari ini';
-  if (selisih === 1) return 'Besok';
-  return `${selisih} hari lagi`;
+const BADGE_WAKTU = {
+  aman: 'badge-accent',
+  peringatan: 'badge-warning',
+  terlambat: 'badge-danger',
+  selesai: 'badge-success',
+};
+
+function CountdownTenggat({ waktu }) {
+  return <span className={`badge ${BADGE_WAKTU[waktu.tingkat] || 'badge-muted'}`}>{waktu.label}</span>;
+}
+
+const aturanWaktuLabel = (job) => {
+  if (job.waktu.revisi) return `Batas revisi ${job.durasi_revisi} hari kerja sejak diajukan`;
+  return job.durasi_aturan
+    ? `Aturan layanan: ${job.durasi_aturan} hari kerja`
+    : 'Durasi ditentukan oleh Staf UPT';
 };
 
 function JobOrderTerjemahanPage() {
@@ -110,7 +115,7 @@ function JobOrderTerjemahanPage() {
       ].some((value) => String(value || '').toLocaleLowerCase('id-ID').includes(needle)))
       .sort((a, b) => (urutan === 'terbaru'
         ? new Date(b.tanggal_alokasi) - new Date(a.tanggal_alokasi)
-        : new Date(a.tenggat) - new Date(b.tenggat)));
+        : new Date(a.waktu.tenggat) - new Date(b.waktu.tenggat)));
   }, [jobs, query, statusFilter, tab, urutan]);
 
   useEffect(() => {
@@ -381,7 +386,7 @@ function JobOrderTerjemahanPage() {
               <tbody>
                 {visibleJobs.map((job) => {
                   const status = STATUS[job.kategori];
-                  const overdue = job.kategori !== 'selesai' && new Date(job.tenggat) < new Date(new Date().setHours(0, 0, 0, 0));
+                  const overdue = job.kategori !== 'selesai' && job.waktu.tingkat === 'terlambat';
                   return (
                     <tr key={job.id_job} className={selectedId === job.id_job ? 'job-order-selected' : ''}>
                       <td>
@@ -394,8 +399,8 @@ function JobOrderTerjemahanPage() {
                       </td>
                       <td className="nowrap">{job.bahasa_asal} → {job.bahasa_tujuan}</td>
                       <td className={overdue ? 'job-order-overdue' : ''}>
-                        <p>{formatTanggal(job.tenggat)}</p>
-                        <p className="cell-sub">{tenggatLabel(job.tenggat)}</p>
+                        <p>{formatTanggal(job.waktu.tenggat)}</p>
+                        <CountdownTenggat waktu={job.waktu} />
                       </td>
                       <td><span className={`badge ${status.badge}`}>{status.label}</span></td>
                       <td className="actions">
@@ -426,10 +431,21 @@ function JobOrderTerjemahanPage() {
             <div className="job-order-detail-grid">
               <div><small>Pemohon</small><strong>{selectedJob.pemohon?.nama_lengkap || '—'}</strong></div>
               <div><small>Bahasa</small><strong>{selectedJob.bahasa_asal} → {selectedJob.bahasa_tujuan}</strong></div>
-              <div><small>Tenggat</small><strong>{formatTanggal(selectedJob.tenggat)} · {tenggatLabel(selectedJob.tenggat)}</strong></div>
+              <div>
+                <small>{selectedJob.waktu.revisi ? 'Tenggat revisi' : 'Tenggat'}</small>
+                <strong>{formatTanggal(selectedJob.waktu.tenggat)}</strong>
+              </div>
               <div><small>Jenis dokumen</small><strong>{selectedJob.jenis_dokumen}</strong></div>
               <div><small>Jumlah halaman</small><strong>{selectedJob.jumlah_halaman ?? 'Belum ditentukan'}</strong></div>
               <div><small>Estimasi biaya</small><strong>{formatRupiah(selectedJob.estimasi_biaya)}</strong></div>
+            </div>
+            <div className="job-order-source">
+              <span className="icon-tile icon-tile-accent"><Icon name="clock" size={17} /></span>
+              <div>
+                <strong>Batas waktu {selectedJob.waktu.revisi ? 'revisi' : 'pengerjaan'}</strong>
+                <small style={{ whiteSpace: 'normal' }}>{aturanWaktuLabel(selectedJob)}. Sabtu, Minggu, dan tanggal merah tidak dihitung.</small>
+              </div>
+              <CountdownTenggat waktu={selectedJob.waktu} />
             </div>
             <div className="job-order-source">
               <span className="icon-tile icon-tile-accent"><Icon name="file" size={17} /></span>

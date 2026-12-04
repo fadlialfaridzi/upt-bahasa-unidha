@@ -2,6 +2,7 @@
 import prisma from '../lib/prisma.js';
 import { ambangEws, persen, pertemuanRingkas, sinkronStatusKelas } from '../services/pelatihan.service.js';
 import { awalMinggu, fmtJam, fmtTanggal, parseTanggal, sekarangWIB, tambahHari } from '../utils/waktu.js';
+import { infoWaktuJob } from '../services/aturan-terjemahan.service.js';
 
 const KELAS_AKTIF = ['dibuka', 'ditutup', 'berjalan'];
 const toMenit = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -60,6 +61,7 @@ export const getRingkasanDosen = async (req, res) => {
                 select: { jenis_dokumen: true, bahasa_asal: true, bahasa_tujuan: true },
               },
               pemohon: { select: { nama_lengkap: true } },
+              riwayat_status_terjemahan: { select: { status: true, waktu: true } },
             },
           },
         },
@@ -217,6 +219,7 @@ export const getRingkasanDosen = async (req, res) => {
       status: j.status,
       status_pesanan: j.pesanan_terjemahan?.status ?? null,
       tenggat: j.tenggat ? fmtTanggal(j.tenggat) : null,
+      waktu: infoWaktuJob(j),
       pemohon: j.pesanan_terjemahan?.pemohon?.nama_lengkap ?? 'Pemohon',
       jenis_dokumen: j.pesanan_terjemahan?.tarif_penerjemahan?.jenis_dokumen ?? null,
       bahasa: [
