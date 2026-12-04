@@ -1217,7 +1217,7 @@ export const getPendaftarSesi = async (req, res) => {
         status_kehadiran: true,
         waktu_presensi: true,
         pengguna: {
-          select: { nama_lengkap: true, nim: true, email: true, program_studi: true },
+          select: { nama_lengkap: true, nim: true, email: true, program_studi: true, tipe_pengguna: true },
         },
         tagihan: {
           select: {
