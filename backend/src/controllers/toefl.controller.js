@@ -2,6 +2,8 @@ import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { menit, sekarangWIB } from '../utils/waktu.js';
 import { tandaiSesiToeflSelesai } from '../services/toefl-session-status.service.js';
+import { getTarifToefl, kategoriTarifToefl } from '../services/tarif-toefl.service.js';
+import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.service.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -85,6 +87,9 @@ const serializePendaftaran = (item) => {
   const sesi = item.sesi_toefl
     ? (({ token_qr: _tokenQr, ...rest }) => rest)(item.sesi_toefl)
     : null;
+  const pengguna = item.pengguna
+    ? (({ password_hash: _passwordHash, ...rest }) => rest)(item.pengguna)
+    : null;
   return {
     id_pendaftaran: item.id_pendaftaran,
     id_sertifikat: item.id_sertifikat,
@@ -93,7 +98,7 @@ const serializePendaftaran = (item) => {
     skor_toefl: item.skor_toefl == null ? null : Number(item.skor_toefl),
     status_kelulusan: item.status_kelulusan,
     tanggal_daftar: item.tanggal_daftar,
-    pengguna: item.pengguna,
+    pengguna,
     sesi,
     tagihan: item.tagihan ? {
       id_tagihan: item.tagihan.id_tagihan,
@@ -130,10 +135,10 @@ const serializePengajuanPindahJadwal = (item) => ({
 
 const includePengajuanPindahJadwal = {
   sesi_asal: {
-    select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true, tarif: true },
+    select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true },
   },
   sesi_tujuan: {
-    select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true, tarif: true },
+    select: { id_sesi: true, nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true },
   },
 };
 
@@ -207,11 +212,6 @@ const parseSesiInput = (body, { partial = false } = {}) => {
   const kuotaMaks = parseInteger(body.kuota_maks, 'Kuota maksimum', 1, 24, errors);
   if (kuotaMaks !== undefined) data.kuota_maks = kuotaMaks;
   if (kuotaMin !== undefined && kuotaMaks !== undefined && kuotaMin > kuotaMaks) errors.push('Kuota minimum tidak boleh lebih besar dari kuota maksimum');
-  if (required('tarif', 'Tarif')) {
-    const tarif = Number(body.tarif);
-    if (body.tarif === '' || !Number.isFinite(tarif) || tarif < 0 || tarif > 100000000) errors.push('Tarif harus angka 0 atau lebih');
-    else data.tarif = tarif;
-  }
   if (body.status !== undefined) {
     if (!EDITABLE_SESI_STATUS.includes(body.status)) {
       errors.push(body.status === 'selesai'
@@ -263,7 +263,6 @@ export const getAllJadwal = async (req, res) => {
         tanggal: item.tanggal,
         waktu: item.jam_mulai,
         lokasi: item.ruang,
-        biaya: Number(item.tarif),
         kuota: item.kuota_maks,
         kuotaTerisi: item._count.pendaftaran_toefl,
       })),
@@ -291,7 +290,6 @@ export const getJadwalById = async (req, res) => {
         waktu: jadwal.jam_mulai,
         waktu_selesai: jadwal.jam_selesai,
         lokasi: jadwal.ruang,
-        biaya: Number(jadwal.tarif),
         kuota: jadwal.kuota_maks,
         kuota_min: jadwal.kuota_min,
         kuotaTerisi: jadwal._count.pendaftaran_toefl,
@@ -318,16 +316,17 @@ export const daftarTes = async (req, res) => {
       return res.status(400).json({ message: 'Batas pendaftaran sesi telah berakhir' });
     }
 
-    const peserta = req.body.data_peserta || {};
-    const namaLengkap = String(peserta.nama_lengkap ?? '').trim();
-    if (namaLengkap && namaLengkap.length < 3) {
-      return res.status(400).json({ message: 'Nama lengkap minimal 3 karakter' });
-    }
-    if (peserta.no_hp !== undefined && peserta.no_hp !== null) {
-      const noHp = String(peserta.no_hp).trim();
-      if (noHp && !/^[0-9+\s-]{8,25}$/.test(noHp)) {
-        return res.status(400).json({ message: 'Nomor WhatsApp tidak valid' });
-      }
+    const akun = await prisma.pengguna.findUnique({ where: { id_pengguna: req.user.id } });
+    if (!akun) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
+    // Data yang dikirim menimpa data tersimpan, lalu hasilnya wajib lengkap
+    const kiriman = req.body.data_peserta || {};
+    const gabungan = Object.fromEntries(FIELD_DATA_DIRI.map((field) => [field, kiriman[field] ?? akun[field]]));
+    const dataDiri = validasiDataDiri(gabungan, akun.tipe_pengguna);
+    if (Object.keys(dataDiri.errors).length) {
+      return res.status(400).json({
+        message: `Lengkapi data diri: ${Object.values(dataDiri.errors)[0]}`,
+        errors: dataDiri.errors,
+      });
     }
 
     const hasil = await prisma.$transaction(async (tx) => {
@@ -363,23 +362,16 @@ export const daftarTes = async (req, res) => {
         return { full: true };
       }
 
-      if (namaLengkap) {
-        await tx.pengguna.update({
-          where: { id_pengguna: req.user.id },
-          data: {
-            nama_lengkap: namaLengkap,
-            nim: peserta.nim ? String(peserta.nim).trim() : undefined,
-            program_studi: peserta.program_studi ? String(peserta.program_studi).trim() : undefined,
-            no_hp: peserta.no_hp ? String(peserta.no_hp).trim() : undefined,
-          },
-        });
-      }
+      await tx.pengguna.update({ where: { id_pengguna: req.user.id }, data: dataDiri.data });
+
+      // Nominal disalin ke tagihan, sehingga perubahan tarif tidak mengubah tagihan yang sudah terbit
+      const tarif = await getTarifToefl(tx);
 
       const tagihan = await tx.tagihan.create({
         data: {
           kode_tagihan: await kodeTagihanToefl(tx),
           jenis_layanan: 'toefl',
-          total_tagihan: jadwal.tarif,
+          total_tagihan: tarif[kategoriTarifToefl(akun.tipe_pengguna)],
           status: 'menunggu_pembayaran',
           batas_bayar: jadwal.batas_pendaftaran ?? new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
         },
@@ -503,7 +495,6 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
       if (!['terbuka', 'ujian_dibuka', 'dijadwalkan'].includes(sesiTujuan.status)) return { targetUnavailable: true };
       if (sesiTujuan.batas_pendaftaran && sesiTujuan.batas_pendaftaran < now) return { targetUnavailable: true };
       if (!masihDalamBatasPindah(sesiTujuan, now)) return { targetDeadlinePassed: true };
-      if (Number(sesiTujuan.tarif) !== Number(pendaftaran.sesi_toefl.tarif)) return { priceMismatch: true };
 
       const sudahTerdaftarDiTujuan = await tx.pendaftaran_toefl.findFirst({
         where: {
@@ -553,7 +544,6 @@ export const ajukanPindahJadwalToefl = async (req, res) => {
     if (hasil.sameSession) return res.status(400).json({ message: 'Pilih sesi tujuan yang berbeda dari sesi saat ini' });
     if (hasil.targetUnavailable) return res.status(400).json({ message: 'Sesi tujuan tidak menerima pengajuan pindah jadwal' });
     if (hasil.targetDeadlinePassed) return res.status(400).json({ message: 'Sesi tujuan harus dimulai minimal 24 jam setelah pengajuan' });
-    if (hasil.priceMismatch) return res.status(400).json({ message: 'Tarif sesi tujuan harus sama dengan tarif sesi saat ini' });
     if (hasil.alreadyRegistered) return res.status(409).json({ message: 'Anda sudah memiliki pendaftaran pada sesi tujuan' });
     if (hasil.targetFull) return res.status(409).json({ message: 'Kuota sesi tujuan sudah penuh' });
 

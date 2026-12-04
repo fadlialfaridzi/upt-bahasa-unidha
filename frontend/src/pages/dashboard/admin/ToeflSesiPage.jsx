@@ -6,6 +6,7 @@ import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
+import TarifToeflPanel from './TarifToeflPanel.jsx';
 import {
   OVERRIDE_REQUESTABLE_SESI_STATUS,
   OVERRIDE_STATUS_META,
@@ -41,12 +42,6 @@ const hitungMundurUjian = (value) => {
   if (sisaHari === 1) return 'Ujian TOEFL berlangsung besok.';
   return `Ujian TOEFL berlangsung dalam ${sisaHari} hari.`;
 };
-
-const rupiah = (value) => new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-}).format(Number(value || 0));
 
 const tanggal = (value) => {
   if (!value) return '-';
@@ -329,6 +324,8 @@ function ToeflSesiPage() {
         </div>
       </div>
 
+      <TarifToeflPanel />
+
       <section className="panel">
         <div className="panel-head">
           <div className="panel-title-wrap">
@@ -395,7 +392,6 @@ function ToeflSesiPage() {
                     <th>Sesi / tanggal ujian</th>
                     <th>Waktu / lokasi</th>
                     <th>Kuota peserta</th>
-                    <th>Biaya ujian</th>
                     <th>Status pendaftaran</th>
                     <th className="actions"><span className="sr-only">Aksi</span></th>
                   </tr>
@@ -431,7 +427,6 @@ function ToeflSesiPage() {
                           <div className="progress" aria-hidden="true"><span style={{ width: `${persen}%` }} /></div>
                           <p className="cell-sub">Min. {item.kuota_min} untuk rilis</p>
                         </td>
-                        <td className="nowrap"><strong>{rupiah(item.tarif)}</strong></td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                             {!replacePrimaryWithOverride && (

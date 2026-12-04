@@ -5,6 +5,7 @@ import api from '../../services/api.js';
 import Icon from '../../components/ui/Icon.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Modal from '../../components/ui/Modal.jsx';
+import { DATA_DIRI_KOSONG, LABEL_JENIS_KELAMIN, validasiDataDiri } from '../../utils/dataDiriToefl.js';
 
 const STEPS = [
   'Data diri',
@@ -18,6 +19,10 @@ const STEPS = [
 const formatTanggal = (value) => value
   ? new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(value))
   : 'Belum ditentukan';
+
+const formatTanggalLahir = (value) => new Intl.DateTimeFormat('id-ID', {
+  day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC',
+}).format(new Date(value));
 
 const formatRupiah = (value) => new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -35,6 +40,12 @@ const getStepPendaftaran = (item) => {
   if (item.status === 'terverifikasi') return 6;
   if (item.tagihan?.pembayaran?.status === 'menunggu') return 5;
   return 4;
+};
+
+const LABEL_KATEGORI_TARIF = {
+  mahasiswa: 'Civitas Unidha (Mahasiswa)',
+  umum: 'Umum',
+  internal: 'Civitas Unidha (Dosen/Staf)',
 };
 
 const getBuktiUrl = (buktiPath) => {
@@ -60,8 +71,12 @@ function ToeflDaftarPage() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const [step, setStep] = useState(1);
-  const [profile, setProfile] = useState({ nama_lengkap: '', nim: '', program_studi: '', no_hp: '', email: '' });
+  const [profile, setProfile] = useState(DATA_DIRI_KOSONG);
+  const [errors, setErrors] = useState({});
+  const [setujuData, setSetujuData] = useState(false);
+  const [setujuJadwal, setSetujuJadwal] = useState(false);
   const [sessions, setSessions] = useState([]);
+  const [tarifSaya, setTarifSaya] = useState(null);
   const [selectedId, setSelectedId] = useState(jadwalId ? Number(jadwalId) : null);
   const [selected, setSelected] = useState(null);
   const [pendaftaran, setPendaftaran] = useState(null);
@@ -78,19 +93,17 @@ function ToeflDaftarPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.get('/auth/profile'),
+      api.get('/toefl/data-diri'),
       api.get('/toefl/jadwal'),
       api.get('/toefl/my-pendaftaran'),
-    ]).then(([profileRes, sessionRes, registrationRes]) => {
+      api.get('/toefl/tarif'),
+    ]).then(([profileRes, sessionRes, registrationRes, tarifRes]) => {
       if (!active) return;
+      setTarifSaya(tarifRes.data.data.saya);
       const p = profileRes.data.data;
-      setProfile({
-        nama_lengkap: p.nama_lengkap || '',
-        nim: p.nim || '',
-        program_studi: p.program_studi || '',
-        no_hp: p.no_hp || '',
-        email: p.email || '',
-      });
+      const dataDiri = Object.fromEntries(Object.keys(DATA_DIRI_KOSONG).map((field) => [field, p[field] || '']));
+      setProfile(dataDiri);
+      const dataLengkap = Object.keys(validasiDataDiri(dataDiri, p.tipe_pengguna)).length === 0;
       setSessions(sessionRes.data.data || []);
       const semuaPendaftaran = registrationRes.data.data || [];
       const aktifList = semuaPendaftaran.filter((item) => item.status !== 'dibatalkan');
@@ -113,7 +126,8 @@ function ToeflDaftarPage() {
         setPendaftaran(null);
         setSelectedId(Number(jadwalId));
         setSelected(null);
-        setStep(2);
+        // Tautan langsung dari jadwal publik tetap harus melewati data diri bila belum lengkap
+        setStep(dataLengkap ? 2 : 1);
       } else {
         setPendaftaran(null);
         setSelectedId(null);
@@ -144,7 +158,10 @@ function ToeflDaftarPage() {
   );
 
   const updateProfile = (event) => {
-    setProfile((old) => ({ ...old, [event.target.name]: event.target.value }));
+    const { name } = event.target;
+    const value = name === 'nik' ? event.target.value.replace(/\D/g, '').slice(0, 16) : event.target.value;
+    setProfile((old) => ({ ...old, [name]: value }));
+    setErrors((old) => ({ ...old, [name]: undefined }));
   };
 
   const chooseProof = (event) => {
@@ -204,18 +221,21 @@ function ToeflDaftarPage() {
       return;
     }
     if (step === 1) {
-      if (!profile.nama_lengkap.trim() || profile.nama_lengkap.trim().length < 3) {
-        toast.error('Nama lengkap minimal 3 karakter');
+      const ditemukan = validasiDataDiri(profile, tarifSaya?.tipe_pengguna);
+      setErrors(ditemukan);
+      if (Object.keys(ditemukan).length) {
+        toast.error('Lengkapi data diri yang masih kosong atau belum sesuai');
         return;
       }
-      if (!profile.no_hp.trim()) {
-        toast.error('Nomor WhatsApp wajib diisi');
+      if (!setujuData) {
+        toast.error('Centang pernyataan kebenaran data terlebih dahulu');
         return;
       }
       setSubmitting(true);
       try {
-        await api.put('/auth/profile', profile);
+        await api.put('/toefl/data-diri', profile);
       } catch (err) {
+        setErrors(err.response?.data?.errors || {});
         toast.error(err.response?.data?.message || 'Gagal menyimpan data diri');
         return;
       } finally {
@@ -238,7 +258,7 @@ function ToeflDaftarPage() {
   };
 
   const createRegistration = async () => {
-    if (!selectedId || submitting || activeRegistration) return;
+    if (!selectedId || submitting || activeRegistration || !setujuJadwal) return;
     setSubmitting(true);
     try {
       const res = await api.post('/toefl/daftar', {
@@ -360,9 +380,13 @@ function ToeflDaftarPage() {
     window.setTimeout(() => document.body.classList.remove('printing-slip'), 250);
   };
 
-  const uniqueAmount = pendaftaran
-    ? Number(pendaftaran.tagihan?.total_tagihan || currentSession?.biaya || currentSession?.tarif || 0)
-    : Number(currentSession?.biaya || currentSession?.tarif || 0);
+  const biaya = Number(pendaftaran?.tagihan?.total_tagihan ?? tarifSaya?.nominal ?? 0);
+  const kategoriPeserta = LABEL_KATEGORI_TARIF[tarifSaya?.tipe_pengguna] || '-';
+  const uniqueAmount = biaya;
+  const pesertaUmum = tarifSaya?.tipe_pengguna === 'umum';
+  const nomorIdentitas = (pesertaUmum ? profile.nik : profile.nim) || '-';
+  const labelNomorIdentitas = pesertaUmum ? 'NIK' : 'NIM / NIDN / NIP';
+  const labelUnit = pesertaUmum ? 'Asal instansi' : 'Program studi / unit kerja';
   const uniqueCode = pendaftaran?.tagihan?.kode_tagihan?.slice(-4) || '123';
   const uniquePayment = uniqueAmount + Number(uniqueCode) / 1000;
   const buktiDitolak = pendaftaran?.tagihan?.pembayaran?.status === 'ditolak';
@@ -438,37 +462,54 @@ function ToeflDaftarPage() {
                 </div>
               )}
               <div className="form-grid">
-                <Field label="NIK / NIM" hint="Mahasiswa gunakan NIM">
-                  <input className="input input-plain" name="nim" value={profile.nim} onChange={updateProfile} />
+                <Field label="Nama lengkap" hint="Sesuai KTP, dicetak pada sertifikat" error={errors.nama_lengkap}>
+                  <input className="input input-plain" name="nama_lengkap" value={profile.nama_lengkap} onChange={updateProfile} maxLength={100} />
                 </Field>
-                <Field label="Nama lengkap">
-                  <input className="input input-plain" name="nama_lengkap" value={profile.nama_lengkap} onChange={updateProfile} />
+                <Field label="NIK" hint={`16 digit sesuai KTP (${profile.nik.length}/16)`} error={errors.nik}>
+                  <input className="input input-plain" name="nik" inputMode="numeric" value={profile.nik} onChange={updateProfile} />
+                </Field>
+                <Field label="Tempat lahir" error={errors.tempat_lahir}>
+                  <input className="input input-plain" name="tempat_lahir" value={profile.tempat_lahir} onChange={updateProfile} maxLength={50} />
+                </Field>
+                <Field label="Tanggal lahir" error={errors.tanggal_lahir}>
+                  <input className="input input-plain" type="date" name="tanggal_lahir" value={profile.tanggal_lahir} onChange={updateProfile} min="1930-01-01" />
+                </Field>
+                <Field label="Jenis kelamin" error={errors.jenis_kelamin}>
+                  <select className="input input-plain select" name="jenis_kelamin" value={profile.jenis_kelamin} onChange={updateProfile}>
+                    <option value="">Pilih jenis kelamin</option>
+                    {Object.entries(LABEL_JENIS_KELAMIN).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Nomor WhatsApp" error={errors.no_hp}>
+                  <input className="input input-plain" name="no_hp" inputMode="tel" value={profile.no_hp} onChange={updateProfile} maxLength={20} />
                 </Field>
                 <Field label="Email">
                   <input className="input input-plain" name="email" value={profile.email} disabled />
                 </Field>
-                <Field label="Nomor WhatsApp">
-                  <input className="input input-plain" name="no_hp" value={profile.no_hp} onChange={updateProfile} />
-                </Field>
-                <Field label="Program studi" full>
-                  <input className="input input-plain" name="program_studi" value={profile.program_studi} onChange={updateProfile} placeholder="Contoh: Sistem Informasi" />
+                {!pesertaUmum && (
+                  <Field label="NIM / NIDN / NIP" hint="Nomor induk civitas akademika Unidha" error={errors.nim}>
+                    <input className="input input-plain" name="nim" value={profile.nim} onChange={updateProfile} maxLength={20} />
+                  </Field>
+                )}
+                <Field label={pesertaUmum ? 'Asal instansi (opsional)' : labelUnit} error={errors.program_studi} full>
+                  <input className="input input-plain" name="program_studi" value={profile.program_studi} onChange={updateProfile} maxLength={100} placeholder={pesertaUmum ? 'Contoh: nama sekolah, kampus, atau perusahaan' : 'Contoh: Sistem Informasi'} />
                 </Field>
               </div>
-              <label className="toefl-consent"><input type="checkbox" defaultChecked /> Saya menyatakan data di atas benar dan dapat diverifikasi.</label>
+              <label className="toefl-consent"><input type="checkbox" checked={setujuData} onChange={(event) => setSetujuData(event.target.checked)} /> Saya menyatakan data di atas benar dan dapat diverifikasi.</label>
               <div className="toefl-register-actions">
                 <button type="button" className="btn btn-outline" disabled>Sebelum</button>
-                <button type="button" className="btn btn-primary" onClick={goNext} disabled={submitting}>{submitting ? 'Memproses...' : 'Lanjut: Pilih Sesi'}</button>
+                <button type="button" className="btn btn-primary" onClick={goNext} disabled={submitting || !setujuData}>{submitting ? 'Memproses...' : 'Lanjut: Pilih Sesi'}</button>
               </div>
             </div>
           </section>
-          <SideSummary session={null} user={profile} />
+          <SideSummary session={null} user={profile} biaya={tarifSaya?.nominal} kategori={kategoriPeserta} />
         </div>
       )}
 
       {step === 2 && (
         <div className="toefl-register-layout">
           <section className="panel toefl-register-main">
-            <header className="panel-head"><div><h2 className="panel-title">Pilih jadwal yang sesuai</h2><p className="panel-sub">Data diri {profile.nama_lengkap} · NIM {profile.nim || '-'}</p></div></header>
+            <header className="panel-head"><div><h2 className="panel-title">Pilih jadwal yang sesuai</h2><p className="panel-sub">Data diri {profile.nama_lengkap} · {labelNomorIdentitas} {nomorIdentitas}</p></div></header>
             <div className="panel-body">
               <div className="toefl-session-list">
                 {sessions.length === 0 ? <p className="table-message">Belum ada sesi TOEFL yang dibuka.</p> : sessions.map((item) => {
@@ -504,7 +545,7 @@ function ToeflDaftarPage() {
               </div>
             </div>
           </section>
-          <SideSummary session={currentSession} user={profile} />
+          <SideSummary session={currentSession} user={profile} biaya={tarifSaya?.nominal} kategori={kategoriPeserta} />
         </div>
       )}
 
@@ -514,17 +555,17 @@ function ToeflDaftarPage() {
             <header className="panel-head"><div><h2 className="panel-title">Periksa pendaftaran Anda</h2><p className="panel-sub">Pastikan data peserta dan jadwal ujian sudah benar.</p></div></header>
             <div className="panel-body">
               <div className="confirm-grid">
-                <div><h3>Data peserta</h3><dl><ConfirmRow label="Nama lengkap" value={profile.nama_lengkap} /><ConfirmRow label="NIM" value={profile.nim || '-'} /><ConfirmRow label="Program studi" value={profile.program_studi || '-'} /><ConfirmRow label="WhatsApp" value={profile.no_hp || '-'} /><ConfirmRow label="Email" value={profile.email} /></dl></div>
+                <div><h3>Data peserta</h3><dl><ConfirmRow label="Nama lengkap" value={profile.nama_lengkap} /><ConfirmRow label="NIK" value={profile.nik || '-'} /><ConfirmRow label="Tempat, tanggal lahir" value={`${profile.tempat_lahir || '-'}, ${profile.tanggal_lahir ? formatTanggalLahir(profile.tanggal_lahir) : '-'}`} /><ConfirmRow label="Jenis kelamin" value={LABEL_JENIS_KELAMIN[profile.jenis_kelamin] || '-'} />{!pesertaUmum && <ConfirmRow label="NIM / NIDN / NIP" value={profile.nim || '-'} />}<ConfirmRow label={labelUnit} value={profile.program_studi || '-'} /><ConfirmRow label="WhatsApp" value={profile.no_hp || '-'} /><ConfirmRow label="Email" value={profile.email} /><ConfirmRow label="Jenis peserta" value={kategoriPeserta} /><ConfirmRow label="Biaya ujian" value={formatRupiah(tarifSaya?.nominal)} /></dl></div>
                 <div><h3>Jadwal ujian</h3><dl><ConfirmRow label="Jenis" value="TOEFL ITP" /><ConfirmRow label="Tanggal" value={formatTanggal(currentSession?.tanggal)} /><ConfirmRow label="Sesi" value={currentSession?.nama_sesi || '-'} /><ConfirmRow label="Waktu" value={`${formatWaktu(currentSession?.waktu)} WIB`} /><ConfirmRow label="Lokasi" value={currentSession?.lokasi || '-'} /></dl></div>
               </div>
-              <label className="toefl-consent"><input type="checkbox" defaultChecked /> Saya telah memeriksa data dan jadwal ujian.</label>
+              <label className="toefl-consent"><input type="checkbox" checked={setujuJadwal} onChange={(event) => setSetujuJadwal(event.target.checked)} /> Saya telah memeriksa data dan jadwal ujian.</label>
               <div className="toefl-register-actions">
-                <button type="button" className="btn btn-outline" onClick={() => setStep(2)}>Kembali: Pilih Sesi</button>
-                <button type="button" className="btn btn-primary" onClick={createRegistration} disabled={submitting}>{submitting ? 'Memproses...' : 'Buat Tagihan Pembayaran'}</button>
+                <button type="button" className="btn btn-outline" onClick={() => { setSetujuJadwal(false); setStep(2); }}>Kembali: Pilih Sesi</button>
+                <button type="button" className="btn btn-primary" onClick={createRegistration} disabled={submitting || !setujuJadwal}>{submitting ? 'Memproses...' : 'Buat Tagihan Pembayaran'}</button>
               </div>
             </div>
           </section>
-          <SideSummary session={currentSession} user={profile} />
+          <SideSummary session={currentSession} user={profile} biaya={tarifSaya?.nominal} kategori={kategoriPeserta} />
         </div>
       )}
 
@@ -598,7 +639,8 @@ function ToeflDaftarPage() {
           <dl>
             <ConfirmRow label="Kode Tagihan" value={pendaftaran?.tagihan?.kode_tagihan || '-'} />
             <ConfirmRow label="Nama Peserta" value={profile.nama_lengkap || '-'} />
-            <ConfirmRow label="NIM / Identitas" value={profile.nim || '-'} />
+            <ConfirmRow label={labelNomorIdentitas} value={nomorIdentitas} />
+            <ConfirmRow label="Jenis Peserta" value={kategoriPeserta} />
             <ConfirmRow label="Jenis Ujian" value="TOEFL ITP" />
             <ConfirmRow label="Sesi" value={currentSession?.nama_sesi || '-'} />
             <ConfirmRow label="Tanggal Ujian" value={formatTanggal(currentSession?.tanggal)} />
@@ -648,8 +690,8 @@ function ToeflDaftarPage() {
                 <div className="exam-card-status">TERVERIFIKASI</div>
                 <dl>
                   <ConfirmRow label="Nama Peserta" value={profile.nama_lengkap} />
-                  <ConfirmRow label="NIM / Identitas" value={profile.nim || '-'} />
-                  <ConfirmRow label="Program Studi" value={profile.program_studi || '-'} />
+                  <ConfirmRow label={labelNomorIdentitas} value={nomorIdentitas} />
+                  <ConfirmRow label={labelUnit} value={profile.program_studi || '-'} />
                   <ConfirmRow label="Nomor Pendaftaran" value={pendaftaran ? `TFL-${new Date().getFullYear()}-${String(pendaftaran.id_pendaftaran).padStart(4, '0')}` : '-'} />
                   <ConfirmRow label="Tanggal Ujian" value={formatTanggal(currentSession?.tanggal)} />
                   <ConfirmRow label="Waktu" value={currentSession?.waktu_selesai ? `${formatWaktu(currentSession?.waktu)} - ${formatWaktu(currentSession?.waktu_selesai)} WIB` : `${formatWaktu(currentSession?.waktu)} WIB`} />
@@ -694,19 +736,19 @@ function ToeflDaftarPage() {
   );
 }
 
-function Field({ label, hint, full, children }) {
-  return <div className={`field ${full ? 'field-full' : ''}`}><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</div>;
+function Field({ label, hint, error, full, children }) {
+  return <div className={`field ${full ? 'field-full' : ''}`}><span className="field-label">{label}</span>{children}{error ? <span className="field-error" role="alert">{error}</span> : hint && <span className="field-hint">{hint}</span>}</div>;
 }
 
 function ConfirmRow({ label, value }) {
   return <div><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
-function SideSummary({ session, user }) {
+function SideSummary({ session, user, biaya, kategori }) {
   return (
     <aside className="toefl-register-side">
-      <section className="panel"><header className="panel-head"><h2 className="panel-title">Ringkasan ujian</h2></header><div className="panel-body"><p className="cell-sub">{session?.nama_sesi || 'Pilih sesi berikutnya'}</p><strong>{session?.tanggal ? formatTanggal(session.tanggal) : 'Tanggal belum dipilih'}</strong><dl className="summary-rows"><ConfirmRow label="Biaya" value={formatRupiah(session?.biaya || session?.tarif)} /><ConfirmRow label="Status" value={session ? 'Dibuka' : 'Belum memilih'} /></dl></div></section>
-      <section className="panel"><header className="panel-head"><h2 className="panel-title">Peserta</h2></header><div className="panel-body"><strong>{user?.nama_lengkap || '-'}</strong><p className="cell-sub">NIM {user?.nim || '-'}</p></div></section>
+      <section className="panel"><header className="panel-head"><h2 className="panel-title">Ringkasan ujian</h2></header><div className="panel-body"><p className="cell-sub">{session?.nama_sesi || 'Pilih sesi berikutnya'}</p><strong>{session?.tanggal ? formatTanggal(session.tanggal) : 'Tanggal belum dipilih'}</strong><dl className="summary-rows"><ConfirmRow label="Jenis peserta" value={kategori} /><ConfirmRow label="Biaya" value={formatRupiah(biaya)} /><ConfirmRow label="Status" value={session ? 'Dibuka' : 'Belum memilih'} /></dl></div></section>
+      <section className="panel"><header className="panel-head"><h2 className="panel-title">Peserta</h2></header><div className="panel-body"><strong>{user?.nama_lengkap || '-'}</strong><p className="cell-sub">{user?.nim ? `NIM / NIDN / NIP ${user.nim}` : `NIK ${user?.nik || '-'}`}</p></div></section>
     </aside>
   );
 }
