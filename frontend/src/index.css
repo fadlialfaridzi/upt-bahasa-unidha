@@ -5550,79 +5550,14 @@ input {
   margin-top: 10px;
 }
 
+/* Slip tagihan & kartu ujian TOEFL dicetak pada satu lembar A4. Margin kertas 0
+   supaya header/footer bawaan browser (tanggal, judul, alamat) tidak ikut tercetak. */
+@page dokumen-toefl {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
-
-  body.printing-slip .toefl-register-layout,
-  body.printing-slip .toefl-register-hero,
-  body.printing-slip .toefl-stepper {
-    display: none !important;
-  }
-
-  body.printing-slip .toefl-slip-print {
-    display: block;
-    min-height: 245mm;
-    width: 100%;
-    padding: 14mm 12mm;
-    border: 1.5px solid #4b6f69;
-    border-radius: 3mm;
-  }
-
-  body.printing-slip .toefl-slip-print header {
-    display: grid;
-    grid-template-columns: 42px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    padding-bottom: 10px;
-    border-bottom: 2px solid var(--brand-700);
-  }
-
-  .toefl-slip-logo {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 9px;
-    background: var(--brand-700);
-    color: #fff;
-    font-size: 1.1rem;
-  }
-
-  .toefl-slip-print header div:nth-child(2) {
-    display: grid;
-  }
-
-  .toefl-slip-print header>span {
-    color: var(--brand-800);
-    font-size: 0.78rem;
-    font-weight: 800;
-  }
-
-  .toefl-slip-print dl {
-    display: grid;
-    gap: 7px;
-    margin: 12mm 0 8mm;
-  }
-
-  .toefl-slip-print dl div {
-    display: grid;
-    grid-template-columns: 155px minmax(0, 1fr);
-    padding: 7px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .toefl-slip-bank {
-    display: grid;
-    gap: 5px;
-    padding: 10px 12px;
-    background: var(--brand-50);
-  }
-
-  .toefl-slip-print footer {
-    margin-top: 12mm;
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-
   html,
   body,
   #root,
@@ -5641,11 +5576,28 @@ input {
   .toefl-register-hero,
   .toefl-stepper,
   .toefl-register-side,
+  .toefl-registration-lock,
   .exam-screen-heading,
   .exam-screen-actions,
   .back-link,
-  .toast-container {
+  .Toastify,
+  .toast-container,
+  /* sidebar, latar menu, dan tombol "Tanya AI" */
+  .dash-shell:has(.toefl-register-page) > :not(.dash-main) {
     display: none !important;
+  }
+
+  body.printing-slip .toefl-register-layout {
+    display: none !important;
+  }
+
+  .dash-shell:has(.toefl-register-page),
+  .dash-shell:has(.toefl-register-page) .dash-main {
+    display: block !important;
+  }
+
+  .toefl-register-page {
+    page: dokumen-toefl;
   }
 
   .toefl-register-page,
@@ -5664,33 +5616,124 @@ input {
     box-shadow: none !important;
   }
 
-  .exam-card-print {
+  body.printing-slip .toefl-slip-print,
+  .exam-card.exam-card-print {
+    display: block;
     break-inside: avoid;
-    width: 100%;
-    min-height: 245mm;
-    margin: 0;
-    padding: 14mm 12mm;
+    margin: 14mm;
+    padding: 10mm;
     border: 1.5px solid #4b6f69;
     border-radius: 3mm;
+    background: #fff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  .exam-card-print dl {
-    margin-top: 3mm;
+  body.printing-slip .toefl-slip-print header,
+  .exam-card-print .exam-card-brand {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 5mm;
+    border-bottom: 2px solid var(--brand-700);
   }
 
-  .exam-card-print dl div {
-    min-height: 9mm;
+  .toefl-slip-logo {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 9px;
+    background: var(--brand-700);
+    color: #fff;
+    font-size: 1.15rem;
+    font-weight: 800;
   }
 
-  .exam-card-rules {
-    margin-top: 5mm;
+  .toefl-slip-print header div:nth-child(2) {
+    display: grid;
   }
 
-  .exam-card-footer {
-    position: absolute;
-    left: 12mm;
-    right: 12mm;
-    bottom: 12mm;
+  .toefl-slip-print header div:nth-child(2) strong,
+  .exam-card-print .exam-card-brand div:nth-child(2) strong {
+    color: var(--brand-900);
+    font-size: 12pt;
+  }
+
+  .toefl-slip-print header div:nth-child(2) small,
+  .exam-card-print .exam-card-brand div:nth-child(2) small {
+    color: var(--muted);
+    font-size: 9pt;
+  }
+
+  .toefl-slip-print header > span,
+  .exam-card-print .exam-card-brand > span {
+    color: var(--brand-800);
+    font-size: 10.5pt;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+  }
+
+  .exam-card-print .exam-card-status {
+    margin: 5mm 0 0 auto;
+    font-size: 9pt;
+  }
+
+  .toefl-slip-print dl,
+  .exam-card.exam-card-print dl {
+    display: grid;
+    gap: 0;
+    margin: 5mm 0 7mm;
+    border-top: 1px solid var(--line);
+  }
+
+  .toefl-slip-print dl div,
+  .exam-card.exam-card-print dl div {
+    display: grid;
+    grid-template-columns: 52mm minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4mm;
+    min-height: 0;
+    padding: 2.8mm 2mm;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .toefl-slip-print dt,
+  .exam-card.exam-card-print dt {
+    color: var(--muted);
+    font-size: 10pt;
+  }
+
+  .toefl-slip-print dd,
+  .exam-card.exam-card-print dd {
+    margin: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    font-size: 10.5pt;
+    font-weight: 700;
+  }
+
+  .toefl-slip-bank,
+  .exam-card-print .exam-card-rules {
+    display: grid;
+    gap: 1.5mm;
+    margin: 0;
+    padding: 4mm 5mm;
+    border-radius: 2mm;
+    background: var(--brand-50);
+    font-size: 10pt;
+  }
+
+  .toefl-slip-print footer,
+  .exam-card-print .exam-card-footer {
+    position: static;
+    margin-top: 7mm;
+    padding-top: 4mm;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 9pt;
   }
 }
 
