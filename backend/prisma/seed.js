@@ -114,15 +114,48 @@ async function main() {
     console.log('Contoh kelas pelatihan dibuat');
   }
 
-  if ((await prisma.tarif_penerjemahan.count()) === 0) {
-    await prisma.tarif_penerjemahan.createMany({
-      data: [
-        { jenis_dokumen: 'ijazah', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 50000 },
-        { jenis_dokumen: 'jurnal', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 75000, estimasi_hari_per_halaman: 1 },
-      ],
+  // Tarif penerjemahan resmi UPT Bahasa (3 kategori x 2 arah bahasa Indonesia <-> Inggris)
+  const TARIF_RESMI = [
+    { jenis_dokumen: 'Dokumen Legal', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 100000, estimasi_hari_per_halaman: 0.30 },
+    { jenis_dokumen: 'Dokumen Legal', bahasa_asal: 'Inggris', bahasa_tujuan: 'Indonesia', tarif_per_halaman: 100000, estimasi_hari_per_halaman: 0.30 },
+    { jenis_dokumen: 'Abstract & Questionnaire', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 80000, estimasi_hari_per_halaman: 0.25 },
+    { jenis_dokumen: 'Abstract & Questionnaire', bahasa_asal: 'Inggris', bahasa_tujuan: 'Indonesia', tarif_per_halaman: 80000, estimasi_hari_per_halaman: 0.25 },
+    { jenis_dokumen: 'Artikel, halaman buku, dll', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 75000, estimasi_hari_per_halaman: 0.20 },
+    { jenis_dokumen: 'Artikel, halaman buku, dll', bahasa_asal: 'Inggris', bahasa_tujuan: 'Indonesia', tarif_per_halaman: 75000, estimasi_hari_per_halaman: 0.20 },
+  ];
+
+  // Nonaktifkan tarif lama tanpa menghapus agar FK pesanan_terjemahan lama tetap aman
+  await prisma.tarif_penerjemahan.updateMany({
+    where: {
+      NOT: {
+        OR: TARIF_RESMI.map((t) => ({
+          jenis_dokumen: t.jenis_dokumen,
+          bahasa_asal: t.bahasa_asal,
+          bahasa_tujuan: t.bahasa_tujuan,
+        })),
+      },
+    },
+    data: { aktif: false },
+  });
+
+  for (const t of TARIF_RESMI) {
+    await prisma.tarif_penerjemahan.upsert({
+      where: {
+        jenis_dokumen_bahasa_asal_bahasa_tujuan: {
+          jenis_dokumen: t.jenis_dokumen,
+          bahasa_asal: t.bahasa_asal,
+          bahasa_tujuan: t.bahasa_tujuan,
+        },
+      },
+      update: {
+        tarif_per_halaman: t.tarif_per_halaman,
+        estimasi_hari_per_halaman: t.estimasi_hari_per_halaman,
+        aktif: true,
+      },
+      create: { ...t, aktif: true },
     });
-    console.log('Contoh tarif penerjemahan dibuat');
   }
+  console.log(`Tarif penerjemahan resmi: ${TARIF_RESMI.length}`);
 
   console.log('Seeding selesai!');
 }

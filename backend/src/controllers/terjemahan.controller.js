@@ -2,6 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import {
+  hitungEstimasiTerjemahan,
+  resolveKategoriTerjemahan,
+  tambahHariKerjaDateUtc,
+} from '../utils/terjemahan-aturan.js';
 
 const UPLOADS_ROOT = path.resolve('uploads');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -104,14 +109,19 @@ export const getDaftarTarifTerjemahan = async (req, res) => {
       where: { aktif: true },
       orderBy: [{ jenis_dokumen: 'asc' }, { bahasa_asal: 'asc' }, { bahasa_tujuan: 'asc' }],
     });
-    const data = daftar.map((t) => ({
-      id_tarif: t.id_tarif,
-      jenis_dokumen: t.jenis_dokumen,
-      bahasa_asal: t.bahasa_asal,
-      bahasa_tujuan: t.bahasa_tujuan,
-      tarif_per_halaman: Number(t.tarif_per_halaman),
-      estimasi_hari_per_halaman: Number(t.estimasi_hari_per_halaman),
-    }));
+    const data = daftar.map((t) => {
+      const aturan = resolveKategoriTerjemahan(t.jenis_dokumen);
+      return {
+        id_tarif: t.id_tarif,
+        jenis_dokumen: t.jenis_dokumen,
+        bahasa_asal: t.bahasa_asal,
+        bahasa_tujuan: t.bahasa_tujuan,
+        tarif_per_halaman: Number(t.tarif_per_halaman),
+        estimasi_hari_per_halaman: Number(t.estimasi_hari_per_halaman),
+        batas_maks_otomatis: aturan.batas_maks_otomatis,
+        tier_durasi: aturan.tier_durasi,
+      };
+    });
     return res.json({ data });
   } catch (error) {
     console.error('Gagal mengambil daftar tarif penerjemahan:', error);
@@ -163,11 +173,13 @@ export const ajukanTerjemahan = async (req, res) => {
       });
     }
 
-    const tarifFlat = Number(tarif.tarif_flat ?? 0);
-    const estimasiBiaya = tarifFlat > 0
-      ? tarifFlat
-      : Number(tarif.tarif_per_halaman) * jumlahHalamanRaw;
-    const estimasiHari = Math.max(1, Math.ceil(Number(tarif.estimasi_hari_per_halaman) * jumlahHalamanRaw));
+    const estimasi = hitungEstimasiTerjemahan({
+      jenisDokumen: tarif.jenis_dokumen,
+      jumlahHalaman: jumlahHalamanRaw,
+      tarifPerHalaman: Number(tarif.tarif_per_halaman),
+    });
+    const estimasiBiaya = estimasi.estimasi_biaya;
+    const estimasiHari = estimasi.estimasi_hari; // 3 | 5 | 7 | 10 hari kerja, atau null bila melebihi batas otomatis
     const filePath = req.file.path.replace(/\\/g, '/');
     const keteranganAwal = buatKeteranganAwal(
       req.body.judul_dokumen ?? req.body.judulDokumen,
@@ -211,6 +223,7 @@ export const ajukanTerjemahan = async (req, res) => {
           jumlah_halaman: jumlahHalamanRaw,
           estimasi_biaya: estimasiBiaya,
           estimasi_hari: estimasiHari,
+          perlu_tenggat_manual: estimasi.perlu_tenggat_manual,
         },
       });
 
@@ -245,6 +258,8 @@ export const ajukanTerjemahan = async (req, res) => {
         jumlah_halaman: hasil.jumlah_halaman,
         estimasi_biaya: Number(hasil.estimasi_biaya),
         estimasi_hari: hasil.estimasi_hari,
+        perlu_tenggat_manual: estimasi.perlu_tenggat_manual,
+        keterangan_durasi: estimasi.keterangan_durasi,
         status: hasil.status,
         tanggal_ajuan: hasil.tanggal_ajuan,
         tarif_penerjemahan: hasil.tarif_penerjemahan,
@@ -502,11 +517,16 @@ export const getAdminPesananTerjemahan = async (req, res) => {
     const data = daftar.map((p) => {
       const pembayaran = p.tagihan?.pembayaran?.[0] ?? null;
       const riwayatPenolakan = penolakanByPesanan.get(p.id_pesanan) ?? [];
+      const aturanKategori = resolveKategoriTerjemahan(p.tarif_penerjemahan?.jenis_dokumen);
+      const perluTenggatManual = p.estimasi_hari == null
+        || (p.jumlah_halaman != null && Number(p.jumlah_halaman) > aturanKategori.batas_maks_otomatis);
       return {
         id_pesanan: p.id_pesanan,
         jumlah_halaman: p.jumlah_halaman,
         estimasi_biaya: p.estimasi_biaya != null ? Number(p.estimasi_biaya) : null,
         estimasi_hari: p.estimasi_hari,
+        perlu_tenggat_manual: perluTenggatManual,
+        batas_maks_otomatis: aturanKategori.batas_maks_otomatis,
         status: p.status,
         tanggal_ajuan: p.tanggal_ajuan,
         ada_dokumen_asli: Boolean(p.file_asli_path),
@@ -734,10 +754,10 @@ export const getDaftarPenerjemahAdmin = async (req, res) => {
       }
       endIso = parsedEnd.iso;
     } else {
-      const defaultHari = Number.isInteger(estimasiHariParam) && estimasiHariParam > 0
-        ? Math.min(estimasiHariParam, MAX_RENTANG_JADWAL_HARI)
+      const defaultHariKerja = Number.isInteger(estimasiHariParam) && estimasiHariParam > 0
+        ? Math.min(estimasiHariParam, 30)
         : 7;
-      endIso = tambahHariDateUtc(startIso, defaultHari).toISOString().slice(0, 10);
+      endIso = tambahHariKerjaDateUtc(startIso, defaultHariKerja).toISOString().slice(0, 10);
     }
 
     const startDate = new Date(`${startIso}T00:00:00.000Z`);
@@ -1027,10 +1047,18 @@ export const alokasiPenerjemah = async (req, res) => {
         throw httpError(400, 'Pengguna yang dipilih bukan Dosen (pengajar) aktif');
       }
 
-      const estimasiHari = Math.max(1, Number(pesanan.estimasi_hari) || 1);
-      const tenggatDate = tenggatManual
-        ? tenggatManual.date
-        : tambahHariDateUtc(todayIso, estimasiHari);
+      let tenggatDate;
+      if (tenggatManual) {
+        tenggatDate = tenggatManual.date;
+      } else {
+        if (pesanan.estimasi_hari == null || Number(pesanan.estimasi_hari) <= 0) {
+          throw httpError(
+            400,
+            'Jumlah lembar pesanan ini melebihi batas estimasi otomatis. Admin wajib menentukan tanggal tenggat pengerjaan secara manual.',
+          );
+        }
+        tenggatDate = tambahHariKerjaDateUtc(todayIso, Number(pesanan.estimasi_hari));
+      }
       const tenggatIso = tenggatDate.toISOString().slice(0, 10);
 
       const updatedPesanan = await tx.pesanan_terjemahan.updateMany({
