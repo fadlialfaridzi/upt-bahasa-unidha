@@ -7,6 +7,7 @@
 import crypto from 'crypto';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import { tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses } from '../services/toefl-session-status.service.js';
 
 const ADMIN_ROLES = ['staf_upt', 'super_admin'];
 export const BERLAKU_MIN = 1; // menit
@@ -434,7 +435,7 @@ export const updateKehadiranManualToefl = async (req, res) => {
       });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const sesiSelesaiOtomatis = await prisma.$transaction(async (tx) => {
       const sesi = await tx.sesi_toefl.findUnique({
         where: { id_sesi: idSesi },
         select: { id_sesi: true, nama_sesi: true },
@@ -489,11 +490,15 @@ export const updateKehadiranManualToefl = async (req, res) => {
           status_baru: statusDb,
         },
       });
+
+      return tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses(tx, req, idSesi);
     });
 
     const detail = await bentukDetailAbsensi(idSesi);
     res.json({
-      message: 'Status kehadiran peserta berhasil diperbarui',
+      message: sesiSelesaiOtomatis
+        ? 'Status kehadiran peserta berhasil diperbarui. Sesi otomatis ditandai selesai karena seluruh peserta sudah diproses.'
+        : 'Status kehadiran peserta berhasil diperbarui',
       data: detail,
     });
   } catch (error) {

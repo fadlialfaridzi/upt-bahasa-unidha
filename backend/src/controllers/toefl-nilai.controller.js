@@ -11,6 +11,7 @@
 //   - Nilai peserta yang sudah memiliki sertifikat (id_sertifikat != null) terkunci agar konsisten dengan sertifikat.
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
+import { tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses } from '../services/toefl-session-status.service.js';
 import {
   TOEFL_RAW_LIMITS,
   hitungFinalScoreToefl,
@@ -540,14 +541,18 @@ export const simpanNilaiSesiToefl = async (req, res) => {
         });
       }
 
-      return { diperbarui: perubahan.length };
+      const sesiSelesaiOtomatis = await tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses(tx, req, idSesi);
+      return { diperbarui: perubahan.length, sesiSelesaiOtomatis };
     });
 
     const detail = await muatDetailNilaiSesi(prisma, idSesi);
+    const message = hasilTx.diperbarui > 0
+      ? `Nilai TOEFL ${hasilTx.diperbarui} peserta berhasil disimpan`
+      : 'Tidak ada perubahan nilai untuk disimpan';
     return res.json({
-      message: hasilTx.diperbarui > 0
-        ? `Nilai TOEFL ${hasilTx.diperbarui} peserta berhasil disimpan`
-        : 'Tidak ada perubahan nilai untuk disimpan',
+      message: hasilTx.sesiSelesaiOtomatis
+        ? `${message}. Sesi otomatis ditandai selesai karena seluruh peserta sudah diproses.`
+        : message,
       data: detail,
     });
   } catch (error) {

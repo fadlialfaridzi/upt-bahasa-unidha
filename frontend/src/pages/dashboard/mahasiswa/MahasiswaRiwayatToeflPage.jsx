@@ -64,7 +64,9 @@ export default function MahasiswaRiwayatToeflPage() {
 
   const riwayat = useMemo(
     () => pendaftaran.filter((item) => (
-      item.status !== 'dibatalkan' && item.sesi?.status === 'selesai'
+      item.status !== 'dibatalkan'
+      && item.sesi?.status !== 'dibatalkan'
+      && (item.sesi?.status === 'selesai' || item.skor_toefl != null)
     )),
     [pendaftaran],
   );
@@ -77,7 +79,7 @@ export default function MahasiswaRiwayatToeflPage() {
       <PageHeader
         eyebrow="TOEFL / Peserta"
         title="Riwayat TOEFL"
-        subtitle="Lihat sesi yang telah selesai, status kehadiran, skor, dan sertifikat TOEFL Anda."
+        subtitle="Lihat sesi yang telah selesai atau hasil yang sudah dinilai, status kehadiran, skor, dan sertifikat TOEFL Anda."
         action={
           <div className="toefl-history-actions">
             <button
@@ -99,10 +101,10 @@ export default function MahasiswaRiwayatToeflPage() {
         className="toefl-history-stats"
         items={[
           {
-            label: 'Sesi selesai',
+            label: 'Riwayat tersedia',
             icon: 'history',
             value: loading ? '...' : riwayat.length,
-            hint: 'Riwayat ujian TOEFL Anda',
+            hint: 'Sesi selesai atau nilai sudah disimpan',
           },
           {
             label: 'Hadir ujian',
@@ -120,7 +122,7 @@ export default function MahasiswaRiwayatToeflPage() {
       />
 
       <Panel
-        title="Sesi TOEFL yang telah selesai"
+        title="Riwayat hasil TOEFL"
         subtitle="Data diperbarui saat halaman dibuka, kembali ke tab, atau dimuat ulang."
         icon="history"
       >
@@ -138,7 +140,7 @@ export default function MahasiswaRiwayatToeflPage() {
             <EmptyState
               icon="history"
               title="Belum ada riwayat TOEFL"
-              text="Sesi TOEFL yang sudah selesai akan tampil di sini."
+              text="Riwayat akan tampil setelah sesi selesai atau nilai TOEFL disimpan oleh UPT."
             />
             <Link to="/dashboard/mahasiswa/toefl" className="btn btn-outline btn-sm">
               Lihat sesi TOEFL
@@ -156,7 +158,9 @@ export default function MahasiswaRiwayatToeflPage() {
                 <article className="toefl-history-card" key={item.id_pendaftaran}>
                   <div className="toefl-history-card-head">
                     <div className="toefl-history-card-title">
-                      <span className="badge badge-muted">Sesi selesai</span>
+                      <span className={`badge ${item.sesi?.status === 'selesai' ? 'badge-muted' : 'badge-success'}`}>
+                        {item.sesi?.status === 'selesai' ? 'Sesi selesai' : 'Nilai tersedia'}
+                      </span>
                       <h3>{item.sesi?.nama_sesi || 'Sesi TOEFL'}</h3>
                       <p>{formatTanggal(item.sesi?.tanggal)}</p>
                     </div>

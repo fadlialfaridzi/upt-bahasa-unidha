@@ -30,9 +30,12 @@ const formatRupiah = (value) => new Intl.NumberFormat('id-ID', {
   maximumFractionDigits: 0,
 }).format(Number(value || 0));
 
-const formatWaktu = (value) => value
-  ? String(value).slice(11, 16)
-  : '-';
+const formatWaktu = (value) => {
+  if (!value) return 'Belum ditentukan';
+  const raw = String(value);
+  const jam = raw.includes('T') ? raw.slice(11, 16) : raw.slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(jam) ? jam : 'Belum ditentukan';
+};
 
 const isSesiBelumSelesai = (pendaftaran) => !['selesai', 'dibatalkan'].includes(pendaftaran?.sesi?.status);
 
@@ -152,10 +155,30 @@ function ToeflDaftarPage() {
       .catch(() => setSelected(null));
   }, [selectedId]);
 
-  const currentSession = useMemo(
-    () => selected || sessions.find((item) => item.id === selectedId) || null,
+  const currentSession = useMemo(() => {
+    const session = selected || sessions.find((item) => item.id === selectedId) || null;
+    if (!session) return null;
+    return {
+      ...session,
+      waktu: session.waktu ?? session.jam_mulai ?? null,
+      waktu_selesai: session.waktu_selesai ?? session.jam_selesai ?? null,
+      lokasi: session.lokasi ?? session.ruang ?? null,
+    };
+  },
     [selected, sessions, selectedId],
   );
+  const jadwalKartuSiap = Boolean(
+    currentSession
+    && ['dijadwalkan', 'ujian_dibuka', 'selesai'].includes(currentSession.status)
+    && currentSession.tanggal
+    && currentSession.waktu
+    && currentSession.waktu_selesai
+    && currentSession.lokasi?.trim(),
+  );
+  const waktuUjian = currentSession?.waktu && currentSession?.waktu_selesai
+    ? `${formatWaktu(currentSession.waktu)} - ${formatWaktu(currentSession.waktu_selesai)} WIB`
+    : 'Belum ditentukan';
+  const lokasiUjian = currentSession?.lokasi?.trim() || 'Belum ditentukan';
 
   const updateProfile = (event) => {
     const { name } = event.target;
@@ -694,8 +717,8 @@ function ToeflDaftarPage() {
                   <ConfirmRow label={labelUnit} value={profile.program_studi || '-'} />
                   <ConfirmRow label="Nomor Pendaftaran" value={pendaftaran ? `TFL-${new Date().getFullYear()}-${String(pendaftaran.id_pendaftaran).padStart(4, '0')}` : '-'} />
                   <ConfirmRow label="Tanggal Ujian" value={formatTanggal(currentSession?.tanggal)} />
-                  <ConfirmRow label="Waktu" value={currentSession?.waktu_selesai ? `${formatWaktu(currentSession?.waktu)} - ${formatWaktu(currentSession?.waktu_selesai)} WIB` : `${formatWaktu(currentSession?.waktu)} WIB`} />
-                  <ConfirmRow label="Lokasi" value={currentSession?.lokasi || '-'} />
+                  <ConfirmRow label="Waktu" value={waktuUjian} />
+                  <ConfirmRow label="Lokasi" value={lokasiUjian} />
                   <ConfirmRow label="Sesi" value={currentSession?.nama_sesi || '-'} />
                 </dl>
                 <div className="exam-card-rules">
@@ -711,14 +734,28 @@ function ToeflDaftarPage() {
                   <strong>Hadir tepat waktu</strong>
                 </footer>
               </div>
-              <button type="button" className="btn btn-primary btn-block exam-screen-actions" onClick={() => window.print()}><Icon name="download" size={17} /> Unduh Bukti Pendaftaran / Kartu Ujian PDF</button>
+              {!jadwalKartuSiap && (
+                <div className="notice exam-screen-actions" role="status">
+                  <Icon name="alert" size={18} />
+                  <p>Kartu ujian dapat diunduh setelah waktu dan lokasi ditetapkan, lalu jadwal sesi dirilis oleh UPT.</p>
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-block exam-screen-actions"
+                onClick={() => window.print()}
+                disabled={!jadwalKartuSiap}
+                title={!jadwalKartuSiap ? 'Jadwal ujian belum dirilis lengkap' : undefined}
+              >
+                <Icon name="download" size={17} /> Unduh Bukti Pendaftaran / Kartu Ujian PDF
+              </button>
               <Link to="/dashboard/mahasiswa/presensi?tab=toefl" className="btn btn-soft btn-block exam-screen-actions" style={{ textDecoration: 'none' }}>
                 <Icon name="qr" size={17} /> Absensi QR Ujian TOEFL
               </Link>
             </div>
           </section>
           <aside className="toefl-register-side">
-            <section className="panel"><header className="panel-head"><h2 className="panel-title">Anda siap mengikuti ujian</h2></header><div className="panel-body"><p>{formatTanggal(currentSession?.tanggal)}</p><p>{formatWaktu(currentSession?.waktu)} - {formatWaktu(currentSession?.waktu_selesai)} WIB</p><p>{currentSession?.lokasi || '-'}</p></div></section>
+            <section className="panel"><header className="panel-head"><h2 className="panel-title">Anda siap mengikuti ujian</h2></header><div className="panel-body"><p>{formatTanggal(currentSession?.tanggal)}</p><p>{waktuUjian}</p><p>{lokasiUjian}</p></div></section>
           </aside>
         </div>
       )}

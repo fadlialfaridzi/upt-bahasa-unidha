@@ -1627,15 +1627,51 @@ export const deleteSesi = async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'ID sesi tidak valid' });
-    const sesi = await prisma.sesi_toefl.findUnique({ where: { id_sesi: id }, include: { _count: { select: { pendaftaran_toefl: true } } } });
+    const sesi = await prisma.sesi_toefl.findUnique({
+      where: { id_sesi: id },
+      include: {
+        _count: {
+          select: {
+            pendaftaran_toefl: true,
+            override_kuota: true,
+            pengajuan_pindah_jadwal_asal: true,
+            pengajuan_pindah_jadwal_tujuan: true,
+          },
+        },
+      },
+    });
     if (!sesi) return res.status(404).json({ message: 'Sesi TOEFL tidak ditemukan' });
-    if (sesi._count.pendaftaran_toefl > 0) return res.status(400).json({ message: 'Sesi tidak dapat dihapus karena sudah memiliki pendaftar. Batalkan sesi sebagai gantinya.' });
+    const jumlahPermohonanPindah =
+      sesi._count.pengajuan_pindah_jadwal_asal + sesi._count.pengajuan_pindah_jadwal_tujuan;
+    const penghalang = [
+      sesi._count.pendaftaran_toefl > 0
+        ? `${sesi._count.pendaftaran_toefl} riwayat pendaftaran (termasuk yang menunggu atau dibatalkan)`
+        : null,
+      sesi._count.override_kuota > 0
+        ? `${sesi._count.override_kuota} catatan override kuota`
+        : null,
+      jumlahPermohonanPindah > 0
+        ? `${jumlahPermohonanPindah} permohonan pindah jadwal`
+        : null,
+    ].filter(Boolean);
+
+    if (penghalang.length) {
+      return res.status(409).json({
+        message: `Sesi tidak dapat dihapus karena masih memiliki ${penghalang.join(', ')}. Batalkan sesi untuk mempertahankan riwayat.`,
+      });
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.sesi_toefl.delete({ where: { id_sesi: id } });
       await catatAudit(tx, req, { aksi: 'hapus', entitas: 'sesi_toefl', idEntitas: id, detail: { nama_sesi: sesi.nama_sesi } });
     });
     res.json({ message: 'Sesi TOEFL berhasil dihapus' });
   } catch (error) {
+    if (error?.code === 'P2003') {
+      return res.status(409).json({
+        message: 'Sesi tidak dapat dihapus karena masih dirujuk oleh data terkait. Muat ulang halaman dan periksa riwayat sesi.',
+      });
+    }
     res.status(500).json({ message: 'Gagal menghapus sesi TOEFL', error: error.message });
   }
 };

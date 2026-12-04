@@ -597,7 +597,7 @@ function ToeflSesiPage() {
           }
         >
           <p>
-            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi yang sudah memiliki pendaftar tidak dapat dihapus. Sebelum membatalkan sesi, relokasikan peserta aktif yang belum presensi melalui halaman Pindah Jadwal TOEFL ke sesi lain.
+            Sesi <strong>{deleteTarget.nama_sesi}</strong> akan dihapus permanen. Sesi dengan riwayat pendaftaran (termasuk yang menunggu atau dibatalkan), catatan override kuota, atau permohonan pindah jadwal tidak dapat dihapus. Batalkan sesi untuk mempertahankan riwayat; relokasikan peserta aktif yang belum presensi terlebih dahulu.
           </p>
         </Modal>
       )}

@@ -23,6 +23,7 @@ import SuperAdminMonitoringToeflPage from './pages/dashboard/SuperAdminMonitorin
 import SuperAdminMonitoringTerjemahanPage from './pages/dashboard/SuperAdminMonitoringTerjemahanPage.jsx';
 import SuperAdminMonitoringPelatihanPage from './pages/dashboard/SuperAdminMonitoringPelatihanPage.jsx';
 import AdminDashboard from './pages/dashboard/AdminDashboard.jsx';
+import AdminAnalitikPage from './pages/dashboard/admin/AdminAnalitikPage.jsx';
 import DosenDashboard from './pages/dashboard/DosenDashboard.jsx';
 import MahasiswaDashboard from './pages/dashboard/MahasiswaDashboard.jsx';
 import MahasiswaPelatihanPage from './pages/dashboard/mahasiswa/MahasiswaPelatihanPage.jsx';
@@ -92,6 +93,7 @@ function App() {
             <Route path="super-admin/monitoring-pelatihan" element={<RoleRoute dashboard="superadmin"><SuperAdminMonitoringPelatihanPage /></RoleRoute>} />
             <Route path="super-admin/audit-log" element={<RoleRoute dashboard="superadmin"><SuperAdminAuditLogPage /></RoleRoute>} />
             <Route path="admin"       element={<RoleRoute dashboard="admin"><AdminDashboard /></RoleRoute>} />
+            <Route path="admin/analitik" element={<RoleRoute dashboard="admin"><AdminAnalitikPage /></RoleRoute>} />
             <Route path="admin/kelas" element={<RoleRoute dashboard="admin"><KelasAdminPage /></RoleRoute>} />
             <Route path="admin/kuesioner" element={<RoleRoute dashboard="admin"><KuesionerAdminPage /></RoleRoute>} />
             <Route path="admin/kuesioner/pengajar/:idPengajar" element={<RoleRoute dashboard="admin"><DetailKuesionerAdminPage mode="pengajar" /></RoleRoute>} />

@@ -83,7 +83,7 @@ export const DASHBOARDS = {
       },
       { label: 'Tagihan & pembayaran', icon: 'wallet', path: '/dashboard/admin/pembayaran' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/admin/sertifikat' },
-      { label: 'Analitik', icon: 'chart' },
+      { label: 'Analitik', icon: 'chart', path: '/dashboard/admin/analitik' },
     ],
   },
   dosen: {
