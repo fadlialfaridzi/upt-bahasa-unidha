@@ -19,7 +19,7 @@ import {
 } from '../controllers/toefl-nilai.controller.js';
 import { getMonitoringToefl } from '../controllers/toefl.monitoring.controller.js';
 import { getTarif, updateTarif } from '../controllers/toefl-tarif.controller.js';
-import { getDataDiri, updateDataDiri } from '../controllers/toefl-data-diri.controller.js';
+import { getDataDiri, updateDataDiri, getDataPeserta } from '../controllers/toefl-data-diri.controller.js';
 import { authenticate, authorizeAdmin, authorizeSuperAdmin } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
 import { uploadBukti } from '../middlewares/upload.middleware.js';
@@ -50,6 +50,7 @@ router.patch('/pendaftaran/:id/status', authenticate, authorizeAdmin, updateStat
 router.get('/kuota', authenticate, authorizeAdmin, getKuotaToefl);
 router.put('/sesi/:id/kuota', authenticate, authorizeAdmin, updateKuotaSesi);
 router.get('/sesi/:id/pendaftar', authenticate, authorizeAdmin, getPendaftarSesi);
+router.get('/pendaftaran/:id/data-peserta', authenticate, authorizeAdmin, getDataPeserta);
 router.get('/pendaftaran/:id/riwayat-pembayaran', authenticate, authorizeAdmin, getRiwayatPembayaranToefl);
 router.get('/pendaftaran/:id/riwayat-pembayaran/:idLog/bukti', authenticate, authorizeAdmin, getBuktiRiwayatPembayaranToefl);
 router.post('/sesi/:id/rilis-kuota', authenticate, authorizeAdmin, rilisSesiDariKuota);

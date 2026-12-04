@@ -23,6 +23,24 @@ export const getDataDiri = async (req, res) => {
   }
 };
 
+// GET /api/toefl/pendaftaran/:id/data-peserta (admin) - data diri peserta untuk verifikasi identitas.
+// Dipisah dari daftar pendaftar agar NIK hanya dikirim saat detail seorang peserta dibuka.
+export const getDataPeserta = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Pendaftaran TOEFL tidak valid' });
+    const pendaftaran = await prisma.pendaftaran_toefl.findUnique({
+      where: { id_pendaftaran: id },
+      select: { pengguna: { select: selectDataDiri } },
+    });
+    if (!pendaftaran) return res.status(404).json({ message: 'Pendaftaran TOEFL tidak ditemukan' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ data: bentukDataDiri(pendaftaran.pengguna) });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengambil data peserta', error: error.message });
+  }
+};
+
 // PUT /api/toefl/data-diri
 export const updateDataDiri = async (req, res) => {
   try {

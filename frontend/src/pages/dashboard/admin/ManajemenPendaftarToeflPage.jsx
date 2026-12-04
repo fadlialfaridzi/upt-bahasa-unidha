@@ -4,6 +4,7 @@ import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
+import DetailPesertaToeflModal, { kategoriPeserta } from './DetailPesertaToeflModal.jsx';
 
 const STATUS_SESI = {
   terbuka: { label: 'Pendaftaran dibuka', badge: 'badge-success' },
@@ -98,6 +99,7 @@ function ManajemenPendaftarToeflPage() {
   const [loadingPendaftar, setLoadingPendaftar] = useState(false);
   const [errorSesi, setErrorSesi] = useState('');
   const [errorPendaftar, setErrorPendaftar] = useState('');
+  const [detailTarget, setDetailTarget] = useState(null);
   const [riwayatTarget, setRiwayatTarget] = useState(null);
   const [riwayatPembayaran, setRiwayatPembayaran] = useState([]);
   const [loadingRiwayat, setLoadingRiwayat] = useState(false);
@@ -472,7 +474,7 @@ function ManajemenPendaftarToeflPage() {
                     <thead>
                       <tr>
                         <th>Peserta</th>
-                        <th>NIM / program studi</th>
+                        <th>Nomor induk / unit</th>
                         <th>Status pembayaran</th>
                         <th>Kehadiran</th>
                         <th>Nilai TOEFL</th>
@@ -490,6 +492,19 @@ function ManajemenPendaftarToeflPage() {
                             <td>
                               <p className="cell-title">{item.pengguna?.nama_lengkap || 'Nama tidak tersedia'}</p>
                               <p className="cell-sub">{item.pengguna?.email || '—'}</p>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                                <span className={`badge ${kategoriPeserta(item.pengguna?.tipe_pengguna).badge}`}>
+                                  {kategoriPeserta(item.pengguna?.tipe_pengguna).label}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="link-btn"
+                                  aria-label={`Lihat detail peserta ${item.pengguna?.nama_lengkap || ''}`}
+                                  onClick={() => setDetailTarget(item)}
+                                >
+                                  Detail peserta
+                                </button>
+                              </div>
                             </td>
                             <td>
                               <p>{item.pengguna?.nim || '—'}</p>
@@ -543,6 +558,10 @@ function ManajemenPendaftarToeflPage() {
             </div>
           </section>
         </section>
+      )}
+
+      {detailTarget && (
+        <DetailPesertaToeflModal pendaftaran={detailTarget} onClose={() => setDetailTarget(null)} />
       )}
 
       {riwayatTarget && (
