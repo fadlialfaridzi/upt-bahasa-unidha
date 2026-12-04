@@ -241,7 +241,7 @@ function DashboardLayout() {
                 <Link
                   key={item.label}
                   to={item.path}
-                  className={`side-link ${active ? 'active' : ''}`}
+                  className={`side-link ${item.highlight ? 'side-link-highlight ' : ''}${active ? 'active' : ''}`}
                   onClick={() => setOpen(false)}
                   aria-current={active ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}

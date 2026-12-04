@@ -7,6 +7,7 @@ import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
+import { urlPresensiQr } from '../../../config/pelatihan.js';
 
 const INTERVAL_PANTAU = 5000;
 const PRESET_BERLAKU = [15, 30, 60, 120];
@@ -266,7 +267,7 @@ function ToeflAbsensiQrPage() {
   );
 
   const qrAktif = sedangDibuka && sisaDetik > 0;
-  const qrUrl = useQrDataUrl(qrAktif ? sesi?.token_qr : null);
+  const qrUrl = useQrDataUrl(qrAktif && sesi?.token_qr ? urlPresensiQr(sesi.token_qr) : null);
 
   // Auto-refresh daftar kehadiran selama QR aktif dan tab terlihat
   useEffect(() => {

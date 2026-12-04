@@ -91,7 +91,7 @@ const ekstrakTokenQr = (raw) => {
   return token;
 };
 
-export default function MahasiswaAbsensiToeflPage() {
+export default function MahasiswaAbsensiToeflPage({ embedded = false, refreshKey = 0 } = {}) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -131,6 +131,10 @@ export default function MahasiswaAbsensiToeflPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (refreshKey > 0) loadData({ silent: true });
+  }, [refreshKey, loadData]);
 
   const adaSesiDibuka = useMemo(
     () => items.some((row) => row.sesi?.sedang_dibuka && row.sesi?.waktu_tutup_presensi),
@@ -209,19 +213,21 @@ export default function MahasiswaAbsensiToeflPage() {
 
   return (
     <>
-      <PageHeader
-        eyebrow="Portal Peserta / Absensi TOEFL"
-        title="Absensi Ujian TOEFL"
-        subtitle="Pindai QR Code dari layar pengawas untuk mencatat kehadiran serta pantau status absensi sesi TOEFL Anda."
-        action={
-          <button type="button" className="btn btn-soft btn-sm" onClick={() => loadData()} disabled={loading || submitting}>
-            <Icon name="refresh" size={15} /> Muat ulang
-          </button>
-        }
-      />
+      {!embedded && (
+        <>
+          <PageHeader
+            eyebrow="Portal Peserta / Absensi TOEFL"
+            title="Absensi Ujian TOEFL"
+            subtitle="Pindai QR Code dari layar pengawas untuk mencatat kehadiran serta pantau status absensi sesi TOEFL Anda."
+            action={
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => loadData()} disabled={loading || submitting}>
+                <Icon name="refresh" size={15} /> Muat ulang
+              </button>
+            }
+          />
 
-      {/* Grid Atas: Panel Scan QR & Panduan Absensi TOEFL */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', marginBottom: '22px' }}>
+          {/* Grid Atas: Panel Scan QR & Panduan Absensi TOEFL */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', marginBottom: '22px' }}>
         {/* Card Scan QR Absensi TOEFL */}
         <section
           style={{
@@ -428,6 +434,8 @@ export default function MahasiswaAbsensiToeflPage() {
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {/* Daftar Sesi TOEFL Saya */}
       <section className="panel" style={{ padding: '20px' }}>

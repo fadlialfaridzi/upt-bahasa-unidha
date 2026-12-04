@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  getPresensiPertemuan, unduhRekapPresensiPdf, unduhRekapKelasPdf, bukaPresensi, tutupPresensi, simpanPresensiManual,
+  getPresensiPertemuan, unduhRekapPresensiPdf, unduhRekapKelasPdf, bukaPresensi, tutupPresensi, simpanPresensiManual, scanPresensiTerpadu,
 } from '../controllers/presensi.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { authorizeRole } from '../middlewares/role.middleware.js';
@@ -10,6 +10,7 @@ import { authorizeRole } from '../middlewares/role.middleware.js';
 const router = Router();
 router.use(authenticate);
 
+router.post('/scan', scanPresensiTerpadu);
 router.get('/kelas/:idKelas/rekap-pdf', authorizeRole('pengajar', 'staf_upt', 'super_admin'), unduhRekapKelasPdf);
 router.get('/pertemuan/:id', authorizeRole('pengajar', 'staf_upt', 'super_admin'), getPresensiPertemuan);
 router.get('/pertemuan/:id/rekap-pdf', authorizeRole('pengajar', 'staf_upt', 'super_admin'), unduhRekapPresensiPdf);

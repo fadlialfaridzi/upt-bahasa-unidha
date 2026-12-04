@@ -132,7 +132,6 @@ export const DASHBOARDS = {
           { label: 'Tes TOEFL', icon: 'graduation', path: '/dashboard/mahasiswa/toefl', exact: true },
           { label: 'Riwayat TOEFL', icon: 'history', path: '/dashboard/mahasiswa/toefl/riwayat' },
           { label: 'Pindah Jadwal', icon: 'calendar', path: '/dashboard/mahasiswa/toefl/pindah-jadwal' },
-          { label: 'Absensi TOEFL', icon: 'qr', path: '/dashboard/mahasiswa/absensi-toefl' },
         ],
       },
       {
@@ -142,7 +141,6 @@ export const DASHBOARDS = {
         children: [
           { label: 'Daftar pelatihan', icon: 'book', path: '/dashboard/mahasiswa/pelatihan' },
           { label: 'Kelas saya', icon: 'users', path: '/dashboard/mahasiswa/kelas' },
-          { label: 'Presensi & EWS', icon: 'qr', path: '/dashboard/mahasiswa/presensi-ews' },
         ],
       },
       {
@@ -156,6 +154,7 @@ export const DASHBOARDS = {
       },
       { label: 'Tagihan', icon: 'wallet', path: '/dashboard/mahasiswa/tagihan' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/mahasiswa/sertifikat' },
+      { label: 'Presensi & Absensi', icon: 'qr', path: '/dashboard/mahasiswa/presensi', highlight: true },
     ],
   },
 };
