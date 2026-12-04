@@ -336,7 +336,7 @@ function MahasiswaTerjemahanPage() {
                   <div className="student-translation-meta">
                     <span><strong>Bahasa</strong>{item.tarif_penerjemahan.bahasa_asal} → {item.tarif_penerjemahan.bahasa_tujuan}</span>
                     <span><strong>Diajukan</strong>{formatTanggal(item.tanggal_ajuan)}</span>
-                    <span><strong>Halaman &amp; Estimasi</strong>{item.jumlah_halaman ?? '—'} hal. · {item.estimasi_hari ? `${item.estimasi_hari} hari kerja` : '—'}</span>
+                    <span><strong>Halaman &amp; Estimasi</strong>{item.jumlah_halaman ?? '—'} lbr · {item.estimasi_hari != null ? `${item.estimasi_hari} hari kerja` : 'Ditentukan manual oleh Admin'}</span>
                     <span>
                       <strong>{tagihan ? 'Tagihan final' : 'Estimasi biaya'}</strong>
                       {tagihan

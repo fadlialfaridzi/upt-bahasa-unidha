@@ -12,46 +12,50 @@ import { toast } from 'react-toastify';
 import api from '../../services/api.js';
 import Icon from '../../components/ui/Icon.jsx';
 import { PageHeader, Panel } from '../../components/dashboard/Widgets.jsx';
+import {
+  ATURAN_PENERJEMAHAN_WAJIB,
+  KATEGORI_TERJEMAHAN,
+  PASANGAN_BAHASA_RESMI,
+  hitungEstimasiTerjemahan,
+  ringkasTierDurasi,
+} from '../../utils/terjemahanAturan.js';
 
-/* ─── TARIF & MULTIPLIER (#23 — AI Estimator) ───────────────────────────── */
-const TARIF = {
-  Biasa:     { base: 35000, perHal: 25000 },
-  Tersumpah: { base: 75000, perHal: 60000 },
-  Legalisir: { base: 50000, perHal: 40000 },
-};
-const MULTIPLIER = {
-  'Indonesia → Inggris':  1.0,
-  'Inggris → Indonesia':  1.0,
-  'Indonesia → Arab':     1.4,
-  'Indonesia → Mandarin': 1.5,
-  'Indonesia → Jepang':   1.5,
-  'Indonesia → Prancis':  1.3,
-  'Indonesia → Jerman':   1.3,
-};
-const DURASI_PER_HAL = { Biasa: 0.6, Tersumpah: 1.0, Legalisir: 0.8 };
-const JENIS_OPTIONS = Object.keys(TARIF);
-const PASANGAN_OPTIONS = Object.keys(MULTIPLIER);
+/* ─── OPSI RESMI (#23 — AI Estimator) ────────────────────────────────────── */
+const KATEGORI_OPTIONS = KATEGORI_TERJEMAHAN.map((k) => k.nama);
+const PASANGAN_OPTIONS = PASANGAN_BAHASA_RESMI.map((p) => p.label);
 
 const rupiah = (n) => (n == null ? '—'
   : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n)));
 
-function hitungEstimasi(halaman, jenis, pasangan) {
-  if (!halaman || !jenis || !pasangan || !TARIF[jenis]) return null;
-  const h = Math.max(1, parseInt(halaman, 10));
-  const mult = MULTIPLIER[pasangan] ?? 1;
-  const min = Math.ceil((TARIF[jenis].base + TARIF[jenis].perHal * h) * mult);
-  return { min, max: Math.ceil(min * 1.15), durasi: Math.max(1, Math.ceil(h * DURASI_PER_HAL[jenis])) };
+/* ─── KOMPONEN: KETENTUAN WAJIB LAYANAN ──────────────────────────────────── */
+function DaftarKetentuanWajib() {
+  return (
+    <div className="translation-flow-note" role="note" style={{ alignItems: 'flex-start' }}>
+      <Icon name="clock" size={17} />
+      <div style={{ display: 'grid', gap: 4 }}>
+        <strong style={{ fontSize: '0.82rem' }}>Ketentuan pengerjaan &amp; perhitungan lembar:</strong>
+        <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 3, fontSize: '0.8rem' }}>
+          {ATURAN_PENERJEMAHAN_WAJIB.map((aturan) => (
+            <li key={aturan}>{aturan}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 /* ─── KOMPONEN: AI ESTIMATOR (#23) ───────────────────────────────────────── */
 function AIEstimatorResult({ halaman, jenis, pasangan, onPakaiKeForm }) {
-  const est = useMemo(() => hitungEstimasi(halaman, jenis, pasangan), [halaman, jenis, pasangan]);
+  const est = useMemo(() => {
+    if (!halaman || !jenis || !pasangan) return null;
+    return hitungEstimasiTerjemahan({ jenisDokumen: jenis, jumlahHalaman: halaman });
+  }, [halaman, jenis, pasangan]);
 
   if (!(halaman && jenis && pasangan)) {
     return (
       <div className="translation-estimator-empty">
         <Icon name="languages" size={18} />
-        <p>Isi jumlah halaman, jenis layanan, dan pasangan bahasa untuk melihat perkiraan biaya &amp; durasi.</p>
+        <p>Isi jumlah lembar, kategori dokumen, dan pasangan bahasa untuk melihat perkiraan biaya &amp; lama pengerjaan (hari kerja).</p>
       </div>
     );
   }
@@ -60,40 +64,54 @@ function AIEstimatorResult({ halaman, jenis, pasangan, onPakaiKeForm }) {
     return (
       <div className="translation-estimator-empty">
         <Icon name="alert" size={18} />
-        <p>Kombinasi bahasa belum tersedia untuk simulasi.</p>
+        <p>Masukkan jumlah lembar minimal 1 (bilangan bulat positif).</p>
       </div>
     );
   }
-
-  const perHalamanMin = Math.ceil(est.min / Math.max(1, parseInt(halaman, 10)));
 
   return (
     <div className="translation-estimator-result">
       <div className="translation-estimator-cards">
         <div className="translation-estimator-card is-accent">
           <span>Estimasi biaya</span>
-          <strong>{rupiah(est.min)} – {rupiah(est.max)}</strong>
+          <strong>{rupiah(est.estimasi_biaya)}</strong>
           <small>Biaya final ditentukan staf UPT</small>
         </div>
         <div className="translation-estimator-card is-brand">
           <span>Estimasi durasi</span>
-          <strong>{est.durasi} hari kerja</strong>
-          <small>Sejak pembayaran terverifikasi</small>
+          <strong>
+            {est.perlu_tenggat_manual ? 'Ditentukan manual' : `${est.estimasi_hari} hari kerja`}
+          </strong>
+          <small>
+            {est.perlu_tenggat_manual
+              ? `Melebihi batas otomatis (${est.batas_maks_otomatis} lbr)`
+              : 'Setelah verifikasi bayar / alokasi dosen'}
+          </small>
         </div>
         <div className="translation-estimator-card">
-          <span>Rata-rata / halaman</span>
-          <strong>{rupiah(perHalamanMin)}</strong>
-          <small>{halaman} hal. · {jenis}</small>
+          <span>Tarif / lembar</span>
+          <strong>{rupiah(est.tarif_per_halaman)}</strong>
+          <small>{est.jumlah_halaman} lembar · {est.kategori}</small>
         </div>
       </div>
 
-      <p className="field-hint">
-        Perkiraan bersifat indikatif. Nominal tagihan final ditetapkan staf setelah memeriksa dokumen asli.
-      </p>
+      {est.perlu_tenggat_manual ? (
+        <div className="notice notice-warning" role="status" style={{ margin: 0 }}>
+          <Icon name="alert" size={17} />
+          <p style={{ margin: 0, fontSize: '0.8rem' }}>
+            Dokumen kategori <strong>{est.kategori}</strong> melebihi batas estimasi otomatis ({est.batas_maks_otomatis} lembar).
+            Durasi pengerjaan akan <strong>ditentukan secara manual oleh Admin UPT</strong> setelah dokumen diperiksa.
+          </p>
+        </div>
+      ) : (
+        <p className="field-hint">
+          Total biaya = jumlah lembar × tarif kategori. Nominal tagihan final ditetapkan staf setelah memeriksa dokumen asli.
+        </p>
+      )}
 
       {onPakaiKeForm && (
         <button type="button" className="btn btn-soft btn-sm btn-block" onClick={onPakaiKeForm}>
-          <Icon name="check" size={15} /> Terapkan jumlah halaman ke form
+          <Icon name="check" size={15} /> Terapkan ke form pengajuan
         </button>
       )}
     </div>
@@ -153,7 +171,19 @@ function TerjemahanPage() {
   const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
   const lanjutKeForm = () => {
-    setForm((p) => ({ ...p, halaman: halaman || p.halaman }));
+    const pasanganObj = PASANGAN_BAHASA_RESMI.find((p) => p.label === pasangan);
+    const matchingTarif = pasanganObj && jenis
+      ? tarifList.find(
+          (t) => t.jenis_dokumen.toLowerCase() === jenis.toLowerCase()
+            && t.bahasa_asal.toLowerCase() === pasanganObj.bahasa_asal.toLowerCase()
+            && t.bahasa_tujuan.toLowerCase() === pasanganObj.bahasa_tujuan.toLowerCase(),
+        )
+      : null;
+    setForm((p) => ({
+      ...p,
+      halaman: halaman || p.halaman,
+      idTarif: matchingTarif ? String(matchingTarif.id_tarif) : p.idTarif,
+    }));
     judulInputRef.current?.focus();
     judulInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -164,11 +194,12 @@ function TerjemahanPage() {
   );
 
   const estimasiForm = useMemo(() => {
-    const h = parseInt(form.halaman, 10);
-    if (!selectedTarif || !Number.isInteger(h) || h < 1) return null;
-    const biaya = Number(selectedTarif.tarif_per_halaman) * h;
-    const durasi = Math.max(1, Math.ceil(Number(selectedTarif.estimasi_hari_per_halaman) * h));
-    return { biaya, durasi };
+    if (!selectedTarif || !form.halaman) return null;
+    return hitungEstimasiTerjemahan({
+      jenisDokumen: selectedTarif.jenis_dokumen,
+      jumlahHalaman: form.halaman,
+      tarifPerHalaman: selectedTarif.tarif_per_halaman,
+    });
   }, [selectedTarif, form.halaman]);
 
   const handleFilePick = (picked) => {
@@ -242,15 +273,30 @@ function TerjemahanPage() {
           icon="file"
         >
           {estimasiForm && (
-            <div className="translation-live-summary" role="status">
-              <div>
-                <span>Estimasi biaya ({selectedTarif.jenis_dokumen})</span>
-                <strong>{rupiah(estimasiForm.biaya)}</strong>
+            <div style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
+              <div className="translation-live-summary" role="status" style={{ marginBottom: 0 }}>
+                <div>
+                  <span>Estimasi biaya ({selectedTarif.jenis_dokumen})</span>
+                  <strong>{rupiah(estimasiForm.estimasi_biaya)}</strong>
+                </div>
+                <div>
+                  <span>Estimasi durasi</span>
+                  <strong>
+                    {estimasiForm.perlu_tenggat_manual
+                      ? 'Ditentukan manual oleh Admin'
+                      : `${estimasiForm.estimasi_hari} hari kerja`}
+                  </strong>
+                </div>
               </div>
-              <div>
-                <span>Estimasi durasi</span>
-                <strong>{estimasiForm.durasi} hari kerja</strong>
-              </div>
+              {estimasiForm.perlu_tenggat_manual && (
+                <div className="notice notice-warning" role="status" style={{ margin: 0 }}>
+                  <Icon name="alert" size={17} />
+                  <p style={{ margin: 0, fontSize: '0.8rem' }}>
+                    Jumlah lembar ({estimasiForm.jumlah_halaman} lembar) melebihi batas estimasi otomatis ({estimasiForm.batas_maks_otomatis} lembar).
+                    Durasi dan tanggal tenggat akan ditentukan secara manual oleh Admin UPT.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -289,7 +335,7 @@ function TerjemahanPage() {
                   <option value="">{loadingTarif ? 'Memuat daftar tarif...' : 'Pilih tarif layanan'}</option>
                   {tarifList.map((t) => (
                     <option key={t.id_tarif} value={t.id_tarif}>
-                      {t.jenis_dokumen} ({t.bahasa_asal} → {t.bahasa_tujuan}) · {rupiah(t.tarif_per_halaman)}/hal.
+                      {t.jenis_dokumen} ({t.bahasa_asal} → {t.bahasa_tujuan}) · {rupiah(t.tarif_per_halaman)}/lbr
                     </option>
                   ))}
                 </select>
@@ -297,7 +343,7 @@ function TerjemahanPage() {
 
               <div className="field">
                 <label htmlFor="jumlah-halaman" className="field-label">
-                  Jumlah halaman *
+                  Jumlah halaman / lembar *
                 </label>
                 <input
                   id="jumlah-halaman"
@@ -384,12 +430,7 @@ function TerjemahanPage() {
               />
             </div>
 
-            <div className="translation-flow-note" role="note">
-              <Icon name="clock" size={17} />
-              <p>
-                <strong>Alur layanan:</strong> Dokumen dikirim → Staf UPT memeriksa &amp; menerbitkan tagihan → Anda unggah bukti bayar → Verifikasi → Penerjemah mengerjakan → Hasil siap diunduh.
-              </p>
-            </div>
+            <DaftarKetentuanWajib />
 
             <div className="translation-form-actions">
               <Link to="/dashboard/mahasiswa/terjemahan" className="btn btn-outline">
@@ -407,32 +448,33 @@ function TerjemahanPage() {
         <aside className="translation-apply-side">
           <Panel
             title="AI Estimator biaya & durasi"
-            subtitle="Simulasi perkiraan sebelum mengunggah dokumen."
+            subtitle="Simulasi tarif resmi & lama pengerjaan (hari kerja) sebelum mengunggah dokumen."
             icon="languages"
           >
             <div className="translation-estimator-form">
               <div className="field">
-                <label htmlFor="est-halaman" className="field-label">Jumlah halaman</label>
+                <label htmlFor="est-halaman" className="field-label">Jumlah lembar</label>
                 <input
                   id="est-halaman"
                   type="number"
                   min="1"
+                  max="500"
                   className="input input-plain"
                   value={halaman}
                   onChange={(e) => setHalaman(e.target.value)}
-                  placeholder="mis. 5"
+                  placeholder="mis. 10"
                 />
               </div>
               <div className="field">
-                <label htmlFor="est-jenis" className="field-label">Jenis layanan</label>
+                <label htmlFor="est-jenis" className="field-label">Kategori dokumen</label>
                 <select
                   id="est-jenis"
                   className="input input-plain select"
                   value={jenis}
                   onChange={(e) => setJenis(e.target.value)}
                 >
-                  <option value="">Pilih jenis layanan</option>
-                  {JENIS_OPTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
+                  <option value="">Pilih kategori dokumen</option>
+                  {KATEGORI_OPTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
                 </select>
               </div>
               <div className="field">
@@ -455,47 +497,48 @@ function TerjemahanPage() {
               pasangan={pasangan}
               onPakaiKeForm={lanjutKeForm}
             />
+
+            <div style={{ marginTop: 12 }}>
+              <DaftarKetentuanWajib />
+            </div>
           </Panel>
 
           <details className="student-translation-timeline translation-tarif-accordion">
             <summary>
               <span>
-                <strong>Tabel tarif aktif UPT Bahasa</strong>
-                <small>Acuan tarif resmi yang berlaku pada form pengajuan</small>
+                <strong>Tabel tarif &amp; durasi aktif UPT Bahasa</strong>
+                <small>Acuan tarif resmi per lembar &amp; lama pengerjaan bertingkat (hari kerja)</small>
               </span>
               <span className="student-translation-timeline-count">
-                {loadingTarif ? '...' : `${tarifList.length} tarif`}
+                {KATEGORI_TERJEMAHAN.length} kategori
               </span>
             </summary>
             <div className="translation-tarif-body">
-              {loadingTarif ? (
-                <p className="field-hint">Memuat daftar tarif aktif...</p>
-              ) : tarifList.length === 0 ? (
-                <p className="field-hint">Belum ada tarif aktif yang terdaftar di sistem.</p>
-              ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Dokumen</th>
-                        <th>Bahasa</th>
-                        <th>Tarif / hal.</th>
-                        <th>Durasi</th>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Kategori Dokumen</th>
+                      <th>Tarif / lbr</th>
+                      <th>Lama Pengerjaan (Hari Kerja)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {KATEGORI_TERJEMAHAN.map((k) => (
+                      <tr key={k.key}>
+                        <td className="cell-title">
+                          {k.nama}
+                          <div style={{ fontSize: '0.73rem', fontWeight: 400, color: 'var(--muted)' }}>
+                            Indonesia ↔ Inggris · &gt;{k.batas_maks_otomatis} lbr: manual Admin
+                          </div>
+                        </td>
+                        <td className="nowrap">{rupiah(k.tarif_per_halaman)}</td>
+                        <td style={{ fontSize: '0.78rem' }}>{ringkasTierDurasi(k.tier_durasi)}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {tarifList.map((t) => (
-                        <tr key={t.id_tarif}>
-                          <td className="cell-title">{t.jenis_dokumen}</td>
-                          <td>{t.bahasa_asal} → {t.bahasa_tujuan}</td>
-                          <td className="nowrap">{rupiah(t.tarif_per_halaman)}</td>
-                          <td className="nowrap">{t.estimasi_hari_per_halaman} hr/hal.</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </details>
 

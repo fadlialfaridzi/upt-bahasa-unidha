@@ -14,6 +14,12 @@ import Modal from '../../../components/ui/Modal.jsx';
 import {
   EmptyState, PageHeader, Panel, StatGrid,
 } from '../../../components/dashboard/Widgets.jsx';
+import {
+  BATAS_HARI_KERJA_PREVIEW_MANUAL,
+  formatDurasiTerjemahan,
+  resolveKategoriTerjemahan,
+  tambahHariKerjaIso,
+} from '../../../utils/terjemahanAturan.js';
 
 /* ─── HELPERS ─────────────────────────────────────────────────────────────── */
 const rupiah = (n) => (n == null
@@ -39,12 +45,6 @@ const tglWaktu = (iso) => (iso
 const todayIso = () => {
   const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
   return nowWib.toISOString().slice(0, 10);
-};
-
-const addDaysIso = (baseIso, days) => {
-  const d = new Date(`${baseIso}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + Math.max(1, Number(days) || 1));
-  return d.toISOString().slice(0, 10);
 };
 
 const STATUS_CFG = {
@@ -224,7 +224,10 @@ function TabPesananBaru({ pesanan, onRefresh }) {
             </div>
             <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
             <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
-            <RowKV label="Halaman & Durasi" value={`${p.jumlah_halaman ?? '—'} hal. · est. ${p.estimasi_hari ?? '—'} hari kerja`} />
+            <RowKV
+              label="Halaman & Durasi"
+              value={`${p.jumlah_halaman ?? '—'} lbr · ${formatDurasiTerjemahan(p.estimasi_hari)}`}
+            />
             <RowKV label="Tanggal Ajuan" value={tgl(p.tanggal_ajuan)} />
             <RowKV label="Estimasi Awal" value={rupiah(p.estimasi_biaya)} />
             {p.catatan_awal && <RowKV label="Keterangan" value={p.catatan_awal} />}
@@ -543,11 +546,18 @@ function TabAlokasi({ pesanan, onRefresh }) {
   );
   const startIso = todayIso();
 
+  const isManualDeadline = useCallback((p) => (
+    Boolean(p.perlu_tenggat_manual || p.estimasi_hari == null)
+  ), []);
+
   const getEndIsoFor = useCallback((p) => {
     const manual = tenggatMap[p.id_pesanan];
     if (manual && manual >= startIso) return manual;
-    return addDaysIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1));
-  }, [startIso, tenggatMap]);
+    if (isManualDeadline(p)) {
+      return tambahHariKerjaIso(startIso, BATAS_HARI_KERJA_PREVIEW_MANUAL);
+    }
+    return tambahHariKerjaIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1));
+  }, [startIso, tenggatMap, isManualDeadline]);
 
   const activeRangeKeys = useMemo(() => {
     const keys = new Set();
@@ -603,9 +613,14 @@ function TabAlokasi({ pesanan, onRefresh }) {
     }
   }, [activeRangeKeys, cacheVersion]);
 
-  const alokasi = async (pesananId) => {
+  const alokasi = async (pesananItem) => {
+    const pesananId = pesananItem.id_pesanan;
     const pid = pilihan[pesananId];
     if (!pid) return;
+    if (isManualDeadline(pesananItem) && !tenggatMap[pesananId]) {
+      toast.error('Pesanan melebihi batas estimasi otomatis. Wajib pilih tanggal tenggat secara manual terlebih dahulu.');
+      return;
+    }
     setLoadingId(pesananId);
     try {
       const payload = { id_penerjemah: Number(pid) };
@@ -664,7 +679,14 @@ function TabAlokasi({ pesanan, onRefresh }) {
 
         const selectedDosen = kandidatDosen.find((x) => String(x.id_pengguna) === String(pilihan[p.id_pesanan]));
         const halamanDokumen = Number(p.jumlah_halaman) || 0;
-        const dokumenBesar = halamanDokumen > 10;
+        const perluManual = isManualDeadline(p);
+        const aturanKategori = resolveKategoriTerjemahan(p.tarif_penerjemahan?.jenis_dokumen);
+        const batasOtomatis = p.batas_maks_otomatis ?? aturanKategori.batas_maks_otomatis;
+        const defaultTenggatIso = !perluManual
+          ? tambahHariKerjaIso(startIso, Math.max(1, Number(p.estimasi_hari) || 1))
+          : null;
+        const belumIsiTenggatManual = perluManual && !tenggatMap[p.id_pesanan];
+        const dokumenBesar = !perluManual && halamanDokumen > 10;
         const totalBebanTerpilih = selectedDosen ? (selectedDosen.halaman_aktif + halamanDokumen) : 0;
         const melebihiKapasitas = selectedDosen && totalBebanTerpilih > 10;
 
@@ -683,30 +705,57 @@ function TabAlokasi({ pesanan, onRefresh }) {
                 </div>
                 <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
                 <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
-                <RowKV label="Halaman & Estimasi" value={`${p.jumlah_halaman ?? '—'} hal. · est. ${p.estimasi_hari ?? 1} hari kerja`} />
+                <RowKV
+                  label="Halaman & Estimasi"
+                  value={`${p.jumlah_halaman ?? '—'} lbr · ${formatDurasiTerjemahan(p.estimasi_hari)}`}
+                />
                 {p.tagihan?.total_tagihan != null && (
                   <RowKV label="Tagihan Lunas" value={`${rupiah(p.tagihan.total_tagihan)} (${p.tagihan.kode_tagihan})`} />
                 )}
               </div>
 
-              <div style={{ display: 'grid', gap: 6, minWidth: 230 }}>
-                <label htmlFor={`tenggat-${p.id_pesanan}`} style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--muted)' }}>
-                  Tenggat pengerjaan (default +{p.estimasi_hari ?? 1} hari)
+              <div style={{ display: 'grid', gap: 6, minWidth: 240 }}>
+                <label
+                  htmlFor={`tenggat-${p.id_pesanan}`}
+                  style={{
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    color: perluManual ? '#b45309' : 'var(--muted)',
+                  }}
+                >
+                  {perluManual
+                    ? 'Tenggat pengerjaan (WAJIB manual *)'
+                    : `Tenggat pengerjaan (default +${p.estimasi_hari} hari kerja · ${tgl(defaultTenggatIso)})`}
                 </label>
                 <input
                   id={`tenggat-${p.id_pesanan}`}
                   type="date"
                   min={startIso}
+                  required={perluManual}
                   value={tenggatMap[p.id_pesanan] || ''}
                   onChange={(e) => setTenggatMap((prev) => ({ ...prev, [p.id_pesanan]: e.target.value }))}
                   className="input input-plain"
-                  style={{ height: 38, fontSize: '0.84rem' }}
+                  style={{
+                    height: 38,
+                    fontSize: '0.84rem',
+                    borderColor: belumIsiTenggatManual ? '#f59e0b' : undefined,
+                  }}
                 />
                 <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                  Rentang cek jadwal: <strong>{tgl(startIso)}</strong> – <strong>{tgl(endIso)}</strong>
+                  Rentang cek jadwal{perluManual && !tenggatMap[p.id_pesanan] ? ' (pratinjau 10 hr kerja)' : ''}: <strong>{tgl(startIso)}</strong> – <strong>{tgl(endIso)}</strong>
                 </span>
               </div>
             </div>
+
+            {perluManual && (
+              <div className="notice notice-warning" style={{ margin: 0 }}>
+                <Icon name="alert" size={17} />
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>
+                  <strong>Melebihi batas estimasi otomatis ({batasOtomatis} lembar):</strong> dokumen berjumlah <strong>{halamanDokumen} lembar</strong>.
+                  Durasi tidak dihitung otomatis — Admin <strong>wajib menetapkan tanggal tenggat secara manual</strong> atau mengoordinasikan pembagian tugas agar tetap sesuai target maks. 10 hari kerja.
+                </p>
+              </div>
+            )}
 
             {p.riwayat_penolakan?.length > 0 && (
               <div className="notice notice-warning" style={{ margin: 0 }}>
@@ -815,6 +864,11 @@ function TabAlokasi({ pesanan, onRefresh }) {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              {belumIsiTenggatManual && (
+                <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                  Pilih tanggal tenggat manual terlebih dahulu untuk mengalokasikan pesanan ini.
+                </span>
+              )}
               {selectedDosen?.pernahMenolak && (
                 <span style={{ fontSize: '0.78rem', color: 'var(--danger)' }}>
                   Perhatian: {selectedDosen.nama_lengkap} sebelumnya menolak pesanan ini.
@@ -824,8 +878,8 @@ function TabAlokasi({ pesanan, onRefresh }) {
                 type="button"
                 className="btn btn-primary"
                 style={{ fontSize: '0.84rem' }}
-                disabled={!pilihan[p.id_pesanan] || loadingId === p.id_pesanan}
-                onClick={() => alokasi(p.id_pesanan)}
+                disabled={!pilihan[p.id_pesanan] || belumIsiTenggatManual || loadingId === p.id_pesanan}
+                onClick={() => alokasi(p)}
               >
                 <Icon name="user" size={15} />
                 {loadingId === p.id_pesanan
