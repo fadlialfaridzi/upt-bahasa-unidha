@@ -287,9 +287,9 @@ function MahasiswaTerjemahanPage() {
                 <option key={key} value={key}>{meta.label}</option>
               ))}
             </select>
-            <button type="button" className="btn btn-outline btn-sm" onClick={loadPesanan} disabled={loading}>
+            {/* <button type="button" className="btn btn-outline btn-sm" onClick={loadPesanan} disabled={loading}>
               <Icon name="refresh" size={15} /> Perbarui
-            </button>
+            </button> */}
           </div>
         </header>
 

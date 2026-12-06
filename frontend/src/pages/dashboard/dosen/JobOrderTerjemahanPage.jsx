@@ -8,10 +8,10 @@ import Modal from '../../../components/ui/Modal.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../../components/dashboard/Widgets.jsx';
 
 const STATUS = {
-  baru: { label: 'Penugasan baru', badge: 'badge-warning', aksi: 'Tinjau penugasan' },
-  dikerjakan: { label: 'Dalam pengerjaan', badge: 'badge-accent', aksi: 'Buka workspace' },
-  revisi: { label: 'Perlu revisi', badge: 'badge-danger', aksi: 'Lihat revisi' },
-  selesai: { label: 'Selesai', badge: 'badge-success', aksi: 'Lihat detail' },
+  baru: { label: 'Penugasan baru', badge: 'badge-warning' },
+  dikerjakan: { label: 'Dalam pengerjaan', badge: 'badge-accent' },
+  revisi: { label: 'Perlu revisi', badge: 'badge-danger' },
+  selesai: { label: 'Selesai', badge: 'badge-success' },
 };
 
 const RIWAYAT_STATUS = {
@@ -86,9 +86,7 @@ function JobOrderTerjemahanPage() {
       const nextJobs = res.data.data || [];
       setJobs(nextJobs);
       setRingkasan(res.data.ringkasan || { baru: 0, dikerjakan: 0, revisi: 0, selesai: 0 });
-      setSelectedId((current) => (
-        nextJobs.some((job) => job.id_job === current) ? current : nextJobs[0]?.id_job ?? null
-      ));
+      setSelectedId((current) => (nextJobs.some((job) => job.id_job === current) ? current : null));
     } catch {
       setGagal(true);
     } finally {
@@ -119,8 +117,8 @@ function JobOrderTerjemahanPage() {
   }, [jobs, query, statusFilter, tab, urutan]);
 
   useEffect(() => {
-    if (!visibleJobs.some((job) => job.id_job === selectedId)) {
-      setSelectedId(visibleJobs[0]?.id_job ?? null);
+    if (selectedId !== null && !visibleJobs.some((job) => job.id_job === selectedId)) {
+      setSelectedId(null);
     }
   }, [selectedId, visibleJobs]);
 
@@ -310,9 +308,6 @@ function JobOrderTerjemahanPage() {
             <h2 className="panel-title">Job order saya</h2>
             <p className="panel-sub">{jobs?.length ?? '—'} penugasan yang dialokasikan kepada Anda</p>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={load} disabled={loading}>
-            <Icon name="refresh" size={15} /> Perbarui
-          </button>
         </header>
 
         <div className="tabs" role="tablist" aria-label="Filter job order">
@@ -405,7 +400,7 @@ function JobOrderTerjemahanPage() {
                       <td><span className={`badge ${status.badge}`}>{status.label}</span></td>
                       <td className="actions">
                         <button type="button" className={`btn btn-sm ${selectedId === job.id_job ? 'btn-primary' : 'btn-outline'}`} onClick={() => setSelectedId(job.id_job)}>
-                          {status.aksi}
+                          Detail
                         </button>
                       </td>
                     </tr>
@@ -418,185 +413,192 @@ function JobOrderTerjemahanPage() {
       </section>
 
       {selectedJob && (
-        <section className="job-order-workspace">
-          <div className="panel">
-            <header className="panel-head job-order-panel-head">
-              <div>
-                <p className="eyebrow">Workspace job order</p>
-                <h2 className="panel-title">{selectedJob.kode_job}</h2>
-                <p className="panel-sub">{selectedJob.nama_file}</p>
+        <Modal
+          title="Detail job order"
+          subtitle={`${selectedJob.kode_job} · ${selectedJob.nama_file}`}
+          onClose={() => setSelectedId(null)}
+          size="xl"
+        >
+          <section className="job-order-workspace">
+            <div className="panel">
+              <header className="panel-head job-order-panel-head">
+                <div>
+                  <p className="eyebrow">Workspace job order</p>
+                  <h2 className="panel-title">{selectedJob.kode_job}</h2>
+                  <p className="panel-sub">{selectedJob.nama_file}</p>
+                </div>
+                <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
+              </header>
+              <div className="job-order-detail-grid">
+                <div><small>Pemohon</small><strong>{selectedJob.pemohon?.nama_lengkap || '—'}</strong></div>
+                <div><small>Bahasa</small><strong>{selectedJob.bahasa_asal} → {selectedJob.bahasa_tujuan}</strong></div>
+                <div>
+                  <small>{selectedJob.waktu.revisi ? 'Tenggat revisi' : 'Tenggat'}</small>
+                  <strong>{formatTanggal(selectedJob.waktu.tenggat)}</strong>
+                </div>
+                <div><small>Jenis dokumen</small><strong>{selectedJob.jenis_dokumen}</strong></div>
+                <div><small>Jumlah halaman</small><strong>{selectedJob.jumlah_halaman ?? 'Belum ditentukan'}</strong></div>
+                <div><small>Estimasi biaya</small><strong>{formatRupiah(selectedJob.estimasi_biaya)}</strong></div>
               </div>
-              <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
-            </header>
-            <div className="job-order-detail-grid">
-              <div><small>Pemohon</small><strong>{selectedJob.pemohon?.nama_lengkap || '—'}</strong></div>
-              <div><small>Bahasa</small><strong>{selectedJob.bahasa_asal} → {selectedJob.bahasa_tujuan}</strong></div>
-              <div>
-                <small>{selectedJob.waktu.revisi ? 'Tenggat revisi' : 'Tenggat'}</small>
-                <strong>{formatTanggal(selectedJob.waktu.tenggat)}</strong>
+              <div className="job-order-source">
+                <span className="icon-tile icon-tile-accent"><Icon name="clock" size={17} /></span>
+                <div>
+                  <strong>Batas waktu {selectedJob.waktu.revisi ? 'revisi' : 'pengerjaan'}</strong>
+                  <small style={{ whiteSpace: 'normal' }}>{aturanWaktuLabel(selectedJob)}. Sabtu, Minggu, dan tanggal merah tidak dihitung.</small>
+                </div>
+                <CountdownTenggat waktu={selectedJob.waktu} />
               </div>
-              <div><small>Jenis dokumen</small><strong>{selectedJob.jenis_dokumen}</strong></div>
-              <div><small>Jumlah halaman</small><strong>{selectedJob.jumlah_halaman ?? 'Belum ditentukan'}</strong></div>
-              <div><small>Estimasi biaya</small><strong>{formatRupiah(selectedJob.estimasi_biaya)}</strong></div>
-            </div>
-            <div className="job-order-source">
-              <span className="icon-tile icon-tile-accent"><Icon name="clock" size={17} /></span>
-              <div>
-                <strong>Batas waktu {selectedJob.waktu.revisi ? 'revisi' : 'pengerjaan'}</strong>
-                <small style={{ whiteSpace: 'normal' }}>{aturanWaktuLabel(selectedJob)}. Sabtu, Minggu, dan tanggal merah tidak dihitung.</small>
-              </div>
-              <CountdownTenggat waktu={selectedJob.waktu} />
-            </div>
-            <div className="job-order-source">
-              <span className="icon-tile icon-tile-accent"><Icon name="file" size={17} /></span>
-              <div><strong>Dokumen sumber</strong><small>{selectedJob.nama_file}</small></div>
-              <button type="button" className="btn btn-outline btn-sm" onClick={unduhDokumen} disabled={unduhBerjalan}>
-                <Icon name="download" size={15} /> {unduhBerjalan ? 'Menyiapkan...' : 'Unduh'}
-              </button>
-            </div>
-            {selectedJob.versi_hasil > 0 && (
-              <div className="job-order-source job-order-result">
+              <div className="job-order-source">
                 <span className="icon-tile icon-tile-accent"><Icon name="file" size={17} /></span>
-                <div>
-                  <strong>Hasil terakhir · versi {selectedJob.versi_hasil}</strong>
-                  <small>
-                    {selectedJob.nama_file_hasil}
-                    {selectedJob.tanggal_unggah_hasil ? ` · ${formatWaktu(selectedJob.tanggal_unggah_hasil)}` : ''}
-                  </small>
-                </div>
-                {selectedJob.nama_file_hasil?.toLowerCase().endsWith('.pdf') && (
-                  <button type="button" className="btn btn-outline btn-sm" onClick={lihatHasil} disabled={pratinjauBerjalan}>
-                    <Icon name="eye" size={15} /> {pratinjauBerjalan ? 'Membuka...' : 'Lihat PDF'}
-                  </button>
-                )}
-                <button type="button" className="btn btn-outline btn-sm" onClick={unduhHasil} disabled={unduhHasilBerjalan}>
-                  <Icon name="download" size={15} /> {unduhHasilBerjalan ? 'Menyiapkan...' : 'Unduh'}
+                <div><strong>Dokumen sumber</strong><small>{selectedJob.nama_file}</small></div>
+                <button type="button" className="btn btn-outline btn-sm" onClick={unduhDokumen} disabled={unduhBerjalan}>
+                  <Icon name="download" size={15} /> {unduhBerjalan ? 'Menyiapkan...' : 'Unduh'}
                 </button>
               </div>
-            )}
-            {previewUrl && (
-              <div className="job-order-preview">
-                <div className="job-order-preview-head">
+              {selectedJob.versi_hasil > 0 && (
+                <div className="job-order-source job-order-result">
+                  <span className="icon-tile icon-tile-accent"><Icon name="file" size={17} /></span>
                   <div>
-                    <strong>Pratinjau hasil PDF</strong>
-                    <small>{selectedJob.nama_file_hasil}</small>
+                    <strong>Hasil terakhir · versi {selectedJob.versi_hasil}</strong>
+                    <small>
+                      {selectedJob.nama_file_hasil}
+                      {selectedJob.tanggal_unggah_hasil ? ` · ${formatWaktu(selectedJob.tanggal_unggah_hasil)}` : ''}
+                    </small>
                   </div>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setPreviewUrl(null)}>
-                    <Icon name="x" size={15} /> Tutup pratinjau
+                  {selectedJob.nama_file_hasil?.toLowerCase().endsWith('.pdf') && (
+                    <button type="button" className="btn btn-outline btn-sm" onClick={lihatHasil} disabled={pratinjauBerjalan}>
+                      <Icon name="eye" size={15} /> {pratinjauBerjalan ? 'Membuka...' : 'Lihat PDF'}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-outline btn-sm" onClick={unduhHasil} disabled={unduhHasilBerjalan}>
+                    <Icon name="download" size={15} /> {unduhHasilBerjalan ? 'Menyiapkan...' : 'Unduh'}
                   </button>
                 </div>
-                <iframe src={previewUrl} title={`Pratinjau ${selectedJob.nama_file_hasil}`} />
-              </div>
-            )}
-            {selectedJob.catatan_revisi && (
-              <div className="job-order-revision" role="note">
-                <strong>Catatan revisi</strong>
-                <p>{selectedJob.catatan_revisi}</p>
-              </div>
-            )}
-            <div className="job-order-history">
-              <h3>Aktivitas terakhir</h3>
-              {selectedJob.aktivitas.length ? (
-                <ol>
-                  {selectedJob.aktivitas.slice(-5).reverse().map((event, index) => (
-                    <li key={`${event.status}-${event.waktu}-${index}`}>
-                      <span className="job-order-history-dot" />
-                      <div>
-                        <strong>{event.keterangan || RIWAYAT_STATUS[event.status] || event.status}</strong>
-                        <small>{formatWaktu(event.waktu)}</small>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              ) : <p className="cell-sub">Belum ada aktivitas.</p>}
-            </div>
-          </div>
-
-          <aside className="panel job-order-action-panel">
-            <header className="panel-head">
-              <div>
-                <h2 className="panel-title">Status pekerjaan</h2>
-                <p className="panel-sub">Kelola progres job order ini.</p>
-              </div>
-            </header>
-            <div className="job-order-status-summary">
-              <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
-              <p>{selectedJob.kategori === 'baru'
-                ? 'Tinjau detail penugasan, lalu terima jika siap mengerjakan atau tolak disertai alasan jika berhalangan.'
-                : selectedJob.kategori === 'revisi'
-                  ? 'Periksa catatan revisi sebelum melanjutkan pekerjaan.'
-                  : selectedJob.kategori === 'selesai'
-                    ? 'Job order ini sudah selesai.'
-                    : 'Pantau tenggat dan progres pekerjaan Anda di sini.'}
-              </p>
-            </div>
-            {aksiWorkspace && (
-              <button type="button" className="btn btn-primary btn-block" onClick={() => jalankanAksi(aksiWorkspace.action)} disabled={aksiBerjalan}>
-                {aksiBerjalan ? 'Memproses...' : aksiWorkspace.label}
-              </button>
-            )}
-            {canReject && (
-              <button
-                type="button"
-                className="btn btn-danger btn-block"
-                style={{ marginTop: 8 }}
-                onClick={() => { setRejectReason(''); setRejectModalOpen(true); }}
-                disabled={aksiBerjalan}
-              >
-                <Icon name="x" size={15} /> Tolak tugas
-              </button>
-            )}
-            {(selectedJob.status_job === 'dikerjakan' && selectedJob.status_pesanan === 'dikerjakan')
-            || (selectedJob.status_job === 'selesai' && selectedJob.status_pesanan === 'revisi') ? (
-              <form className="job-order-upload" onSubmit={unggahHasil}>
-                {selectedJob.catatan_revisi && (
-                  <div className="job-order-revision" role="note">
-                    <strong>Permintaan revisi peserta</strong>
-                    <p>{selectedJob.catatan_revisi}</p>
+              )}
+              {previewUrl && (
+                <div className="job-order-preview">
+                  <div className="job-order-preview-head">
+                    <div>
+                      <strong>Pratinjau hasil PDF</strong>
+                      <small>{selectedJob.nama_file_hasil}</small>
+                    </div>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setPreviewUrl(null)}>
+                      <Icon name="x" size={15} /> Tutup pratinjau
+                    </button>
                   </div>
-                )}
-                <div>
-                  <h3>{selectedJob.versi_hasil > 0 ? 'Unggah ulang hasil revisi' : 'Unggah hasil terjemahan'}</h3>
-                  <p>
-                    {selectedJob.versi_hasil > 0
-                      ? 'Unggah dokumen revisi terbaru setelah catatan pemohon ditindaklanjuti.'
-                      : 'Unggah dokumen final untuk menyelesaikan job order ini.'}
-                  </p>
+                  <iframe src={previewUrl} title={`Pratinjau ${selectedJob.nama_file_hasil}`} />
                 </div>
-                <label className="field">
-                  <span className="field-label">File hasil (PDF atau Word, maks. 10 MB)</span>
-                  <input
-                    ref={inputHasilRef}
-                    className="input job-order-file-input"
-                    type="file"
-                    name="hasil"
-                    accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                    onChange={pilihFileHasil}
-                    required
-                  />
-                </label>
-                {fileHasil && (
-                  <div className="job-order-file-selected">
-                    <Icon name="file" size={16} />
-                    <span>{fileHasil.name} · {formatUkuran(fileHasil.size)}</span>
-                  </div>
-                )}
-                <button type="submit" className="btn btn-primary btn-block" disabled={unggahBerjalan || !fileHasil}>
-                  {unggahBerjalan
-                    ? 'Mengunggah...'
-                    : selectedJob.versi_hasil > 0
-                      ? 'Kirim hasil revisi'
-                      : 'Kirim hasil terjemahan'}
-                </button>
-              </form>
-            ) : (
-              <div className="job-order-workflow-note">
-                <Icon name="alert" size={16} />
-                <span>Unggah hasil tersedia setelah Anda memulai pengerjaan. Pengiriman hasil menandai job order sebagai selesai.</span>
+              )}
+              {selectedJob.catatan_revisi && (
+                <div className="job-order-revision" role="note">
+                  <strong>Catatan revisi</strong>
+                  <p>{selectedJob.catatan_revisi}</p>
+                </div>
+              )}
+              <div className="job-order-history">
+                <h3>Aktivitas terakhir</h3>
+                {selectedJob.aktivitas.length ? (
+                  <ol>
+                    {selectedJob.aktivitas.slice(-5).reverse().map((event, index) => (
+                      <li key={`${event.status}-${event.waktu}-${index}`}>
+                        <span className="job-order-history-dot" />
+                        <div>
+                          <strong>{event.keterangan || RIWAYAT_STATUS[event.status] || event.status}</strong>
+                          <small>{formatWaktu(event.waktu)}</small>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="cell-sub">Belum ada aktivitas.</p>}
               </div>
-            )}
-          </aside>
-        </section>
+            </div>
+  
+            <aside className="panel job-order-action-panel">
+              <header className="panel-head">
+                <div>
+                  <h2 className="panel-title">Status pekerjaan</h2>
+                  <p className="panel-sub">Kelola progres job order ini.</p>
+                </div>
+              </header>
+              <div className="job-order-status-summary">
+                <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
+                <p>{selectedJob.kategori === 'baru'
+                  ? 'Tinjau detail penugasan, lalu terima jika siap mengerjakan atau tolak disertai alasan jika berhalangan.'
+                  : selectedJob.kategori === 'revisi'
+                    ? 'Periksa catatan revisi sebelum melanjutkan pekerjaan.'
+                    : selectedJob.kategori === 'selesai'
+                      ? 'Job order ini sudah selesai.'
+                      : 'Pantau tenggat dan progres pekerjaan Anda di sini.'}
+                </p>
+              </div>
+              {aksiWorkspace && (
+                <button type="button" className="btn btn-primary btn-block" onClick={() => jalankanAksi(aksiWorkspace.action)} disabled={aksiBerjalan}>
+                  {aksiBerjalan ? 'Memproses...' : aksiWorkspace.label}
+                </button>
+              )}
+              {canReject && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-block"
+                  style={{ marginTop: 8 }}
+                  onClick={() => { setRejectReason(''); setRejectModalOpen(true); }}
+                  disabled={aksiBerjalan}
+                >
+                  <Icon name="x" size={15} /> Tolak tugas
+                </button>
+              )}
+              {(selectedJob.status_job === 'dikerjakan' && selectedJob.status_pesanan === 'dikerjakan')
+              || (selectedJob.status_job === 'selesai' && selectedJob.status_pesanan === 'revisi') ? (
+                <form className="job-order-upload" onSubmit={unggahHasil}>
+                  {selectedJob.catatan_revisi && (
+                    <div className="job-order-revision" role="note">
+                      <strong>Permintaan revisi peserta</strong>
+                      <p>{selectedJob.catatan_revisi}</p>
+                    </div>
+                  )}
+                  <div>
+                    <h3>{selectedJob.versi_hasil > 0 ? 'Unggah ulang hasil revisi' : 'Unggah hasil terjemahan'}</h3>
+                    <p>
+                      {selectedJob.versi_hasil > 0
+                        ? 'Unggah dokumen revisi terbaru setelah catatan pemohon ditindaklanjuti.'
+                        : 'Unggah dokumen final untuk menyelesaikan job order ini.'}
+                    </p>
+                  </div>
+                  <label className="field">
+                    <span className="field-label">File hasil (PDF atau Word, maks. 10 MB)</span>
+                    <input
+                      ref={inputHasilRef}
+                      className="input job-order-file-input"
+                      type="file"
+                      name="hasil"
+                      accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={pilihFileHasil}
+                      required
+                    />
+                  </label>
+                  {fileHasil && (
+                    <div className="job-order-file-selected">
+                      <Icon name="file" size={16} />
+                      <span>{fileHasil.name} · {formatUkuran(fileHasil.size)}</span>
+                    </div>
+                  )}
+                  <button type="submit" className="btn btn-primary btn-block" disabled={unggahBerjalan || !fileHasil}>
+                    {unggahBerjalan
+                      ? 'Mengunggah...'
+                      : selectedJob.versi_hasil > 0
+                        ? 'Kirim hasil revisi'
+                        : 'Kirim hasil terjemahan'}
+                  </button>
+                </form>
+              ) : (
+                <div className="job-order-workflow-note">
+                  <Icon name="alert" size={16} />
+                  <span>Unggah hasil tersedia setelah Anda memulai pengerjaan. Pengiriman hasil menandai job order sebagai selesai.</span>
+                </div>
+              )}
+            </aside>
+          </section>
+        </Modal>
       )}
 
       {rejectModalOpen && selectedJob && (

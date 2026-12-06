@@ -8,6 +8,8 @@
     "dev": "nodemon --legacy-watch src/index.js",
     "start": "node src/index.js",
     "lint": "eslint src/**/*.js",
+    "test": "node --test",
+    "test:coverage": "node --experimental-test-coverage --test",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:seed": "node prisma/seed.js",

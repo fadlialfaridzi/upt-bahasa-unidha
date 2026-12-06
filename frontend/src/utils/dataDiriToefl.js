@@ -17,7 +17,13 @@ export const validasiDataDiri = (data, tipePengguna) => {
   const batas = new Date();
   batas.setFullYear(batas.getFullYear() - 10);
   const lahir = teks('tanggal_lahir');
-  if (!lahir || lahir < '1930-01-01' || new Date(lahir) > batas) errors.tanggal_lahir = 'Isi tanggal lahir yang valid';
+  const tanggalLahir = new Date(`${lahir}T00:00:00.000Z`);
+  const tanggalLahirValid = /^\d{4}-\d{2}-\d{2}$/.test(lahir)
+    && !Number.isNaN(tanggalLahir.getTime())
+    && tanggalLahir.toISOString().slice(0, 10) === lahir;
+  if (!tanggalLahirValid || lahir < '1930-01-01' || tanggalLahir > batas) {
+    errors.tanggal_lahir = 'Isi tanggal lahir yang valid';
+  }
   if (!LABEL_JENIS_KELAMIN[data.jenis_kelamin]) errors.jenis_kelamin = 'Pilih jenis kelamin';
   if (!/^[0-9+\s-]{8,20}$/.test(teks('no_hp'))) errors.no_hp = 'Nomor WhatsApp harus 8-20 karakter berupa angka';
   if (civitas) {
