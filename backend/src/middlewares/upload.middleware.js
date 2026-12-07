@@ -77,3 +77,43 @@ export const uploadBukti = multer({
   fileFilter: filterBukti,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
 });
+
+const profilPhotoStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const destination = path.join('uploads', 'profil');
+    fs.mkdir(destination, { recursive: true }, (error) => cb(error, destination));
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    cb(null, `profil-${req.user?.id || 'u'}-${Date.now()}${ext}`);
+  },
+});
+
+const filterFotoProfil = (req, file, cb) => {
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Pas foto harus berupa gambar JPG, PNG, atau WebP'), false);
+  }
+};
+
+const profilPhotoUploader = multer({
+  storage: profilPhotoStorage,
+  fileFilter: filterFotoProfil,
+  limits: { fileSize: 2 * 1024 * 1024 }, // 2MB
+});
+
+export const uploadFotoProfil = (req, res, next) => {
+  profilPhotoUploader.single('foto')(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError) {
+      return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+        message: error.code === 'LIMIT_FILE_SIZE'
+          ? 'Ukuran pas foto maksimal 2 MB'
+          : error.message,
+      });
+    }
+    return res.status(400).json({ message: error.message || 'Gagal mengunggah pas foto' });
+  });
+};

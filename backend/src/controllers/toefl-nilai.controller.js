@@ -93,6 +93,7 @@ async function muatDetailNilaiSesi(db, idSesi) {
             nim: true,
             email: true,
             program_studi: true,
+            foto_profil: true,
           },
         },
         sertifikat: {
@@ -140,6 +141,7 @@ async function muatDetailNilaiSesi(db, idSesi) {
       nim: item.pengguna?.nim ?? null,
       email: item.pengguna?.email ?? null,
       program_studi: item.pengguna?.program_studi ?? null,
+      foto_profil: item.pengguna?.foto_profil ?? null,
       status_kehadiran: item.status_kehadiran ?? null,
       waktu_presensi: item.waktu_presensi ?? null,
       raw_listening,

@@ -43,7 +43,7 @@ function KelasAdminPage() {
 
   const filtered = useMemo(() => {
     const q = filter.q.trim().toLowerCase();
-    return kelas.filter(
+    const list = kelas.filter(
       (k) =>
         (!q ||
           k.nama_kelas.toLowerCase().includes(q) ||
@@ -52,6 +52,8 @@ function KelasAdminPage() {
         (!filter.tipe || k.tipe_kelas === filter.tipe) &&
         (!filter.status || k.status === filter.status)
     );
+    const order = { berjalan: 0, dibuka: 1, selesai: 2 };
+    return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
   }, [kelas, filter]);
 
   const summary = useMemo(
@@ -106,7 +108,7 @@ function KelasAdminPage() {
   );
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Pelatihan / Manajemen kelas"
         title="Kelas pelatihan"
@@ -219,8 +221,9 @@ function KelasAdminPage() {
                   const persenPeserta = Math.min(100, Math.round((k.jumlah_peserta / (k.kuota_maks || 1)) * 100));
                   const persenJadwal = Math.min(100, Math.round((k.pertemuan_terjadwal / (k.jumlah_pertemuan || 1)) * 100));
                   const status = STATUS_KELAS[k.status];
+                  const isSelesai = k.status === 'selesai';
                   return (
-                    <tr key={k.id_kelas}>
+                    <tr key={k.id_kelas} style={isSelesai ? { opacity: 0.82, background: '#fafafa' } : undefined}>
                       <td>
                         <p className="cell-title">{k.nama_kelas}</p>
                         <p className="cell-sub">
@@ -353,7 +356,7 @@ function KelasAdminPage() {
           </p>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 

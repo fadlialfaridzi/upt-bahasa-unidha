@@ -1,7 +1,11 @@
+import fs from 'fs';
+import path from 'path';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { sendMail, otpEmailTemplate } from '../utils/mailer.js';
+import { cekKelengkapanProfil } from '../services/data-diri-toefl.service.js';
+import { catatAudit } from '../utils/audit.js';
 
 const prisma = new PrismaClient();
 
@@ -15,19 +19,22 @@ const SWITCH_ROLE_PAIRS = {
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
 const toUserResponse = (u) => ({
-  id_pengguna:   u.id_pengguna,
-  nama_lengkap:  u.nama_lengkap,
-  nama:          u.nama_lengkap,     // alias untuk frontend lama
-  email:         u.email,
-  no_hp:         u.no_hp,
-  nim:           u.nim,
-  program_studi: u.program_studi,
-  tempat_lahir:  u.tempat_lahir,
-  tanggal_lahir: u.tanggal_lahir,
-  jenis_kelamin: u.jenis_kelamin,
-  tipe_pengguna: u.tipe_pengguna,
-  role:          u.role.nama_role,
-  role_ekstra:   u.role_ekstra?.nama_role ?? null,
+  id_pengguna:    u.id_pengguna,
+  nama_lengkap:   u.nama_lengkap,
+  nama:           u.nama_lengkap,     // alias untuk frontend lama
+  email:          u.email,
+  no_hp:          u.no_hp,
+  nim:            u.nim,
+  nik:            u.nik,
+  program_studi:  u.program_studi,
+  tempat_lahir:   u.tempat_lahir,
+  tanggal_lahir:  u.tanggal_lahir,
+  jenis_kelamin:  u.jenis_kelamin,
+  foto_profil:    u.foto_profil ?? null,
+  profil_lengkap: cekKelengkapanProfil(u).lengkap,
+  tipe_pengguna:  u.tipe_pengguna,
+  role:           u.role.nama_role,
+  role_ekstra:    u.role_ekstra?.nama_role ?? null,
 });
 
 const generateOtp = () =>
@@ -52,13 +59,13 @@ export const register = async (req, res) => {
       return res.status(409).json({ message: 'Email sudah terdaftar' });
     }
 
-    // Tentukan role berdasarkan tipe_pengguna atau role yang dikirim
-    const allowedSelfRegisterRoles = ['peserta', 'pengajar'];
-    let roleTarget = 'peserta';
-    if (req.body.role && allowedSelfRegisterRoles.includes(req.body.role)) {
-      roleTarget = req.body.role;
-    } else if (tipe_pengguna === 'internal') {
-      roleTarget = 'pengajar';
+    // Pendaftaran mandiri hanya untuk peserta (mahasiswa / umum).
+    // Akun dosen / staf internal hanya dibuat oleh Super Admin.
+    const tipeValid = tipe_pengguna || 'mahasiswa';
+    if (!['mahasiswa', 'umum'].includes(tipeValid)) {
+      return res.status(400).json({
+        message: 'Pendaftaran mandiri hanya tersedia untuk Mahasiswa atau Umum. Akun Dosen/Staf dibuat oleh Super Admin.',
+      });
     }
 
     const user = await prisma.pengguna.create({
@@ -67,10 +74,10 @@ export const register = async (req, res) => {
         email,
         password_hash: await bcrypt.hash(password, 10),
         no_hp: no_hp || noHp,
-        nim: tipe_pengguna === 'mahasiswa' ? nim : null,
-        program_studi: tipe_pengguna === 'mahasiswa' ? program_studi : null,
-        tipe_pengguna: tipe_pengguna || 'mahasiswa',
-        role: { connect: { nama_role: roleTarget } },
+        nim: tipeValid === 'mahasiswa' ? nim : null,
+        program_studi: tipeValid === 'mahasiswa' ? program_studi : null,
+        tipe_pengguna: tipeValid,
+        role: { connect: { nama_role: ROLE_PESERTA } },
       },
       include: { role: true, role_ekstra: true },
     });
@@ -127,19 +134,23 @@ export const getProfile = async (req, res) => {
 
 export const updateProfile = async (req, res) => {
   try {
-    const allowed = ['nama_lengkap', 'nim', 'program_studi', 'no_hp', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin'];
+    const allowed = ['nama_lengkap', 'nim', 'nik', 'program_studi', 'no_hp', 'tempat_lahir', 'tanggal_lahir', 'jenis_kelamin'];
     const data = {};
     for (const field of allowed) {
       if (req.body[field] !== undefined) data[field] = req.body[field] === '' ? null : req.body[field];
     }
     if (data.nama_lengkap !== undefined) {
-      data.nama_lengkap = String(data.nama_lengkap).trim();
+      data.nama_lengkap = String(data.nama_lengkap ?? '').trim();
       if (data.nama_lengkap.length < 3) return res.status(400).json({ message: 'Nama lengkap minimal 3 karakter' });
+    }
+    if (data.nik !== undefined && data.nik !== null) {
+      data.nik = String(data.nik).trim();
+      if (!/^\d{16}$/.test(data.nik)) return res.status(400).json({ message: 'NIK harus 16 digit angka' });
     }
     if (data.no_hp !== undefined && data.no_hp && !/^[0-9+\s-]{8,25}$/.test(data.no_hp)) {
       return res.status(400).json({ message: 'Nomor WhatsApp tidak valid' });
     }
-    if (data.tanggal_lahir) data.tanggal_lahir = new Date(data.tanggal_lahir);
+    if (data.tanggal_lahir) data.tanggal_lahir = new Date(`${String(data.tanggal_lahir).slice(0, 10)}T00:00:00.000Z`);
 
     const user = await prisma.pengguna.update({
       where: { id_pengguna: req.user.id },
@@ -149,6 +160,73 @@ export const updateProfile = async (req, res) => {
     res.json({ message: 'Profil berhasil diperbarui', data: toUserResponse(user) });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memperbarui profil', error: error.message });
+  }
+};
+
+export const uploadFotoProfilHandler = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'File pas foto wajib dipilih' });
+    const existing = await prisma.pengguna.findUnique({
+      where: { id_pengguna: req.user.id },
+      select: { foto_profil: true },
+    });
+    const relPath = `uploads/profil/${req.file.filename}`;
+    const user = await prisma.pengguna.update({
+      where: { id_pengguna: req.user.id },
+      data: { foto_profil: relPath },
+      include: { role: true, role_ekstra: true },
+    });
+    if (existing?.foto_profil && existing.foto_profil.startsWith('uploads/profil/')) {
+      const oldAbs = path.resolve(existing.foto_profil);
+      fs.promises.unlink(oldAbs).catch(() => {});
+    }
+    res.json({ message: 'Pas foto berhasil diperbarui', data: toUserResponse(user) });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal mengunggah pas foto', error: error.message });
+  }
+};
+
+export const changePassword = async (req, res) => {
+  try {
+    const { password_lama, password_baru } = req.body || {};
+    if (!password_lama || !password_baru) {
+      return res.status(400).json({ message: 'Kata sandi saat ini dan kata sandi baru wajib diisi' });
+    }
+    if (String(password_baru).length < 8) {
+      return res.status(400).json({ message: 'Kata sandi baru minimal 8 karakter' });
+    }
+    if (password_lama === password_baru) {
+      return res.status(400).json({ message: 'Kata sandi baru harus berbeda dari kata sandi saat ini' });
+    }
+
+    const user = await prisma.pengguna.findUnique({
+      where: { id_pengguna: req.user.id },
+      select: { id_pengguna: true, nama_lengkap: true, password_hash: true },
+    });
+    if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
+
+    const cocok = await bcrypt.compare(String(password_lama), user.password_hash);
+    if (!cocok) {
+      return res.status(400).json({ message: 'Kata sandi saat ini tidak sesuai' });
+    }
+
+    const password_hash = await bcrypt.hash(String(password_baru), 10);
+    await prisma.$transaction(async (tx) => {
+      await tx.pengguna.update({
+        where: { id_pengguna: user.id_pengguna },
+        data: { password_hash },
+      });
+      await catatAudit(tx, req, {
+        aksi: 'ubah_password',
+        entitas: 'pengguna',
+        idEntitas: user.id_pengguna,
+        detail: { nama_lengkap: user.nama_lengkap },
+      });
+    });
+
+    res.json({ message: 'Kata sandi berhasil diperbarui' });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memperbarui kata sandi', error: error.message });
   }
 };
 

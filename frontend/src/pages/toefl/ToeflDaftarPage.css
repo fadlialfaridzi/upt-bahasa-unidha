@@ -1,0 +1,626 @@
+/* Layout & polish khusus halaman Tes TOEFL Peserta (ToeflDaftarPage) */
+
+.dash-main .toefl-register-page,
+.toefl-register-page.toefl-register-page {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding-bottom: 28px;
+}
+
+.toefl-register-page .toefl-register-hero {
+  min-height: 98px;
+  padding: 20px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.toefl-register-hero-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.toefl-register-page .toefl-register-hero h1 {
+  margin-top: 2px;
+  font-size: 1.55rem;
+  line-height: 1.25;
+}
+
+.toefl-register-page .toefl-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+
+.toefl-register-page .toefl-register-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.toefl-register-page .toefl-register-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.toefl-register-page .toefl-register-actions .btn {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.toefl-register-page .summary-rows {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.toefl-register-page .summary-rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.toefl-register-page .summary-rows dt {
+  color: var(--muted);
+  font-size: 0.83rem;
+  white-space: nowrap;
+}
+
+.toefl-register-page .summary-rows dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: right;
+  color: var(--ink);
+}
+
+/* Step 3: Periksa pendaftaran (Konfirmasi) */
+.toefl-register-page .confirm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
+}
+
+.toefl-register-page .confirm-grid > div {
+  background: #fafcfb;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.toefl-register-page .confirm-grid h3 {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brand-800, #2e554e);
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toefl-register-page .confirm-grid dl {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.toefl-register-page .confirm-grid dl > div {
+  display: grid;
+  grid-template-columns: minmax(145px, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.toefl-register-page .confirm-grid dl > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.toefl-register-page .confirm-grid dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.toefl-register-page .confirm-grid dd {
+  margin: 0;
+  text-align: right;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.toefl-register-page .toefl-consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #f3f8f6;
+  border: 1px solid #d5e5e1;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* Step 5: Menunggu verifikasi */
+.toefl-waiting-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 24px;
+  align-items: start;
+}
+
+.toefl-waiting-details {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.toefl-waiting-details > div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toefl-waiting-details dt {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.toefl-waiting-details dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.toefl-waiting-proof-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1.5px dashed #b9ccc8;
+  border-radius: 12px;
+  background: #fafcfb;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  text-align: center;
+}
+
+.toefl-waiting-proof-card:hover {
+  border-color: var(--brand-700, #3b6a62);
+  background: #f3f8f6;
+}
+
+.toefl-waiting-proof-thumb {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.toefl-waiting-proof-file {
+  width: 100%;
+  height: 130px;
+  border-radius: 8px;
+  background: #eef5f3;
+  color: var(--brand-700, #3b6a62);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.toefl-waiting-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f4f8f7;
+  border: 1px solid #dfeae7;
+  color: var(--brand-800, #2e554e);
+  font-size: 0.84rem;
+}
+
+.toefl-step-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.toefl-step-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.toefl-step-checklist li.is-done {
+  color: var(--muted);
+}
+
+.toefl-step-checklist li.is-current {
+  font-weight: 600;
+  color: var(--brand-800, #2e554e);
+}
+
+.toefl-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 1px;
+  background: #eef2f1;
+  color: var(--muted);
+}
+
+.toefl-step-checklist li.is-done .toefl-step-dot {
+  background: #e6f4ee;
+  color: #166534;
+}
+
+.toefl-step-checklist li.is-current .toefl-step-dot {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+@media (max-width: 820px) {
+  .toefl-register-page .confirm-grid,
+  .toefl-waiting-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+.toefl-verified-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 18px;
+  padding: 5px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.toefl-verified-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.toefl-verified-tabs .tab:hover {
+  color: var(--ink);
+  background: var(--surface-soft, #f4f7f6);
+}
+
+.toefl-verified-tabs .tab.active {
+  background: var(--brand-700, #3b6a62);
+  color: #fff;
+}
+
+/* Kartu Peserta TOEFL ITP */
+.exam-card.exam-card-print {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  margin-bottom: 0;
+}
+
+.exam-card-brand {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--brand-700, #3b6a62);
+}
+
+.exam-card-brand-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.exam-card-brand-title {
+  color: var(--brand-800, #2e554e);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.exam-card-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e6f4ee;
+  color: #166534;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.exam-card-body {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin: 20px 0;
+}
+
+.exam-card-photo-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.exam-card-photo {
+  width: 118px;
+  height: 156px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: #f8faf9;
+}
+
+.exam-card-photo-empty {
+  width: 118px;
+  height: 156px;
+  border-radius: 10px;
+  border: 1.5px dashed #b9ccc8;
+  background: #f7faf9;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+  gap: 6px;
+  font-size: 0.74rem;
+}
+
+.exam-card-photo-empty a {
+  color: var(--brand-700, #3b6a62);
+  font-weight: 700;
+  font-size: 0.72rem;
+  text-decoration: underline;
+}
+
+.exam-card.exam-card-print dl {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.exam-card.exam-card-print dl div {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.exam-card.exam-card-print dl div:last-child {
+  border-bottom: 0;
+}
+
+.exam-card.exam-card-print dt {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 500;
+}
+
+.exam-card.exam-card-print dd {
+  margin: 0;
+  text-align: left;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.exam-card-rules {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f4f8f7;
+  border: 1px solid #dfeae7;
+}
+
+.exam-card-rules strong {
+  display: block;
+  font-size: 0.83rem;
+  color: var(--brand-800, #2e554e);
+  margin-bottom: 6px;
+}
+
+.exam-card-rules ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.exam-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Right sidebar cards */
+.toefl-register-side {
+  display: grid;
+  gap: 16px;
+}
+
+.toefl-schedule-meta {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.toefl-schedule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.toefl-schedule-row-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #eef5f3;
+  color: var(--brand-700, #3b6a62);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toefl-schedule-row small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.toefl-schedule-row strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.toefl-side-actions {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 1024px) {
+  .toefl-register-page .toefl-register-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .toefl-register-page .toefl-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .exam-card-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exam-card-photo-box {
+    align-items: flex-start;
+  }
+  .exam-card.exam-card-print dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .exam-card-brand {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+  .exam-card-brand-meta {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .toefl-verified-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .toefl-verified-tabs .tab {
+    justify-content: center;
+  }
+}
+
+@media print {
+  .toefl-verified-tabs,
+  .exam-card-photo-upload-hint {
+    display: none !important;
+  }
+  .exam-card-body {
+    grid-template-columns: 32mm minmax(0, 1fr) !important;
+    gap: 6mm !important;
+  }
+  .exam-card-photo,
+  .exam-card-photo-empty {
+    width: 30mm !important;
+    height: 40mm !important;
+  }
+}

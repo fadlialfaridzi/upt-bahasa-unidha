@@ -91,6 +91,7 @@ async function muatDetailSesiSertifikat(db, idSesi) {
             nim: true,
             email: true,
             program_studi: true,
+            foto_profil: true,
           },
         },
         sertifikat: {
@@ -122,6 +123,7 @@ async function muatDetailSesiSertifikat(db, idSesi) {
       nim: item.pengguna?.nim ?? null,
       email: item.pengguna?.email ?? null,
       program_studi: item.pengguna?.program_studi ?? null,
+      foto_profil: item.pengguna?.foto_profil ?? null,
       status_pendaftaran: item.status,
       status_kehadiran: item.status_kehadiran ?? null,
       waktu_presensi: item.waktu_presensi ?? null,
@@ -184,15 +186,10 @@ export const listSesiSertifikatToefl = async (req, res) => {
   try {
     if (!ensureAdminAccess(req, res)) return;
 
-    const statusParam = typeof req.query?.status === 'string' ? req.query.status.trim() : '';
     const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
 
-    const where = {};
-    if (statusParam) {
-      where.status = statusParam;
-    } else {
-      where.status = { not: 'dibatalkan' };
-    }
+    // Penerbitan sertifikat hanya untuk sesi TOEFL yang sudah selesai
+    const where = { status: 'selesai' };
     if (q) {
       where.nama_sesi = { contains: q, mode: 'insensitive' };
     }

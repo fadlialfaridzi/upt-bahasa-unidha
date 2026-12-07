@@ -79,9 +79,18 @@ export function AuthProvider({ children }) {
     return data;
   }, [saveToken]);
 
+  // ─── Segarkan profil pengguna dari server ─────────────────────────────────
+  const refreshUser = useCallback(async () => {
+    const res = await api.get('/auth/profile');
+    setUser(res.data.data);
+    return res.data.data;
+  }, []);
+
   return (
     <AuthContext.Provider value={{
       user,
+      setUser,
+      refreshUser,
       loading,
       login,
       register,

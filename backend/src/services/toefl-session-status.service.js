@@ -14,13 +14,31 @@ const FIELD_NILAI_TOEFL = [
 
 export const tandaiSesiToeflSelesai = async () => {
   const { tanggal } = sekarangWIB();
-  return prisma.sesi_toefl.updateMany({
+  const sesiLewat = await prisma.sesi_toefl.findMany({
     where: {
-      status: { in: ['terbuka', 'dijadwalkan', 'ujian_dibuka'] },
+      status: 'dijadwalkan',
       tanggal: { lt: tanggal },
     },
-    data: { status: 'selesai' },
+    select: { id_sesi: true },
   });
+  if (sesiLewat.length === 0) return { count: 0 };
+
+  const ids = sesiLewat.map((s) => s.id_sesi);
+  const [updated] = await prisma.$transaction([
+    prisma.sesi_toefl.updateMany({
+      where: { id_sesi: { in: ids }, status: 'dijadwalkan' },
+      data: { status: 'selesai' },
+    }),
+    prisma.pendaftaran_toefl.updateMany({
+      where: {
+        id_sesi: { in: ids },
+        status: 'terverifikasi',
+        status_kehadiran: null,
+      },
+      data: { status_kehadiran: 'alpha' },
+    }),
+  ]);
+  return updated;
 };
 
 export const tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses = async (tx, req, idSesi) => {

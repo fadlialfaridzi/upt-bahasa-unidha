@@ -7,43 +7,98 @@ import {
   EmptyState, PageHeader, Panel, StatGrid, firstName, greeting,
 } from '../../components/dashboard/Widgets.jsx';
 import { JENIS_PELATIHAN, formatRupiah, formatTanggal } from '../../config/pelatihan.js';
+import { cekProfilPeserta } from '../../utils/profil.js';
 
-const STATUS_PENDAFTARAN_BADGE = {
-  menunggu_pembayaran: { label: 'Menunggu Pembayaran', badge: 'badge-warning' },
-  terverifikasi: { label: 'Terverifikasi (Aktif)', badge: 'badge-success' },
+const STATUS_PENDAFTARAN = {
+  menunggu_pembayaran: { label: 'Menunggu bayar', badge: 'badge-warning' },
+  terverifikasi: { label: 'Terverifikasi', badge: 'badge-success' },
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
+};
+
+const STATUS_PESANAN = {
+  menunggu_pengecekan: { label: 'Dicek admin', badge: 'badge-warning' },
+  menunggu_pembayaran: { label: 'Menunggu bayar', badge: 'badge-warning' },
+  menunggu_verifikasi: { label: 'Verifikasi bayar', badge: 'badge-accent' },
+  terverifikasi: { label: 'Siap dikerjakan', badge: 'badge-muted' },
+  dialokasikan: { label: 'Dialokasikan', badge: 'badge-muted' },
+  dikerjakan: { label: 'Dikerjakan', badge: 'badge-muted' },
+  revisi: { label: 'Revisi', badge: 'badge-danger' },
+  selesai: { label: 'Selesai', badge: 'badge-success' },
+  dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
+};
+
+const STATUS_TAGIHAN = {
+  menunggu_pembayaran: { label: 'Belum bayar', badge: 'badge-warning' },
+  menunggu_verifikasi: { label: 'Verifikasi', badge: 'badge-accent' },
+  menunggu_persetujuan_angsuran: { label: 'Ajuan cicilan', badge: 'badge-warning' },
+  sebagian: { label: 'Cicilan berjalan', badge: 'badge-muted' },
+  lunas: { label: 'Lunas', badge: 'badge-success' },
+  kedaluwarsa: { label: 'Kedaluwarsa', badge: 'badge-danger' },
+  dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
+};
+
+const LABEL_LAYANAN = {
+  toefl: 'TOEFL',
+  pelatihan: 'Pelatihan',
+  penerjemahan: 'Penerjemahan',
 };
 
 function MahasiswaDashboard() {
   const { user } = useAuth();
-  const [pendaftaran, setPendaftaran] = useState([]);
+  const [pelatihan, setPelatihan] = useState([]);
+  const [toefl, setToefl] = useState([]);
+  const [terjemahan, setTerjemahan] = useState([]);
+  const [tagihan, setTagihan] = useState([]);
+  const [sertifikat, setSertifikat] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get('/pelatihan/my-pendaftaran')
-      .then((res) => setPendaftaran(res.data.data || []))
-      .catch((err) => console.error('Gagal mengambil data pendaftaran:', err))
-      .finally(() => setLoading(false));
+    let aktif = true;
+    Promise.allSettled([
+      api.get('/pelatihan/my-pendaftaran'),
+      api.get('/toefl/my-pendaftaran'),
+      api.get('/terjemahan/my-orders'),
+      api.get('/tagihan/saya'),
+      api.get('/sertifikat/saya'),
+    ]).then(([rPel, rToefl, rTrj, rTag, rSert]) => {
+      if (!aktif) return;
+      if (rPel.status === 'fulfilled') setPelatihan(Array.isArray(rPel.value.data?.data) ? rPel.value.data.data : []);
+      if (rToefl.status === 'fulfilled') setToefl(Array.isArray(rToefl.value.data?.data) ? rToefl.value.data.data : []);
+      if (rTrj.status === 'fulfilled') setTerjemahan(Array.isArray(rTrj.value.data?.data) ? rTrj.value.data.data : []);
+      if (rTag.status === 'fulfilled') setTagihan(Array.isArray(rTag.value.data?.data) ? rTag.value.data.data : []);
+      if (rSert.status === 'fulfilled') setSertifikat(Array.isArray(rSert.value.data?.data) ? rSert.value.data.data : []);
+      setLoading(false);
+    });
+    return () => { aktif = false; };
   }, []);
 
-  // Perhitungan statistik live
-  const kelasAktif = pendaftaran.filter((p) => p.status_pendaftaran === 'terverifikasi');
-  const tagihanBelumBayar = pendaftaran.filter(
-    (p) => p.status_pendaftaran === 'menunggu_pembayaran' || p.tagihan?.status === 'menunggu_pembayaran'
-  );
-  const menungguValidasi = pendaftaran.filter(
-    (p) => p.tagihan?.status === 'menunggu_verifikasi'
-  );
+  // Statistik lintas layanan
+  const toeflNonBatal = toefl.filter((t) => t.status !== 'dibatalkan');
+  const toeflAktif = toeflNonBatal.filter((t) => t.sesi?.status !== 'selesai' && t.sesi?.status !== 'dibatalkan');
 
-  // Kumpulkan notifikasi angsuran aktif (belum lunas pada skema cicilan)
+  const pelatihanNonBatal = pelatihan.filter((p) => p.status_pendaftaran !== 'dibatalkan');
+  const kelasAktif = pelatihanNonBatal.filter((p) => p.status_pendaftaran === 'terverifikasi');
+
+  const terjemahanNonBatal = terjemahan.filter((o) => o.status !== 'dibatalkan');
+  const terjemahanAktif = terjemahanNonBatal.filter((o) => o.status !== 'selesai');
+  const terjemahanSelesai = terjemahanNonBatal.filter((o) => o.status === 'selesai');
+
+  const tagihanBelumBayar = tagihan.filter((t) => ['menunggu_pembayaran', 'sebagian'].includes(t.status) && Number(t.harus_dibayar) > 0);
+  const tagihanVerifikasi = tagihan.filter((t) => t.status === 'menunggu_verifikasi');
+  const tagihanPrioritas = useMemo(() => {
+    const belumLunas = tagihan.filter((t) => !['lunas', 'dibatalkan', 'kedaluwarsa'].includes(t.status));
+    return (belumLunas.length ? belumLunas : tagihan).slice(0, 5);
+  }, [tagihan]);
+
+  // Notifikasi angsuran aktif (belum lunas pada skema cicilan pelatihan)
   const notifikasiAngsuran = useMemo(() => {
     const hariIni = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
     const items = [];
 
-    for (const p of pendaftaran) {
-      const tagihan = p.tagihan;
-      if (!tagihan?.is_cicilan || ['lunas', 'dibatalkan', 'kedaluwarsa'].includes(tagihan.status)) continue;
-      const skema = tagihan.skema_angsuran;
+    for (const p of pelatihan) {
+      const t = p.tagihan;
+      if (!t?.is_cicilan || ['lunas', 'dibatalkan', 'kedaluwarsa'].includes(t.status)) continue;
+      const skema = t.skema_angsuran;
       if (!skema?.cicilan?.length) continue;
 
       for (const c of skema.cicilan) {
@@ -57,7 +112,7 @@ function MahasiswaDashboard() {
           jumlah_cicilan: skema.jumlah_cicilan,
           nominal: c.nominal,
           jatuh_tempo: c.jatuh_tempo,
-          kode_termin: c.kode_termin || tagihan.kode_tagihan,
+          kode_termin: c.kode_termin || t.kode_tagihan,
           status: c.status,
           selisihHari,
         });
@@ -65,7 +120,7 @@ function MahasiswaDashboard() {
     }
 
     return items.sort((a, b) => a.selisihHari - b.selisihHari);
-  }, [pendaftaran]);
+  }, [pelatihan]);
 
   const adaAngsuranMendesak = notifikasiAngsuran.some(
     (a) => a.status === 'menunggu_pembayaran' && a.selisihHari <= 7
@@ -73,114 +128,108 @@ function MahasiswaDashboard() {
 
   const QUICK_ACTIONS = [
     {
+      icon: 'graduation',
+      title: 'Daftar Tes TOEFL',
+      text: 'Pilih sesi ujian, bayar tagihan, dan unduh kartu peserta',
+      path: '/dashboard/mahasiswa/toefl',
+    },
+    {
       icon: 'book',
-      title: 'Kelas Pelatihan Bahasa',
-      text: 'Daftar kelas baru, bayar lunas atau cicilan 3x & materi belajar',
+      title: 'Daftar Kelas Pelatihan',
+      text: 'Ikuti kelas reguler/intensif TOEFL, IELTS, atau Conversation',
       path: '/dashboard/mahasiswa/pelatihan',
-      badge: 'Aktif',
-      badgeClass: 'badge-success',
+    },
+    {
+      icon: 'languages',
+      title: 'Ajukan Penerjemahan',
+      text: 'Unggah dokumen akademik & pantau estimasi serta hasilnya',
+      path: '/dashboard/mahasiswa/terjemahan/ajukan',
     },
     {
       icon: 'qr',
-      title: 'Presensi & EWS',
-      text: 'Input token presensi perkuliahan & pantau ambang batas kehadiran 75%',
+      title: 'Presensi & Absensi QR',
+      text: 'Pindai QR atau input token untuk presensi pelatihan & TOEFL',
       path: '/dashboard/mahasiswa/presensi',
-      badge: 'Aktif',
-      badgeClass: 'badge-success',
-    },
-    {
-      icon: 'graduation',
-      title: 'Jadwal Tes TOEFL',
-      text: 'Lihat jadwal dan sesi ujian TOEFL yang dibuka',
-      path: '/toefl',
-      badge: 'Jadwal Publik',
-      badgeClass: 'badge-accent',
     },
     {
       icon: 'history',
       title: 'Riwayat TOEFL',
-      text: 'Lihat sesi yang selesai, kehadiran, skor, dan sertifikat',
+      text: 'Lihat riwayat sesi ujian, kehadiran, dan skor TOEFL Anda',
       path: '/dashboard/mahasiswa/toefl/riwayat',
-      badge: 'Riwayat ujian',
-      badgeClass: 'badge-muted',
-    },
-    {
-      icon: 'qr',
-      title: 'Absensi TOEFL',
-      text: 'Pindai QR absensi ujian TOEFL & pantau status kehadiran sesi Anda',
-      path: '/dashboard/mahasiswa/presensi?tab=toefl',
-      badge: 'Scan QR',
-      badgeClass: 'badge-success',
-    },
-    {
-      icon: 'languages',
-      title: 'Jasa Penerjemahan',
-      text: 'Ajukan penerjemahan dokumen resmi & akademik',
-      path: '/dashboard/mahasiswa/terjemahan/ajukan',
-      badge: 'Layanan',
-      badgeClass: 'badge-muted',
-    },
-    {
-      icon: 'history',
-      title: 'Status Penerjemahan',
-      text: 'Pantau pesanan dan ajukan revisi hasil',
-      path: '/dashboard/mahasiswa/terjemahan',
-      badge: 'Pesanan saya',
-      badgeClass: 'badge-accent',
     },
     {
       icon: 'award',
-      title: 'Sertifikat Saya',
-      text: 'Lihat pratinjau, cetak, dan simpan sertifikat resmi TOEFL & Pelatihan',
+      title: 'Sertifikat TOEFL',
+      text: sertifikat.length ? `${sertifikat.length} sertifikat digital siap diunduh` : 'Lihat dan cetak sertifikat TOEFL resmi',
       path: '/dashboard/mahasiswa/sertifikat',
-      badge: 'Cetak PDF',
-      badgeClass: 'badge-accent',
     },
   ];
+
+  const cekProfil = cekProfilPeserta(user);
 
   return (
     <>
       <PageHeader
         eyebrow="Portal Peserta / Ringkasan"
         title={`Selamat ${greeting()}, ${firstName(user?.nama_lengkap || 'Peserta')}.`}
-        subtitle="Pantau kelas pelatihan, status pembayaran & cicilan bank, dan riwayat aktivitas Anda."
+        subtitle="Pantau status Tes TOEFL, Kelas Pelatihan, Penerjemahan, dan tagihan Anda dari satu halaman."
         action={
-          <Link to="/dashboard/mahasiswa/pelatihan" className="btn btn-primary" style={{ textDecoration: 'none' }}>
-            <Icon name="book" size={16} /> Daftar Kelas Pelatihan
-          </Link>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Link to="/dashboard/mahasiswa/presensi" className="btn btn-soft btn-sm">
+              <Icon name="qr" size={16} /> Presensi &amp; Absensi
+            </Link>
+            <Link to="/dashboard/mahasiswa/tagihan" className="btn btn-primary btn-sm">
+              <Icon name="wallet" size={16} /> Tagihan Saya
+            </Link>
+          </div>
         }
       />
 
+      {!cekProfil.lengkap && (
+        <div className="alert-strip" role="status" style={{ marginBottom: 20 }}>
+          <Icon name="alert" size={18} />
+          <span>
+            Info akun Anda belum lengkap (data diri &amp; pas foto formal). Lengkapi terlebih dahulu sebelum mendaftar TOEFL, Pelatihan, atau Penerjemahan.
+          </span>
+          <Link to="/dashboard/mahasiswa/akun">
+            Lengkapi Info Akun <Icon name="arrowRight" size={16} />
+          </Link>
+        </div>
+      )}
+
+      {/* ---------- Ringkasan 4 Metrik Lintas Layanan ---------- */}
       <StatGrid
         items={[
           {
-            label: 'Kelas Terdaftar',
-            icon: 'clipboard',
-            value: loading ? '...' : pendaftaran.length,
-            hint: `${pendaftaran.length} kelas pelatihan diikuti`,
-          },
-          {
-            label: 'Kelas Aktif',
+            label: 'Tes TOEFL',
             icon: 'graduation',
-            value: loading ? '...' : kelasAktif.length,
-            hint: 'Pendaftaran terverifikasi',
+            value: loading ? '...' : `${toeflAktif.length} aktif`,
+            hint: `${toeflNonBatal.length} total sesi · ${sertifikat.length} sertifikat`,
           },
           {
-            label: 'Tagihan Menunggu',
+            label: 'Kelas Pelatihan',
+            icon: 'book',
+            value: loading ? '...' : `${kelasAktif.length} aktif`,
+            hint: `${pelatihanNonBatal.length} kelas diikuti`,
+          },
+          {
+            label: 'Penerjemahan',
+            icon: 'languages',
+            value: loading ? '...' : `${terjemahanAktif.length} proses`,
+            hint: `${terjemahanSelesai.length} pesanan selesai`,
+          },
+          {
+            label: 'Tagihan Perlu Dibayar',
             icon: 'wallet',
             value: loading ? '...' : tagihanBelumBayar.length,
-            hint: 'Perlu pembayaran via bank',
-          },
-          {
-            label: 'Menunggu Validasi',
-            icon: 'award',
-            value: loading ? '...' : menungguValidasi.length,
-            hint: 'Bukti bayar sedang ditinjau admin',
+            hint: tagihanVerifikasi.length
+              ? `${tagihanVerifikasi.length} menunggu verifikasi admin`
+              : 'Semua layanan UPT Bahasa',
           },
         ]}
       />
 
-      {/* Notifikasi Angsuran / Cicilan */}
+      {/* ---------- Notifikasi Angsuran / Cicilan (jika ada) ---------- */}
       {!loading && notifikasiAngsuran.length > 0 && (
         <Panel
           title="Notifikasi Angsuran"
@@ -237,9 +286,7 @@ function MahasiswaDashboard() {
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: '0.9rem', color: 'var(--brand-900)' }}>
-                        {ang.nama_kelas}
-                      </strong>
+                      <strong style={{ fontSize: '0.9rem', color: 'var(--brand-900)' }}>{ang.nama_kelas}</strong>
                       <span className="badge badge-accent" style={{ fontSize: '0.72rem' }}>
                         Cicilan ke-{ang.cicilan_ke} dari {ang.jumlah_cicilan}
                       </span>
@@ -251,15 +298,11 @@ function MahasiswaDashboard() {
                       Kode termin: <code style={{ color: 'var(--ink-2)' }}>{ang.kode_termin}</code> · Jatuh tempo: {formatTanggal(ang.jatuh_tempo)}
                     </div>
                   </div>
-
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <strong style={{ fontSize: '0.95rem', color: 'var(--brand-800)' }}>
-                      {formatRupiah(ang.nominal)}
-                    </strong>
+                    <strong style={{ fontSize: '0.95rem', color: 'var(--brand-800)' }}>{formatRupiah(ang.nominal)}</strong>
                     <Link
                       to="/dashboard/mahasiswa/tagihan"
                       className={`btn btn-sm ${menungguBayar ? 'btn-primary' : 'btn-outline'}`}
-                      style={{ textDecoration: 'none' }}
                     >
                       {menungguBayar ? 'Bayar Cicilan' : 'Lihat Detail'}
                     </Link>
@@ -271,256 +314,231 @@ function MahasiswaDashboard() {
         </Panel>
       )}
 
-      {/* Panel Layanan Cepat */}
-      <Panel title="Layanan UPT Bahasa" subtitle="Pilih layanan bahasa yang ingin Anda ikuti" icon="grid">
-        <div className="quick-actions">
-          {QUICK_ACTIONS.map((a) => (
-            <Link key={a.title} to={a.path} className="quick-action" style={{ textDecoration: 'none' }}>
-              <span className="icon-tile icon-tile-accent"><Icon name={a.icon} /></span>
-              <span style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <strong>{a.title}</strong>
-                  {a.badge && <span className={`badge ${a.badgeClass}`} style={{ fontSize: '0.68rem', padding: '1px 6px' }}>{a.badge}</span>}
-                </div>
-                <small>{a.text}</small>
-              </span>
-              <Icon name="arrowRight" size={16} />
-            </Link>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="dash-grid cols-2" style={{ marginTop: 20 }}>
-        {/* Panel Tagihan & Pembayaran */}
-        <Panel
-          title="Tagihan & Pembayaran Bank"
-          subtitle="Status pembayaran kelas dan cicilan"
-          icon="wallet"
-          footer={
-            <Link
-              to="/dashboard/mahasiswa/tagihan"
-              className="btn btn-outline"
-              style={{ fontSize: '0.82rem', textDecoration: 'none', width: '100%', justifyContent: 'center' }}
-            >
-              <Icon name="upload" size={14} /> Kelola Tagihan & Unggah Bukti Bayar
-            </Link>
-          }
-        >
-          {loading ? (
-            <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Memuat informasi tagihan...</p>
-          ) : pendaftaran.length === 0 ? (
-            <EmptyState
-              icon="wallet"
-              title="Belum ada tagihan aktif"
-              text="Tagihan muncul setelah Anda mendaftar kelas pelatihan."
-            />
-          ) : (
-            <div style={{ display: 'grid', gap: '10px' }}>
-              {pendaftaran.slice(0, 3).map((item) => {
-                const tagihan = item.tagihan;
-                const isCicilan = tagihan?.is_cicilan;
-                const statusTagihan = tagihan?.status;
-
-                return (
-                  <div
-                    key={item.id_pendaftaran}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '8px',
-                      padding: '12px',
-                      background: '#f8fafc',
-                      borderRadius: '8px',
-                      border: '1px solid var(--line)',
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: '0.9rem', color: 'var(--brand-900)' }}>
-                        {item.kelas.nama_kelas}
-                      </strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '2px' }}>
-                        Kode: <code style={{ color: 'var(--ink-2)' }}>{tagihan?.kode_tagihan}</code> · {isCicilan ? 'Skema Cicilan (Maks. 3x)' : 'Bayar Lunas (1x)'}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <strong style={{ fontSize: '0.95rem', color: 'var(--brand-800)', display: 'block' }}>
-                        {formatRupiah(tagihan?.total_tagihan || item.kelas.tarif)}
-                      </strong>
-                      <span
-                        className={`badge ${
-                          statusTagihan === 'lunas'
-                            ? 'badge-success'
-                            : statusTagihan === 'menunggu_verifikasi'
-                            ? 'badge-accent'
-                            : 'badge-warning'
-                        }`}
-                        style={{ fontSize: '0.72rem', marginTop: '2px' }}
-                      >
-                        {statusTagihan === 'lunas'
-                          ? 'Lunas'
-                          : statusTagihan === 'menunggu_verifikasi'
-                          ? 'Menunggu Validasi Admin'
-                          : 'Menunggu Pembayaran'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-
-              <div style={{ marginTop: '4px', background: '#f1f5f9', padding: '8px 12px', borderRadius: '6px', fontSize: '0.78rem', color: 'var(--ink-2)' }}>
-                🏦 <strong>Bank Nagari</strong> · No. Rek: <span style={{ fontWeight: 700, color: 'var(--brand-800)' }}>0102.0210.01234-5</span> a.n. UPT Bahasa UNIDHA
+      {/* ---------- Baris 1: 3 Layanan Utama Peserta (sejajar, sama tinggi) ---------- */}
+      <div className="dash-grid cols-3" style={{ alignItems: 'stretch' }}>
+        {/* 1. Tes TOEFL */}
+        <section className="panel">
+          <header className="panel-head">
+            <div className="panel-title-wrap">
+              <span className="icon-tile"><Icon name="graduation" /></span>
+              <div>
+                <h2 className="panel-title">Tes TOEFL</h2>
+                <p className="panel-sub">{toeflAktif.length ? `${toeflAktif.length} sesi aktif` : `${toeflNonBatal.length} riwayat sesi`}</p>
               </div>
             </div>
-          )}
-        </Panel>
-
-        {/* Panel Kelas Pelatihan & Kehadiran */}
-        <Panel
-          title="Kelas Pelatihan Saya"
-          subtitle="Jadwal dan ketentuan kehadiran"
-          icon="book"
-          footer={
-            <Link
-              to="/dashboard/mahasiswa/pelatihan"
-              className="btn btn-outline"
-              style={{ fontSize: '0.82rem', textDecoration: 'none', width: '100%', justifyContent: 'center' }}
-            >
-              <Icon name="book" size={14} /> Buka Katalog & Manajemen Kelas
-            </Link>
-          }
-        >
+            <Link to="/dashboard/mahasiswa/toefl" className="chip-btn">Buka <Icon name="arrowRight" size={14} /></Link>
+          </header>
           {loading ? (
-            <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Memuat data kelas...</p>
-          ) : pendaftaran.length === 0 ? (
+            <p className="panel-note">Memuat data TOEFL...</p>
+          ) : toeflNonBatal.length ? (
+            <ul className="todo-list">
+              {toeflNonBatal.slice(0, 4).map((t) => {
+                const st = STATUS_PENDAFTARAN[t.status] ?? { label: t.status, badge: 'badge-muted' };
+                const selesai = t.sesi?.status === 'selesai';
+                return (
+                  <li key={t.id_pendaftaran}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <strong>
+                          <Link to={selesai ? '/dashboard/mahasiswa/toefl/riwayat' : '/dashboard/mahasiswa/toefl'}>
+                            {t.sesi?.nama_sesi || 'Sesi TOEFL'}
+                          </Link>
+                        </strong>
+                        <span className={`badge ${selesai ? 'badge-muted' : st.badge}`}>
+                          {selesai ? 'Selesai' : st.label}
+                        </span>
+                      </div>
+                      <span>
+                        {t.sesi?.tanggal ? formatTanggal(t.sesi.tanggal, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Tanggal menyusul'}
+                        {t.sesi?.ruang ? ` · ${t.sesi.ruang}` : ''}
+                      </span>
+                      {t.skor_toefl != null && (
+                        <span style={{ display: 'block', marginTop: 2, fontWeight: 600, color: 'var(--brand-700)' }}>
+                          Skor TOEFL: {Math.round(Number(t.skor_toefl))}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              icon="graduation"
+              title="Belum mendaftar TOEFL"
+              text="Pilih sesi Tes TOEFL ITP yang tersedia dan pantau kartu ujian Anda di sini."
+              action={<Link to="/dashboard/mahasiswa/toefl" className="btn btn-soft btn-sm">Daftar TOEFL</Link>}
+            />
+          )}
+        </section>
+
+        {/* 2. Kelas Pelatihan */}
+        <section className="panel">
+          <header className="panel-head">
+            <div className="panel-title-wrap">
+              <span className="icon-tile"><Icon name="book" /></span>
+              <div>
+                <h2 className="panel-title">Kelas Pelatihan</h2>
+                <p className="panel-sub">{kelasAktif.length} kelas aktif diikuti</p>
+              </div>
+            </div>
+            <Link to="/dashboard/mahasiswa/kelas" className="chip-btn">Kelas saya <Icon name="arrowRight" size={14} /></Link>
+          </header>
+          {loading ? (
+            <p className="panel-note">Memuat kelas pelatihan...</p>
+          ) : pelatihanNonBatal.length ? (
+            <ul className="todo-list">
+              {pelatihanNonBatal.slice(0, 4).map((p) => {
+                const st = STATUS_PENDAFTARAN[p.status_pendaftaran] ?? { label: p.status_pendaftaran, badge: 'badge-muted' };
+                const aktif = p.status_pendaftaran === 'terverifikasi';
+                return (
+                  <li key={p.id_pendaftaran}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <strong>
+                          <Link to={aktif ? `/dashboard/mahasiswa/kelas/${p.kelas?.id_kelas}` : '/dashboard/mahasiswa/tagihan'}>
+                            {p.kelas?.nama_kelas || 'Kelas Pelatihan'}
+                          </Link>
+                        </strong>
+                        <span className={`badge ${st.badge}`}>{st.label}</span>
+                      </div>
+                      <span>
+                        {JENIS_PELATIHAN[p.kelas?.jenis_pelatihan] || p.kelas?.jenis_pelatihan}
+                        {p.kelas?.tanggal_mulai ? ` · Mulai ${formatTanggal(p.kelas.tanggal_mulai, { day: 'numeric', month: 'short' })}` : ''}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
             <EmptyState
               icon="book"
-              title="Belum terdaftar di kelas manapun"
-              text="Pilih dan ikuti kelas pelatihan intensif di UPT Bahasa."
+              title="Belum ada kelas pelatihan"
+              text="Ikuti kelas persiapan TOEFL, IELTS, atau Conversation bersama pengajar UPT Bahasa."
+              action={<Link to="/dashboard/mahasiswa/pelatihan" className="btn btn-soft btn-sm">Lihat kelas</Link>}
             />
-          ) : (
-            <div style={{ display: 'grid', gap: '10px' }}>
-              {pendaftaran.slice(0, 3).map((item) => (
-                <div
-                  key={item.id_pendaftaran}
-                  style={{
-                    padding: '12px',
-                    background: '#f8fafc',
-                    borderRadius: '8px',
-                    border: '1px solid var(--line)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                    <div>
-                      <strong style={{ fontSize: '0.9rem', color: 'var(--brand-900)' }}>
-                        {item.kelas.nama_kelas}
-                      </strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '2px' }}>
-                        {JENIS_PELATIHAN[item.kelas.jenis_pelatihan] || item.kelas.jenis_pelatihan} · {item.kelas.jumlah_pertemuan} Pertemuan
-                      </div>
-                    </div>
-                    <span
-                      className={`badge ${
-                        item.status_pendaftaran === 'terverifikasi' ? 'badge-success' : 'badge-warning'
-                      }`}
-                      style={{ fontSize: '0.72rem' }}
-                    >
-                      {item.status_pendaftaran === 'terverifikasi' ? 'Aktif' : 'Menunggu Bayar'}
-                    </span>
-                  </div>
-
-                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0', fontSize: '0.75rem', color: 'var(--ink-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>Syarat Kelulusan: Min. 75% Hadir</span>
-                    <span style={{ color: 'var(--brand-800)', fontWeight: 600 }}>Presensi QR Saat Kelas</span>
-                  </div>
-                </div>
-              ))}
-            </div>
           )}
-        </Panel>
+        </section>
+
+        {/* 3. Penerjemahan */}
+        <section className="panel">
+          <header className="panel-head">
+            <div className="panel-title-wrap">
+              <span className="icon-tile"><Icon name="languages" /></span>
+              <div>
+                <h2 className="panel-title">Penerjemahan</h2>
+                <p className="panel-sub">{terjemahanAktif.length} aktif · {terjemahanSelesai.length} selesai</p>
+              </div>
+            </div>
+            <Link to="/dashboard/mahasiswa/terjemahan" className="chip-btn">Semua <Icon name="arrowRight" size={14} /></Link>
+          </header>
+          {loading ? (
+            <p className="panel-note">Memuat pesanan terjemahan...</p>
+          ) : terjemahanNonBatal.length ? (
+            <ul className="todo-list">
+              {terjemahanNonBatal.slice(0, 4).map((o) => {
+                const st = STATUS_PESANAN[o.status] ?? { label: o.status, badge: 'badge-muted' };
+                const bahasa = [o.tarif_penerjemahan?.bahasa_asal, o.tarif_penerjemahan?.bahasa_tujuan].filter(Boolean).join(' → ');
+                return (
+                  <li key={o.id_pesanan}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <strong>
+                          <Link to="/dashboard/mahasiswa/terjemahan">
+                            {o.tarif_penerjemahan?.jenis_dokumen || `Pesanan #${o.id_pesanan}`}
+                          </Link>
+                        </strong>
+                        <span className={`badge ${st.badge}`}>{st.label}</span>
+                      </div>
+                      <span>
+                        {bahasa || 'Terjemahan dokumen'}
+                        {o.job_order?.tenggat ? ` · tenggat ${formatTanggal(o.job_order.tenggat, { day: 'numeric', month: 'short' })}` : ''}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              icon="languages"
+              title="Belum ada pesanan terjemahan"
+              text="Ajukan penerjemahan ijazah, transkrip, abstrak, atau jurnal akademik di sini."
+              action={<Link to="/dashboard/mahasiswa/terjemahan/ajukan" className="btn btn-soft btn-sm">Ajukan terjemahan</Link>}
+            />
+          )}
+        </section>
       </div>
 
-      {/* Panel Riwayat Pendaftaran Lengkap */}
-      <Panel
-        title="Riwayat Pendaftaran Pelatihan"
-        subtitle="Daftar kelas pelatihan yang pernah atau sedang Anda ikuti"
-        icon="history"
-      >
-        {loading ? (
-          <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>Memuat riwayat pendaftaran...</p>
-        ) : pendaftaran.length === 0 ? (
-          <EmptyState
-            icon="history"
-            title="Belum ada riwayat pendaftaran"
-            text="Riwayat kelas pelatihan yang Anda ikuti akan tampil di sini."
-          />
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ borderBottom: '2px solid var(--line)', textAlign: 'left', color: 'var(--muted)' }}>
-                  <th style={{ padding: '10px 12px' }}>Kelas Pelatihan</th>
-                  <th style={{ padding: '10px 12px' }}>Jenis</th>
-                  <th style={{ padding: '10px 12px' }}>Tanggal Daftar</th>
-                  <th style={{ padding: '10px 12px' }}>Skema Pembayaran</th>
-                  <th style={{ padding: '10px 12px' }}>Status Pendaftaran</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right' }}>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendaftaran.map((item) => {
-                  const statusPendaftaran = STATUS_PENDAFTARAN_BADGE[item.status_pendaftaran] || {
-                    label: item.status_pendaftaran,
-                    badge: 'badge-muted',
-                  };
-                  const isCicilan = item.tagihan?.is_cicilan;
+      {/* ---------- Baris 2: Tagihan Lintas Layanan & Pintasan Layanan ---------- */}
+      <div className="dash-grid cols-2" style={{ alignItems: 'stretch' }}>
+        <section className="panel">
+          <header className="panel-head">
+            <div className="panel-title-wrap">
+              <span className="icon-tile"><Icon name="wallet" /></span>
+              <div>
+                <h2 className="panel-title">Tagihan &amp; Pembayaran</h2>
+                <p className="panel-sub">Status tagihan lintas TOEFL, Pelatihan, dan Penerjemahan</p>
+              </div>
+            </div>
+            <Link to="/dashboard/mahasiswa/tagihan" className="chip-btn">Semua <Icon name="arrowRight" size={14} /></Link>
+          </header>
+          {loading ? (
+            <p className="panel-note">Memuat daftar tagihan...</p>
+          ) : tagihanPrioritas.length ? (
+            <ul className="todo-list">
+              {tagihanPrioritas.map((t) => {
+                const st = STATUS_TAGIHAN[t.status] ?? { label: t.status, badge: 'badge-muted' };
+                const perluBayar = ['menunggu_pembayaran', 'sebagian'].includes(t.status) && Number(t.harus_dibayar) > 0;
+                return (
+                  <li key={t.id_tagihan} style={{ alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{t.layanan?.judul || t.kode_tagihan}</strong>
+                        <span className="badge badge-muted">{LABEL_LAYANAN[t.jenis_layanan] ?? t.jenis_layanan}</span>
+                        <span className={`badge ${st.badge}`}>{st.label}</span>
+                      </div>
+                      <span>
+                        {t.kode_tagihan} · {formatRupiah(perluBayar ? t.harus_dibayar : t.total_tagihan)}
+                      </span>
+                    </div>
+                    <Link to="/dashboard/mahasiswa/tagihan" className={`btn btn-sm ${perluBayar ? 'btn-primary' : 'btn-soft'}`}>
+                      {perluBayar ? 'Bayar' : 'Detail'}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState icon="wallet" title="Belum ada tagihan" text="Tagihan dari pendaftaran TOEFL, pelatihan, atau penerjemahan akan tampil di sini." />
+          )}
+        </section>
 
-                  return (
-                    <tr key={item.id_pendaftaran} style={{ borderBottom: '1px solid var(--line)' }}>
-                      <td style={{ padding: '12px' }}>
-                        <strong style={{ color: 'var(--brand-900)' }}>{item.kelas.nama_kelas}</strong>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                          {item.kelas.jumlah_pertemuan} Pertemuan
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px' }}>
-                        <span className="badge badge-accent" style={{ fontSize: '0.72rem' }}>
-                          {JENIS_PELATIHAN[item.kelas.jenis_pelatihan] || item.kelas.jenis_pelatihan}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px', color: 'var(--muted)' }}>
-                        {formatTanggal(item.tanggal_daftar)}
-                      </td>
-                      <td style={{ padding: '12px' }}>
-                        <span>{isCicilan ? 'Cicilan (Maks. 3x)' : 'Bayar Lunas (1x)'}</span>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--brand-800)', fontWeight: 600 }}>
-                          {formatRupiah(item.tagihan?.total_tagihan || item.kelas.tarif)}
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px' }}>
-                        <span className={`badge ${statusPendaftaran.badge}`} style={{ fontSize: '0.74rem' }}>
-                          {statusPendaftaran.label}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px', textAlign: 'right' }}>
-                        <Link
-                          to="/dashboard/mahasiswa/tagihan"
-                          className="btn btn-outline"
-                          style={{ fontSize: '0.78rem', padding: '4px 10px', textDecoration: 'none' }}
-                        >
-                          Detail & Bayar
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <section className="panel">
+          <header className="panel-head">
+            <div className="panel-title-wrap">
+              <span className="icon-tile icon-tile-accent"><Icon name="grid" /></span>
+              <div>
+                <h2 className="panel-title">Akses Cepat Layanan</h2>
+                <p className="panel-sub">Pintasan ke seluruh fitur akun peserta</p>
+              </div>
+            </div>
+          </header>
+          <div className="quick-actions">
+            {QUICK_ACTIONS.map((a) => (
+              <Link key={a.title} to={a.path} className="quick-action" style={{ textDecoration: 'none' }}>
+                <span className="icon-tile"><Icon name={a.icon} /></span>
+                <span style={{ flex: 1 }}>
+                  <strong>{a.title}</strong>
+                  <small>{a.text}</small>
+                </span>
+                <Icon name="arrowRight" size={16} />
+              </Link>
+            ))}
           </div>
-        )}
-      </Panel>
+        </section>
+      </div>
     </>
   );
 }

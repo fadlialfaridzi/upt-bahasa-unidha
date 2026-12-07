@@ -190,7 +190,7 @@ function DaftarPelatihanModal({ kelas, onClose, onSuccess }) {
           <div>
             <strong>Instruksi Pembayaran:</strong>
             <p style={{ margin: '2px 0 0' }}>
-              Setelah pendaftaran dibuat, silakan lakukan pembayaran tunai/transfer ke rekening Bank UPT Bahasa UNIDHA, lalu unggah struk bukti bayar di sistem untuk divalidasi admin.
+              Setelah pendaftaran dibuat, silakan lakukan pembayaran langsung di loket Dharma Andalas Laboratory (DAL) Bank (tidak menerima transfer bank maupun QRIS), lalu unggah struk bukti bayar di sistem untuk divalidasi admin.
             </p>
           </div>
         </div>

@@ -6,10 +6,9 @@ import { ChartCard, ColumnChart, MeterBar, SegmentedBar } from '../../components
 import Icon from '../../components/ui/Icon.jsx';
 
 const STATUS_SESI_LIST = [
-  { key: 'terbuka', label: 'Terbuka', badge: 'badge-success', color: '#008570', ink: '#ffffff' },
-  { key: 'menunggu_override', label: 'Menunggu Override', badge: 'badge-warning', color: '#d9b400', ink: '#1a2b28' },
-  { key: 'ujian_dibuka', label: 'Ujian Dibuka', badge: 'badge-accent', color: '#cf5f25', ink: '#ffffff' },
-  { key: 'dijadwalkan', label: 'Dijadwalkan', badge: 'badge-muted', color: '#2b524b', ink: '#ffffff' },
+  { key: 'terbuka', label: 'Pendaftaran dibuka', badge: 'badge-success', color: '#008570', ink: '#ffffff' },
+  { key: 'menunggu_override', label: 'Menunggu persetujuan', badge: 'badge-warning', color: '#d9b400', ink: '#1a2b28' },
+  { key: 'dijadwalkan', label: 'Terjadwal', badge: 'badge-muted', color: '#2b524b', ink: '#ffffff' },
   { key: 'selesai', label: 'Selesai', badge: 'badge-muted', color: '#687975', ink: '#ffffff' },
   { key: 'dibatalkan', label: 'Dibatalkan', badge: 'badge-danger', color: '#c94040', ink: '#ffffff' },
 ];

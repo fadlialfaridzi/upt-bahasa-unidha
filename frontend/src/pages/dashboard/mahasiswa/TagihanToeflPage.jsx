@@ -158,7 +158,7 @@ function TagihanToeflPage() {
       <PageHeader
         eyebrow="Peserta / TOEFL"
         title="Slip Tagihan & Bukti Bayar"
-        subtitle="Unduh slip, bayar melalui teller Bank Nagari, lalu unggah bukti transfer untuk diverifikasi."
+        subtitle="Unduh slip, lakukan pembayaran langsung di Dharma Andalas Laboratory (DAL) Bank (tanpa transfer/QRIS), lalu unggah bukti pembayaran untuk diverifikasi."
       />
 
       {loading ? (
@@ -309,7 +309,7 @@ function TagihanToeflPage() {
               ) : (
                 <Icon name={file?.type === 'application/pdf' ? 'file' : 'upload'} size={22} />
               )}
-              <strong>{file ? file.name : 'Pilih bukti transfer'}</strong>
+              <strong>{file ? file.name : 'Pilih bukti pembayaran DAL Bank'}</strong>
               {file && <span className="proof-ready"><Icon name="checkCircle" size={14} /> Siap dikirim</span>}
               <small>{file ? `${(file.size / 1024).toFixed(0)} KB · ` : ''}JPG, PNG, WebP, atau PDF · Maks. 5 MB</small>
             </label>

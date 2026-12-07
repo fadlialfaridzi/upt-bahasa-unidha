@@ -4,7 +4,10 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import Icon from '../../../components/ui/Icon.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
+import { slugifyFile, unduhPdf } from '../../../utils/exportLaporan.js';
+import { getFotoProfilUrl } from '../../../utils/profil.js';
 import {
   TOEFL_RAW_LIMITS,
   hitungSkorToeflDariRaw,
@@ -23,10 +26,8 @@ const STATUS_SESI = {
 
 const STATUS_KEHADIRAN = {
   hadir: { label: 'Hadir', badge: 'badge-success' },
-  izin: { label: 'Izin', badge: 'badge-warning' },
-  sakit: { label: 'Sakit', badge: 'badge-accent' },
-  alpha: { label: 'Alpa', badge: 'badge-danger' },
-  alpa: { label: 'Alpa', badge: 'badge-danger' },
+  alpha: { label: 'Alpha', badge: 'badge-danger' },
+  alpa: { label: 'Alpha', badge: 'badge-danger' },
 };
 
 const FILTER_TABS = [
@@ -40,6 +41,7 @@ const FILTER_TABS = [
 
 const toStr = (v) => (v === null || v === undefined ? '' : String(v));
 const formatAngka = (n) => (n === null || n === undefined ? '—' : String(n).replace('.', ','));
+const initialsOf = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
 const formatTanggal = (value) => {
   if (!value) return 'Belum ditentukan';
@@ -189,9 +191,12 @@ function ToeflNilaiSesiPage() {
   const [draft, setDraft] = useState({});
   const [cari, setCari] = useState('');
   const [filterTab, setFilterTab] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [unduhPdfBusy, setUnduhPdfBusy] = useState(false);
 
   const inisialisasiDraft = useCallback((pesertaList) => {
     const awal = {};
@@ -223,6 +228,10 @@ function ToeflNilaiSesiPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [cari, filterTab]);
 
   const evaluasiPerPeserta = useMemo(() => {
     const map = new Map();
@@ -316,6 +325,61 @@ function ToeflNilaiSesiPage() {
     });
   }, [detail, cari, filterTab, evaluasiPerPeserta]);
 
+  const pesertaHalaman = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return pesertaTampil.slice(start, start + pageSize);
+  }, [pesertaTampil, page, pageSize]);
+
+  const unduhRekapPdf = async () => {
+    if (!detail?.sesi) return;
+    if (berubahList.length > 0) {
+      toast.info('Simpan perubahan nilai terlebih dahulu agar laporan PDF menampilkan data terbaru.');
+      return;
+    }
+    setUnduhPdfBusy(true);
+    try {
+      const s = detail.sesi;
+      await unduhPdf({
+        filename: `rekap-nilai-toefl-${slugifyFile(s.nama_sesi || 'sesi-toefl')}.pdf`,
+        title: `Rekap Nilai TOEFL — ${s.nama_sesi}`,
+        metaLeft: [
+          ['Tanggal Ujian', formatTanggal(s.tanggal)],
+          ['Waktu & Ruang', `${formatJam(s.jam_mulai)}–${formatJam(s.jam_selesai)} WIB · ${s.ruang || 'Belum ditentukan'}`],
+          ['Status Sesi', STATUS_SESI[s.status]?.label || s.status],
+        ],
+        metaRight: [
+          ['Hadir / Total', `${ringkasanLive.total_hadir} / ${ringkasanLive.total_peserta} peserta`],
+          ['Sudah Dinilai', `${ringkasanLive.sudah_dinilai} peserta`],
+          ['Rata-rata / Tertinggi', `${formatAngka(ringkasanLive.rerata_total)} / ${formatAngka(ringkasanLive.nilai_tertinggi)}`],
+        ],
+        headers: ['No', 'Nama Peserta', 'NIM / ID', 'Kehadiran', 'Listening', 'Structure', 'Reading', 'Final Score'],
+        rows: (detail.peserta || []).map((p, idx) => {
+          const hadirLabel = p.status_kehadiran ? (STATUS_KEHADIRAN[p.status_kehadiran]?.label || p.status_kehadiran) : 'Belum tercatat';
+          return [
+            idx + 1,
+            p.nama_lengkap || '—',
+            p.nim || `ID #${p.id_pendaftaran}`,
+            hadirLabel,
+            p.raw_listening != null ? `${p.raw_listening} (${formatAngka(p.nilai_listening)})` : '—',
+            p.raw_structure != null ? `${p.raw_structure} (${formatAngka(p.nilai_structure)})` : '—',
+            p.raw_reading != null ? `${p.raw_reading} (${formatAngka(p.nilai_reading)})` : '—',
+            formatAngka(p.skor_toefl),
+          ];
+        }),
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 10 },
+          3: { cellWidth: 24 },
+          7: { halign: 'right', fontStyle: 'bold', cellWidth: 24 },
+        },
+        landscape: true,
+      });
+    } catch {
+      toast.error('Gagal mengunduh laporan rekap nilai PDF');
+    } finally {
+      setUnduhPdfBusy(false);
+    }
+  };
+
   const updateField = (p, field, value) => {
     if (!p.bisa_dinilai || saving) return;
     setDraft((prev) => {
@@ -329,18 +393,6 @@ function ToeflNilaiSesiPage() {
         [p.id_pendaftaran]: { ...cur, [field]: value },
       };
     });
-  };
-
-  const kosongkanBaris = (p) => {
-    if (!p.bisa_dinilai || saving) return;
-    setDraft((prev) => ({
-      ...prev,
-      [p.id_pendaftaran]: {
-        raw_listening: '',
-        raw_structure: '',
-        raw_reading: '',
-      },
-    }));
   };
 
   const handleResetPerubahan = () => {
@@ -416,8 +468,8 @@ function ToeflNilaiSesiPage() {
   const statusSesiMeta = STATUS_SESI[sesi.status] || { label: sesi.status, badge: 'badge-muted' };
 
   return (
-    <>
-      <Link to={`${basePath}/nilai`} className="back-link dash-back">
+    <div style={{ paddingBottom: 72 }}>
+      <Link to={`${basePath}/nilai`} className="back-link" style={{ marginBottom: 10 }}>
         <Icon name="arrowLeft" size={16} /> Kembali ke Daftar Nilai TOEFL
       </Link>
 
@@ -437,41 +489,54 @@ function ToeflNilaiSesiPage() {
                 <Icon name="qr" size={15} /> Absensi Sesi
               </Link>
             )}
-            <button type="button" className="btn btn-soft btn-sm" onClick={load} disabled={loading || saving}>
-              <Icon name="refresh" size={15} /> Muat ulang
-            </button>
+            {(detail.peserta || []).length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={unduhRekapPdf}
+                disabled={unduhPdfBusy || saving}
+              >
+                <Icon name="download" size={15} /> {unduhPdfBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap (PDF)'}
+              </button>
+            )}
           </div>
         }
       />
 
       {/* Ringkasan Statistik Final Score Sesi (Hanya Peserta Hadir) */}
       <div
-        className="summary-row"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 12, marginBottom: 16 }}
+        className="nilai-stat-strip"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', marginBottom: 18 }}
       >
-        <div className="summary-item">
+        <div className="nilai-stat-box is-brand">
+          <span>Hadir</span>
           <strong>{ringkasanLive.total_hadir}</strong>
-          <span>Hadir (dari {ringkasanLive.total_peserta})</span>
+          <small>dari {ringkasanLive.total_peserta} terverifikasi</small>
         </div>
-        <div className="summary-item">
-          <strong>{ringkasanLive.sudah_dinilai}</strong>
+        <div className="nilai-stat-box is-success">
           <span>Sudah dinilai</span>
+          <strong>{ringkasanLive.sudah_dinilai}</strong>
+          <small>peserta hadir</small>
         </div>
-        <div className="summary-item">
-          <strong>{ringkasanLive.belum_dinilai}</strong>
+        <div className="nilai-stat-box">
           <span>Belum dinilai</span>
+          <strong>{ringkasanLive.belum_dinilai}</strong>
+          <small>menunggu input</small>
         </div>
-        <div className="summary-item">
+        <div className="nilai-stat-box">
+          <span>Rata-rata skor</span>
           <strong>{formatAngka(ringkasanLive.rerata_total)}</strong>
-          <span>Rata-rata Final Score</span>
+          <small>Final Score</small>
         </div>
-        <div className="summary-item">
+        <div className="nilai-stat-box">
+          <span>Skor tertinggi</span>
           <strong>{formatAngka(ringkasanLive.nilai_tertinggi)}</strong>
-          <span>Final Score tertinggi</span>
+          <small>Final Score</small>
         </div>
-        <div className="summary-item">
+        <div className="nilai-stat-box">
+          <span>Skor terendah</span>
           <strong>{formatAngka(ringkasanLive.nilai_terendah)}</strong>
-          <span>Final Score terendah</span>
+          <small>Final Score</small>
         </div>
       </div>
 
@@ -505,12 +570,12 @@ function ToeflNilaiSesiPage() {
         </div>
       )}
 
-      <section className="panel" style={{ padding: '20px' }}>
-        <header className="panel-head" style={{ marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+      <section className="panel">
+        <header className="panel-head">
           <div>
             <h2 className="panel-title">Input Raw Score &amp; Konversi Nilai TOEFL</h2>
             <p className="panel-sub">
-              Masukkan <strong>Raw Score</strong> (jumlah jawaban benar): Listening ({TOEFL_RAW_LIMITS.listening.min}–{TOEFL_RAW_LIMITS.listening.max}), Structure ({TOEFL_RAW_LIMITS.structure.min}–{TOEFL_RAW_LIMITS.structure.max}), Reading ({TOEFL_RAW_LIMITS.reading.min}–{TOEFL_RAW_LIMITS.reading.max}). Converted Score &amp; Final Score dihitung otomatis dari tabel resmi UPT Bahasa.
+              Masukkan <strong>Raw Score</strong>: Listening ({TOEFL_RAW_LIMITS.listening.min}–{TOEFL_RAW_LIMITS.listening.max}), Structure ({TOEFL_RAW_LIMITS.structure.min}–{TOEFL_RAW_LIMITS.structure.max}), Reading ({TOEFL_RAW_LIMITS.reading.min}–{TOEFL_RAW_LIMITS.reading.max}). Converted &amp; Final Score dihitung otomatis.
             </p>
           </div>
           <span className="badge badge-muted">
@@ -520,10 +585,11 @@ function ToeflNilaiSesiPage() {
 
         <form onSubmit={handleSimpan} className="panel-body">
           {/* Toolbar Pencarian & Filter */}
-          <div className="toolbar" style={{ marginBottom: 12 }}>
-            <div className="input-wrap toolbar-search">
-              <Icon name="search" size={18} className="input-icon" />
+          <div className="presensi-filter-bar" style={{ marginBottom: 14 }}>
+            <div className="input-wrap">
+              <Icon name="search" size={16} className="input-icon" />
               <input
+                type="search"
                 className="input"
                 placeholder="Cari nama atau NIM peserta..."
                 value={cari}
@@ -532,20 +598,18 @@ function ToeflNilaiSesiPage() {
               />
             </div>
 
-            <div className="preset-group" role="tablist" aria-label="Filter peserta">
+            <select
+              className="input input-plain select"
+              aria-label="Filter peserta"
+              value={filterTab}
+              onChange={(e) => setFilterTab(e.target.value)}
+            >
               {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={filterTab === tab.key}
-                  className={`preset-btn${filterTab === tab.key ? ' active' : ''}`}
-                  onClick={() => setFilterTab(tab.key)}
-                >
+                <option key={tab.key} value={tab.key}>
                   {tab.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
           {detail.peserta.length === 0 ? (
@@ -558,39 +622,40 @@ function ToeflNilaiSesiPage() {
             <EmptyState
               icon="search"
               title="Tidak ada peserta yang cocok"
-              text="Ubah kata kunci pencarian atau pilih tab filter lain."
+              text="Ubah kata kunci pencarian atau pilih filter lain."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="table presensi-table">
-                <thead>
-                  <tr>
-                    <th>Peserta</th>
-                    <th>Kehadiran</th>
-                    <th style={{ width: 140 }}>
-                      Listening
-                      <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–50</div>
-                    </th>
-                    <th style={{ width: 140 }}>
-                      Structure
-                      <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–40</div>
-                    </th>
-                    <th style={{ width: 140 }}>
-                      Reading
-                      <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–50</div>
-                    </th>
-                    <th className="nowrap" style={{ width: 128 }}>
-                      Final Score
-                      <div className="cell-sub" style={{ fontWeight: 400 }}>(L+S+R) × 10 ÷ 3</div>
-                    </th>
-                    <th>Status Nilai</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pesertaTampil.map((p) => {
-                    const hadirMeta = p.status_kehadiran
-                      ? (STATUS_KEHADIRAN[p.status_kehadiran] || { label: p.status_kehadiran, badge: 'badge-muted' })
-                      : { label: 'Belum tercatat', badge: 'badge-muted' };
+            <>
+              <div className="table-wrap table-wrap-flush-x">
+                <table className="table presensi-table">
+                  <thead>
+                    <tr>
+                      <th>Peserta</th>
+                      <th>Kehadiran</th>
+                      <th style={{ width: 132 }}>
+                        Listening
+                        <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–50</div>
+                      </th>
+                      <th style={{ width: 132 }}>
+                        Structure
+                        <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–40</div>
+                      </th>
+                      <th style={{ width: 132 }}>
+                        Reading
+                        <div className="cell-sub" style={{ fontWeight: 400 }}>Raw 0–50</div>
+                      </th>
+                      <th className="nowrap" style={{ width: 120, textAlign: 'right' }}>
+                        Final Score
+                        <div className="cell-sub" style={{ fontWeight: 400 }}>(L+S+R)×10÷3</div>
+                      </th>
+                      <th style={{ width: 145 }}>Status Nilai</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pesertaHalaman.map((p) => {
+                    const hadirMeta = p.status_kehadiran === 'hadir'
+                      ? STATUS_KEHADIRAN.hadir
+                      : STATUS_KEHADIRAN.alpha;
 
                     const baris = draft[p.id_pendaftaran] || {
                       raw_listening: toStr(p.raw_listening),
@@ -602,25 +667,54 @@ function ToeflNilaiSesiPage() {
                     const convS = p.bisa_dinilai ? ev?.convS : p.nilai_structure;
                     const convR = p.bisa_dinilai ? ev?.convR : p.nilai_reading;
                     const finalPreview = p.bisa_dinilai ? ev?.finalScore : p.skor_toefl;
-                    const adaIsi = Boolean(baris.raw_listening || baris.raw_structure || baris.raw_reading);
 
                     return (
                       <tr key={p.id_pendaftaran} className={ev?.berubah ? 'is-berubah' : ''}>
                         <td>
-                          <p className="cell-title">{p.nama_lengkap || '—'}</p>
-                          <p className="cell-sub">
-                            {[p.nim || `ID #${p.id_pendaftaran}`, p.program_studi].filter(Boolean).join(' · ')}
-                          </p>
-                          {!p.bisa_dinilai && p.alasan_terkunci && (
-                            <p className="cell-sub" style={{ color: p.sertifikat_terbit ? '#b45309' : 'var(--muted)', marginTop: 2 }}>
-                              {p.alasan_terkunci}
-                            </p>
-                          )}
-                          {p.bisa_dinilai && ev && !ev.valid && (
-                            <p className="field-error" style={{ margin: '4px 0 0', fontSize: '0.76rem' }}>
-                              {ev.error}
-                            </p>
-                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            {getFotoProfilUrl(p.foto_profil) ? (
+                              <img
+                                src={getFotoProfilUrl(p.foto_profil)}
+                                alt={p.nama_lengkap || 'Foto peserta'}
+                                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }}
+                              />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  width: 34,
+                                  height: 34,
+                                  borderRadius: '50%',
+                                  background: 'var(--brand-50)',
+                                  color: 'var(--brand-700)',
+                                  fontWeight: 700,
+                                  fontSize: '0.78rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {initialsOf(p.nama_lengkap)}
+                              </span>
+                            )}
+                            <div style={{ minWidth: 0 }}>
+                              <p className="cell-title">{p.nama_lengkap || '—'}</p>
+                              <p className="cell-sub">
+                                {[p.nim || `ID #${p.id_pendaftaran}`, p.program_studi].filter(Boolean).join(' · ')}
+                              </p>
+                              {!p.bisa_dinilai && p.alasan_terkunci && (
+                                <p className="cell-sub" style={{ color: p.sertifikat_terbit ? '#b45309' : 'var(--muted)', marginTop: 2 }}>
+                                  {p.alasan_terkunci}
+                                </p>
+                              )}
+                              {p.bisa_dinilai && ev && !ev.valid && (
+                                <p className="field-error" style={{ margin: '4px 0 0', fontSize: '0.76rem' }}>
+                                  {ev.error}
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </td>
 
                         <td className="nowrap">
@@ -691,92 +785,74 @@ function ToeflNilaiSesiPage() {
                         </td>
 
                         <td className="nowrap">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            {p.sertifikat_terbit ? (
-                              <span
-                                className="badge badge-warning"
-                                title={p.no_sertifikat ? `Sertifikat ${p.no_sertifikat} sudah terbit` : 'Sertifikat telah diterbitkan'}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                              >
-                                <Icon name="lock" size={12} /> Sertifikat terbit
-                              </span>
-                            ) : p.status_kehadiran !== 'hadir' ? (
-                              <span className="badge badge-muted">Tidak hadir</span>
-                            ) : finalPreview !== null ? (
-                              <span className="badge badge-success">Sudah dinilai</span>
-                            ) : (
-                              <span className="badge badge-muted">Belum dinilai</span>
-                            )}
-
-                            {p.bisa_dinilai && adaIsi && (
-                              <button
-                                type="button"
-                                className="icon-action"
-                                title={`Kosongkan nilai ${p.nama_lengkap}`}
-                                aria-label={`Kosongkan nilai ${p.nama_lengkap}`}
-                                onClick={() => kosongkanBaris(p)}
-                                disabled={saving}
-                              >
-                                <Icon name="x" size={14} />
-                              </button>
-                            )}
-                          </div>
+                          {p.sertifikat_terbit ? (
+                            <span
+                              className="badge badge-warning"
+                              title={p.no_sertifikat ? `Sertifikat ${p.no_sertifikat} sudah terbit` : 'Sertifikat telah diterbitkan'}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <Icon name="lock" size={12} /> Sertifikat terbit
+                            </span>
+                          ) : p.status_kehadiran !== 'hadir' ? (
+                            <span className="badge badge-muted">Tidak hadir</span>
+                          ) : finalPreview !== null ? (
+                            <span className="badge badge-success">Sudah dinilai</span>
+                          ) : (
+                            <span className="badge badge-muted">Belum dinilai</span>
+                          )}
                         </td>
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+              <div className="presensi-pagination-wrap">
+                <Pagination
+                  total={pesertaTampil.length}
+                  page={page}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
           )}
 
           {/* Action bar simpan massal */}
           {detail.peserta.length > 0 && sesi.bisa_dinilai && (
-            <div
-              style={{
-                marginTop: 18,
-                paddingTop: 14,
-                borderTop: '1px solid var(--line)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
-              <div style={{ fontSize: '0.84rem', color: errorBarisCount > 0 ? 'var(--danger)' : 'var(--muted)' }}>
-                {errorBarisCount > 0 ? (
-                  <span>Terdapat <strong>{errorBarisCount}</strong> baris Raw Score yang belum valid. Perbaiki sebelum menyimpan.</span>
-                ) : berubahList.length > 0 ? (
-                  <span><strong>{berubahList.length}</strong> peserta memiliki perubahan nilai yang belum disimpan.</span>
-                ) : (
-                  <span>Semua nilai tersimpan. Masukkan Raw Score Listening, Structure, dan Reading lalu klik Simpan Nilai.</span>
-                )}
-              </div>
+            <footer className="presensi-simpan" style={{ marginTop: 14 }}>
+              <span style={{ color: errorBarisCount > 0 ? 'var(--danger)' : undefined }}>
+                {errorBarisCount > 0
+                  ? `Terdapat ${errorBarisCount} baris Raw Score yang belum valid. Perbaiki sebelum menyimpan.`
+                  : berubahList.length > 0
+                    ? `${berubahList.length} peserta memiliki perubahan nilai yang belum disimpan.`
+                    : 'Semua nilai tersimpan. Masukkan Raw Score lalu klik Simpan Nilai.'}
+              </span>
 
               <div className="action-group">
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className="btn btn-outline btn-sm"
                   onClick={handleResetPerubahan}
                   disabled={saving || berubahList.length === 0}
                 >
-                  <Icon name="refresh" size={15} /> Reset perubahan
+                  Batalkan
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn btn-primary btn-sm"
                   disabled={saving || berubahList.length === 0 || errorBarisCount > 0}
                 >
-                  <Icon name="check" size={16} />
+                  <Icon name="check" size={15} />
                   {saving ? 'Menyimpan...' : `Simpan Nilai${berubahList.length > 0 ? ` (${berubahList.length})` : ''}`}
                 </button>
               </div>
-            </div>
+            </footer>
           )}
         </form>
       </section>
-    </>
+    </div>
   );
 }
 

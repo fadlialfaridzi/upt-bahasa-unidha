@@ -3,18 +3,18 @@ import {
   getAllJadwal, getJadwalById, daftarTes, getMyPendaftaran,
   getMyPengajuanPindahJadwalToefl, ajukanPindahJadwalToefl,
   getPengajuanPindahJadwalToeflAdmin, putusanPengajuanPindahJadwalToefl,
-  getPesertaRelokasiToeflAdmin, relokasiPesertaToeflAdmin,
+  getPesertaRelokasiToeflAdmin, relokasiPesertaToeflAdmin, getRiwayatRelokasiToeflAdmin,
   getTagihanToeflPeserta,
   uploadBuktiToefl, updateStatusPendaftaran,
   getBuktiToefl,
-  getAllSesi, getSesiById, createSesi, updateSesi, rilisSesi, deleteSesi,
+  getAllSesi, getSesiById, createSesi, updateSesi, rilisSesi, deleteSesi, getDaftarPengawasToefl,
   getKuotaToefl, updateKuotaSesi, getPendaftarSesi, getRiwayatPembayaranToefl,
   getBuktiRiwayatPembayaranToefl, rilisSesiDariKuota,
   ajukanOverrideToefl, getDaftarOverrideToefl, putusanOverrideToefl,
 } from '../controllers/toefl.controller.js';
 import {
-  getAbsensiSesiToefl, bukaAbsensiToefl, tutupAbsensiToefl,
-  updateKehadiranManualToefl, getAbsensiToeflSaya, scanAbsensiToefl,
+  listSesiAbsensiToefl, getAbsensiSesiToefl, bukaAbsensiToefl, tutupAbsensiToefl,
+  updateKehadiranManualToefl, simpanKehadiranMassalToefl, getAbsensiToeflSaya, scanAbsensiToefl,
 } from '../controllers/toefl-absensi.controller.js';
 import {
   listSesiNilaiToefl, getNilaiSesiToefl, simpanNilaiSesiToefl,
@@ -44,14 +44,17 @@ router.get('/pindah-jadwal/admin', authenticate, authorizeAdmin, getPengajuanPin
 router.patch('/pindah-jadwal/admin/:id/putusan', authenticate, authorizeAdmin, putusanPengajuanPindahJadwalToefl);
 router.get('/sesi/:id/relokasi', authenticate, authorizeAdmin, getPesertaRelokasiToeflAdmin);
 router.post('/sesi/:id/relokasi', authenticate, authorizeAdmin, relokasiPesertaToeflAdmin);
+router.get('/relokasi/riwayat', authenticate, authorizeAdmin, getRiwayatRelokasiToeflAdmin);
 router.get('/tagihan', authenticate, getTagihanToeflPeserta);
 router.post('/pembayaran/upload', authenticate, uploadBukti.single('bukti'), uploadBuktiToefl);
 router.get('/pendaftaran/:id/bukti', authenticate, getBuktiToefl);
 router.get('/absensi/saya', authenticate, getAbsensiToeflSaya);
 router.post('/absensi/scan', authenticate, scanAbsensiToefl);
 
+// Super Admin only - parameter tarif & kuota TOEFL
+router.put('/tarif', authenticate, authorizeSuperAdmin, updateTarif);
+
 // Admin only
-router.put('/tarif', authenticate, authorizeAdmin, updateTarif);
 router.patch('/pendaftaran/:id/status', authenticate, authorizeAdmin, updateStatusPendaftaran);
 router.get('/kuota', authenticate, authorizeAdmin, getKuotaToefl);
 router.put('/sesi/:id/kuota', authenticate, authorizeAdmin, updateKuotaSesi);
@@ -68,15 +71,18 @@ router.get('/override', authenticate, authorizeSuperAdmin, getDaftarOverrideToef
 router.patch('/override/:id/putusan', authenticate, authorizeSuperAdmin, putusanOverrideToefl);
 
 // Admin only - kelola sesi
+router.get('/pengawas', authenticate, authorizeAdmin, getDaftarPengawasToefl);
 router.get('/sesi', authenticate, authorizeAdmin, getAllSesi);
 router.get('/sesi/:id', authenticate, authorizeAdmin, getSesiById);
 router.post('/sesi', authenticate, authorizeAdmin, createSesi);
 router.put('/sesi/:id', authenticate, authorizeAdmin, updateSesi);
 router.post('/sesi/:id/rilis', authenticate, authorizeAdmin, rilisSesi);
-router.get('/sesi/:id/absensi', authenticate, authorizeAdmin, getAbsensiSesiToefl);
-router.post('/sesi/:id/absensi/buka', authenticate, authorizeAdmin, bukaAbsensiToefl);
-router.post('/sesi/:id/absensi/tutup', authenticate, authorizeAdmin, tutupAbsensiToefl);
-router.patch('/sesi/:id/absensi/:idPendaftaran', authenticate, authorizeAdmin, updateKehadiranManualToefl);
+router.get('/absensi/sesi', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), listSesiAbsensiToefl);
+router.get('/sesi/:id/absensi', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), getAbsensiSesiToefl);
+router.put('/sesi/:id/absensi', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), simpanKehadiranMassalToefl);
+router.post('/sesi/:id/absensi/buka', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), bukaAbsensiToefl);
+router.post('/sesi/:id/absensi/tutup', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), tutupAbsensiToefl);
+router.patch('/sesi/:id/absensi/:idPendaftaran', authenticate, authorizeRole('staf_upt', 'pengajar', 'super_admin'), updateKehadiranManualToefl);
 router.delete('/sesi/:id', authenticate, authorizeAdmin, deleteSesi);
 
 // Admin UPT, Dosen, & Super Admin - input dan pengelolaan nilai TOEFL (Issue #122)

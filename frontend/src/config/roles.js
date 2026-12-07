@@ -43,8 +43,9 @@ export const DASHBOARDS = {
           { label: 'Monitoring Penerjemahan', icon: 'languages', path: '/dashboard/super-admin/monitoring-terjemahan' },
         ],
       },
-      { label: 'Parameter sistem', icon: 'sliders' },
+      { label: 'Parameter sistem', icon: 'sliders', path: '/dashboard/super-admin/parameter' },
       { label: 'Dokumen SOP', icon: 'file' },
+      { label: 'Info akun', icon: 'user', path: '/dashboard/super-admin/akun' },
     ],
   },
   admin: {
@@ -84,6 +85,7 @@ export const DASHBOARDS = {
       { label: 'Tagihan & pembayaran', icon: 'wallet', path: '/dashboard/admin/pembayaran' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/admin/sertifikat' },
       { label: 'Analitik', icon: 'chart', path: '/dashboard/admin/analitik' },
+      { label: 'Info akun', icon: 'user', path: '/dashboard/admin/akun' },
     ],
   },
   dosen: {
@@ -106,6 +108,7 @@ export const DASHBOARDS = {
         label: 'TOEFL',
         icon: 'graduation',
         children: [
+          { label: 'Absensi TOEFL', icon: 'qr', path: '/dashboard/dosen/toefl/absensi' },
           { label: 'Nilai TOEFL', icon: 'clipboard', path: '/dashboard/dosen/toefl/nilai' },
         ],
       },
@@ -117,6 +120,7 @@ export const DASHBOARDS = {
           { label: 'Job order terjemahan', icon: 'languages', path: '/dashboard/dosen/penerjemahan' },
         ],
       },
+      { label: 'Info akun', icon: 'user', path: '/dashboard/dosen/akun' },
     ],
   },
   mahasiswa: {
@@ -154,6 +158,7 @@ export const DASHBOARDS = {
       },
       { label: 'Tagihan', icon: 'wallet', path: '/dashboard/mahasiswa/tagihan' },
       { label: 'Sertifikat', icon: 'award', path: '/dashboard/mahasiswa/sertifikat' },
+      { label: 'Info akun', icon: 'user', path: '/dashboard/mahasiswa/akun' },
       { label: 'Presensi & Absensi', icon: 'qr', path: '/dashboard/mahasiswa/presensi', highlight: true },
     ],
   },

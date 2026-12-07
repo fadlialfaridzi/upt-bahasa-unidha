@@ -152,12 +152,26 @@ export default function RelokasiPesertaToeflModal({ sesi, onClose, onRelocated }
           text="Sesi ini tidak memiliki peserta aktif yang dapat direlokasi."
         />
       ) : (
-        <form id="relokasi-toefl-form" className="toefl-relokasi-form" onSubmit={handleSubmit}>
-          <div className="notice" role="note" style={{ marginBottom: 0 }}>
-            <Icon name="alert" size={18} />
-            <p>
-              Relokasi dilakukan langsung oleh admin. Tagihan peserta tidak berubah.
-              Peserta yang sudah presensi atau masih memiliki pengajuan pindah jadwal menunggu keputusan tidak dapat dipindahkan dari sini.
+        <form id="relokasi-toefl-form" className="toefl-relokasi-form" onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
+          <div
+            role="note"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: '#fef9e7',
+              border: '1px solid #f0dc96',
+              color: '#715308',
+              fontSize: '0.84rem',
+              lineHeight: 1.45,
+            }}
+          >
+            <Icon name="alert" size={17} />
+            <p style={{ margin: 0 }}>
+              Relokasi dilakukan langsung oleh admin dan <strong>tagihan peserta tidak berubah</strong>.
+              Peserta yang sudah presensi atau masih memiliki pengajuan pindah jadwal menunggu keputusan tidak dapat dipindahkan.
             </p>
           </div>
 
@@ -201,7 +215,7 @@ export default function RelokasiPesertaToeflModal({ sesi, onClose, onRelocated }
           </div>
 
           <div>
-            <div className="toefl-relokasi-list-head">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span className="field-label" style={{ margin: 0 }}>
                 Peserta dipilih ({dipilih.length} / {semuaBisaDipilih.length} dapat dipindahkan)
               </span>
@@ -217,40 +231,85 @@ export default function RelokasiPesertaToeflModal({ sesi, onClose, onRelocated }
                 </button>
               )}
             </div>
-            <ul className="hapus-list toefl-relokasi-list">
-              {data.peserta.map((peserta) => {
+            <ul
+              style={{
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+                border: '1px solid var(--line)',
+                borderRadius: 10,
+                maxHeight: 240,
+                overflowY: 'auto',
+                background: '#fff',
+              }}
+            >
+              {data.peserta.map((peserta, idx) => {
                 const status = STATUS_PENDAFTARAN[peserta.status] || { label: peserta.status, badge: 'badge-muted' };
+                const checked = dipilih.includes(peserta.id_pendaftaran);
+                const terkunci = !peserta.dapat_direlokasi;
                 return (
-                  <li key={peserta.id_pendaftaran}>
-                    <label className="toefl-relokasi-participant">
+                  <li
+                    key={peserta.id_pendaftaran}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: '12px 14px',
+                      borderBottom: idx === data.peserta.length - 1 ? 0 : '1px solid var(--line)',
+                      background: checked ? '#f2f8f6' : terkunci ? '#fafbfa' : '#fff',
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 12,
+                        flex: 1,
+                        cursor: terkunci ? 'not-allowed' : 'pointer',
+                        margin: 0,
+                      }}
+                    >
                       <input
                         type="checkbox"
-                        checked={dipilih.includes(peserta.id_pendaftaran)}
-                        disabled={!peserta.dapat_direlokasi || saving}
+                        style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }}
+                        checked={checked}
+                        disabled={terkunci || saving}
                         onChange={() => togglePilih(peserta.id_pendaftaran)}
                       />
-                      <span className="toefl-relokasi-participant-info">
-                        <strong>{peserta.nama_lengkap}</strong>
+                      <span style={{ display: 'grid', gap: 2 }}>
+                        <strong style={{ fontSize: '0.9rem', color: terkunci ? 'var(--muted)' : 'var(--ink)' }}>
+                          {peserta.nama_lengkap}
+                        </strong>
                         <span className="cell-sub">
                           {[peserta.nim, peserta.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
                           {peserta.tagihan ? ` · ${peserta.tagihan.kode_tagihan}` : ''}
                         </span>
                         {peserta.alasan_tidak_dapat_direlokasi && (
-                          <span className="field-hint">{peserta.alasan_tidak_dapat_direlokasi}</span>
+                          <span style={{ fontSize: '0.78rem', color: '#b45309', marginTop: 2 }}>
+                            {peserta.alasan_tidak_dapat_direlokasi}
+                          </span>
                         )}
                       </span>
                     </label>
-                    <span className={`badge ${status.badge}`}>{status.label}</span>
+                    <span className={`badge ${status.badge}`} style={{ flexShrink: 0 }}>{status.label}</span>
                   </li>
                 );
               })}
             </ul>
           </div>
 
-          <label className="field">
-            <span className="field-label">Alasan relokasi</span>
+          <div className="field">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <label className="field-label" htmlFor="relokasi-alasan" style={{ margin: 0 }}>Alasan relokasi</label>
+              <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                {alasan.trim().length}/500 karakter (minimal 5)
+              </span>
+            </div>
             <textarea
+              id="relokasi-alasan"
               className="input input-plain"
+              style={{ fontFamily: 'inherit', minHeight: 92, resize: 'vertical', lineHeight: 1.5 }}
               value={alasan}
               onChange={(event) => setAlasan(event.target.value)}
               minLength={5}
@@ -258,10 +317,9 @@ export default function RelokasiPesertaToeflModal({ sesi, onClose, onRelocated }
               rows={3}
               required
               disabled={saving}
-              placeholder="Contoh: penyesuaian jadwal ujian."
+              placeholder="Contoh: penyesuaian jadwal ujian karena ruang digunakan."
             />
-            <span className="field-hint">{alasan.trim().length}/500 karakter (minimal 5)</span>
-          </label>
+          </div>
         </form>
       )}
     </Modal>

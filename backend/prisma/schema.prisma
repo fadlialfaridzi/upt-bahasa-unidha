@@ -190,6 +190,7 @@ model pengguna {
   tempat_lahir   String?        @db.VarChar(50)
   tanggal_lahir  DateTime?      @db.Date
   jenis_kelamin  jenis_kelamin?
+  foto_profil    String?        @db.VarChar(255)
   tipe_pengguna  tipe_pengguna  @default(mahasiswa)
   status_aktif   Boolean        @default(true)
   created_at     DateTime       @default(now())
@@ -211,6 +212,7 @@ model pengguna {
   override_diajukan     override_kuota[]        @relation("override_pengaju")
   override_diputuskan   override_kuota[]        @relation("override_penyetuju")
   pindah_jadwal_diputuskan pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_penyetuju")
+  sesi_toefl_diawasi    sesi_toefl[]            @relation("sesi_toefl_pengawas")
 
   @@index([id_role])
 }
@@ -274,6 +276,7 @@ model sesi_toefl {
   jam_mulai            DateTime?                  @db.Time(0)
   jam_selesai          DateTime?                  @db.Time(0)
   ruang                String?                    @db.VarChar(50)
+  id_pengawas          Int?
   kuota_min            Int                        @default(8) @db.SmallInt
   kuota_maks           Int                        @default(10) @db.SmallInt
   status               status_sesi_toefl          @default(terbuka)
@@ -283,10 +286,13 @@ model sesi_toefl {
   waktu_buka_presensi  DateTime?
   waktu_tutup_presensi DateTime?
 
+  pengawas          pengguna?           @relation("sesi_toefl_pengawas", fields: [id_pengawas], references: [id_pengguna])
   pendaftaran_toefl pendaftaran_toefl[]
   override_kuota    override_kuota[]
   pengajuan_pindah_jadwal_asal   pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_sesi_asal")
   pengajuan_pindah_jadwal_tujuan pengajuan_pindah_jadwal_toefl[] @relation("pindah_jadwal_sesi_tujuan")
+
+  @@index([id_pengawas])
 }
 
 // Satu pendaftaran = satu nilai akhir (skor_toefl) dan maksimal satu sertifikat.

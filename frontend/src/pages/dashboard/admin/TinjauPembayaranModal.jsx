@@ -233,7 +233,7 @@ function TinjauPembayaranModal({ pembayaran: p, onClose, onDone }) {
                 maxLength={200}
                 value={catatan}
                 onChange={(e) => { setCatatan(e.target.value); setError(''); }}
-                placeholder="Contoh: Nominal transfer tidak sesuai / bukti tidak terbaca"
+                placeholder="Contoh: Nominal setoran tidak sesuai / bukti tidak terbaca"
                 autoFocus
               />
               {error ? <span className="field-error">{error}</span> : <span className="field-hint">Alasan dikirim ke peserta sebagai notifikasi.</span>}

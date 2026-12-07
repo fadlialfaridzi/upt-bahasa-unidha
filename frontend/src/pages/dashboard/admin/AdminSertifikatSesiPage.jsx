@@ -4,12 +4,13 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
+import { getFotoProfilUrl } from '../../../utils/profil.js';
 
 const STATUS_SESI = {
   terbuka: { label: 'Pendaftaran dibuka', badge: 'badge-muted' },
-  menunggu_override: { label: 'Menunggu override', badge: 'badge-warning' },
-  ujian_dibuka: { label: 'Ujian dibuka', badge: 'badge-accent' },
+  menunggu_override: { label: 'Menunggu persetujuan', badge: 'badge-warning' },
   dijadwalkan: { label: 'Terjadwal', badge: 'badge-accent' },
   selesai: { label: 'Selesai', badge: 'badge-success' },
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },
@@ -23,11 +24,11 @@ const STATUS_PENDAFTARAN = {
 
 const STATUS_KEHADIRAN = {
   hadir: { label: 'Hadir', badge: 'badge-success' },
-  izin: { label: 'Izin', badge: 'badge-warning' },
-  sakit: { label: 'Sakit', badge: 'badge-accent' },
-  alpha: { label: 'Alpa', badge: 'badge-danger' },
-  alpa: { label: 'Alpa', badge: 'badge-danger' },
+  alpha: { label: 'Alpha', badge: 'badge-danger' },
+  alpa: { label: 'Alpha', badge: 'badge-danger' },
 };
+
+const initialsOf = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
 const FILTER_TABS = [
   { key: 'semua', label: 'Semua' },
@@ -84,29 +85,51 @@ function AdminSertifikatSesiPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [cari, setCari] = useState('');
   const [filterTab, setFilterTab] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [confirmTargets, setConfirmTargets] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [previewState, setPreviewState] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const res = await api.get(`/sertifikat/admin/toefl/sesi/${id}`);
       setDetail(res.data?.data ?? null);
-      setSelectedIds(new Set());
+      if (!silent) setSelectedIds(new Set());
+      setErrorMsg('');
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Gagal memuat detail penerbitan sertifikat sesi TOEFL.');
+      if (!silent) {
+        setErrorMsg(err.response?.data?.message || 'Gagal memuat detail penerbitan sertifikat sesi TOEFL.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [id]);
 
   useEffect(() => {
     load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load({ silent: true });
+    }, 30000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') load({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [load]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [cari, filterTab]);
 
   // Bersihkan object URL PDF saat preview ditutup atau komponen unmount
   useEffect(() => {
@@ -184,7 +207,14 @@ function AdminSertifikatSesiPage() {
     });
   }, [semuaPeserta, cari, filterTab]);
 
-  const eligibleTampil = useMemo(() => pesertaTampil.filter((p) => p.eligible), [pesertaTampil]);
+  const totalPages = Math.max(1, Math.ceil(pesertaTampil.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pesertaHalaman = useMemo(
+    () => pesertaTampil.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [pesertaTampil, safePage, pageSize],
+  );
+
+  const eligibleTampil = useMemo(() => pesertaHalaman.filter((p) => p.eligible), [pesertaHalaman]);
   const semuaEligibleTampilTerpilih = eligibleTampil.length > 0
     && eligibleTampil.every((p) => selectedIds.has(p.id_pendaftaran));
 
@@ -283,8 +313,8 @@ function AdminSertifikatSesiPage() {
   const sesiMeta = STATUS_SESI[sesi.status] || { label: sesi.status, badge: 'badge-muted' };
 
   return (
-    <>
-      <Link to="/dashboard/admin/sertifikat" className="back-link dash-back">
+    <div style={{ paddingBottom: 72 }}>
+      <Link to="/dashboard/admin/sertifikat" className="back-link" style={{ marginBottom: 10 }}>
         <Icon name="arrowLeft" size={16} /> Kembali ke Daftar Sertifikat TOEFL
       </Link>
 
@@ -302,9 +332,6 @@ function AdminSertifikatSesiPage() {
             >
               <Icon name="clipboard" size={15} /> Kelola Nilai
             </Link>
-            <button type="button" className="btn btn-soft btn-sm" onClick={load} disabled={loading || submitting}>
-              <Icon name="refresh" size={15} /> Muat ulang
-            </button>
           </div>
         }
       />
@@ -318,62 +345,79 @@ function AdminSertifikatSesiPage() {
         </div>
       )}
 
-      <div
-        className="summary-row"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}
-      >
-        <div className="summary-item">
+      <div className="nilai-stat-strip" style={{ marginBottom: 18 }}>
+        <div className="nilai-stat-box is-brand">
+          <span>Total peserta</span>
           <strong>{ringkasan.total_peserta}</strong>
-          <span>Total peserta ({ringkasan.peserta_hadir} hadir)</span>
+          <small>{ringkasan.peserta_hadir} hadir ujian</small>
         </div>
-        <div className="summary-item">
+        <div className="nilai-stat-box is-success">
+          <span>Siap diterbitkan</span>
           <strong>{ringkasan.peserta_eligible}</strong>
-          <span>Eligible (siap terbit)</span>
+          <small>memenuhi syarat (eligible)</small>
         </div>
-        <div className="summary-item">
+        <div className="nilai-stat-box">
+          <span>Sudah terbit</span>
           <strong>{ringkasan.sudah_terbit}</strong>
-          <span>Sertifikat sudah terbit</span>
+          <small>sertifikat aktif</small>
         </div>
-        <div className="summary-item">
-          <strong>{ringkasan.belum_eligible}</strong>
+        <div className="nilai-stat-box">
           <span>Belum eligible</span>
+          <strong>{ringkasan.belum_eligible}</strong>
+          <small>belum memenuhi syarat</small>
         </div>
       </div>
 
-      <section className="panel" style={{ padding: 20 }}>
-        <header className="panel-head" style={{ marginBottom: 14, alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <section className="panel">
+        <header className="panel-head">
           <div>
             <h2 className="panel-title">Daftar Peserta &amp; Kelayakan Sertifikat</h2>
             <p className="panel-sub">
-              Syarat penerbitan: sesi <strong>Selesai</strong>, pendaftaran <strong>Terverifikasi</strong>, kehadiran <strong>Hadir</strong>, seluruh nilai Raw/Converted &amp; Final Score lengkap, serta belum memiliki sertifikat.
+              Syarat: sesi <strong>Selesai</strong>, pendaftaran <strong>Terverifikasi</strong>, kehadiran <strong>Hadir</strong>, nilai lengkap, dan belum memiliki sertifikat.
             </p>
           </div>
 
-          <div className="action-group" style={{ flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={bukaKonfirmasiTerpilih}
-              disabled={submitting || selectedIds.size === 0 || !sesi.siap_terbit}
-            >
-              <Icon name="check" size={15} /> Terbitkan Terpilih ({selectedIds.size})
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={bukaKonfirmasiSemuaEligible}
-              disabled={submitting || eligiblePeserta.length === 0 || !sesi.siap_terbit}
-            >
-              <Icon name="award" size={15} /> Terbitkan Semua Eligible ({eligiblePeserta.length})
-            </button>
-          </div>
+          {sesi.siap_terbit && eligiblePeserta.length > 0 && (
+            <div className="action-group" style={{ flexWrap: 'wrap' }}>
+              {selectedIds.size > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setSelectedIds(new Set())}
+                    disabled={submitting}
+                  >
+                    Batal pilih
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={bukaKonfirmasiTerpilih}
+                    disabled={submitting}
+                  >
+                    <Icon name="award" size={15} /> Terbitkan Terpilih ({selectedIds.size})
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={bukaKonfirmasiSemuaEligible}
+                  disabled={submitting}
+                >
+                  <Icon name="award" size={15} /> Terbitkan Semua Eligible ({eligiblePeserta.length})
+                </button>
+              )}
+            </div>
+          )}
         </header>
 
         <div className="panel-body">
-          <div className="toolbar" style={{ marginBottom: 12 }}>
-            <div className="input-wrap toolbar-search">
-              <Icon name="search" size={18} className="input-icon" />
+          <div className="presensi-filter-bar" style={{ marginBottom: 14 }}>
+            <div className="input-wrap">
+              <Icon name="search" size={16} className="input-icon" />
               <input
+                type="search"
                 className="input"
                 placeholder="Cari nama, NIM, atau nomor sertifikat..."
                 value={cari}
@@ -382,20 +426,16 @@ function AdminSertifikatSesiPage() {
               />
             </div>
 
-            <div className="preset-group" role="tablist" aria-label="Filter kelayakan peserta">
+            <select
+              className="input input-plain select"
+              aria-label="Filter kelayakan peserta"
+              value={filterTab}
+              onChange={(e) => setFilterTab(e.target.value)}
+            >
               {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={filterTab === tab.key}
-                  className={`preset-btn${filterTab === tab.key ? ' active' : ''}`}
-                  onClick={() => setFilterTab(tab.key)}
-                >
-                  {tab.label}
-                </button>
+                <option key={tab.key} value={tab.key}>{tab.label}</option>
               ))}
-            </div>
+            </select>
           </div>
 
           {semuaPeserta.length === 0 ? (
@@ -408,166 +448,194 @@ function AdminSertifikatSesiPage() {
             <EmptyState
               icon="search"
               title="Tidak ada peserta yang cocok"
-              text="Ubah kata kunci pencarian atau pilih tab filter lain."
+              text="Ubah kata kunci pencarian atau pilih filter lain."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 38 }}>
-                      <input
-                        type="checkbox"
-                        checked={semuaEligibleTampilTerpilih}
-                        onChange={togglePilihSemuaTampil}
-                        disabled={submitting || eligibleTampil.length === 0}
-                        aria-label="Pilih semua peserta eligible yang tampil"
-                      />
-                    </th>
-                    <th>Peserta</th>
-                    <th>Pendaftaran</th>
-                    <th>Kehadiran</th>
-                    <th className="nowrap">Listening<div className="cell-sub" style={{ fontWeight: 400 }}>Raw / Konv</div></th>
-                    <th className="nowrap">Structure<div className="cell-sub" style={{ fontWeight: 400 }}>Raw / Konv</div></th>
-                    <th className="nowrap">Reading<div className="cell-sub" style={{ fontWeight: 400 }}>Raw / Konv</div></th>
-                    <th className="nowrap">Final Score</th>
-                    <th>Eligibility</th>
-                    <th>Status Sertifikat</th>
-                    <th className="nowrap">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pesertaTampil.map((p) => {
-                    const daftarMeta = STATUS_PENDAFTARAN[p.status_pendaftaran] || { label: p.status_pendaftaran, badge: 'badge-muted' };
-                    const hadirMeta = p.status_kehadiran
-                      ? (STATUS_KEHADIRAN[p.status_kehadiran] || { label: p.status_kehadiran, badge: 'badge-muted' })
-                      : { label: 'Belum tercatat', badge: 'badge-muted' };
-                    const terpilih = selectedIds.has(p.id_pendaftaran);
+            <>
+              <div className="table-wrap table-wrap-flush-x">
+                <table className="table presensi-table">
+                  <thead>
+                    <tr>
+                      <th className="col-pilih">
+                        <input
+                          type="checkbox"
+                          checked={semuaEligibleTampilTerpilih}
+                          onChange={togglePilihSemuaTampil}
+                          disabled={submitting || eligibleTampil.length === 0}
+                          aria-label="Pilih semua peserta eligible di halaman ini"
+                        />
+                      </th>
+                      <th style={{ width: '26%' }}>Peserta</th>
+                      <th style={{ width: '11%' }}>Kehadiran</th>
+                      <th style={{ width: '19%' }}>Rincian Skor (L / S / R)</th>
+                      <th className="nowrap" style={{ width: '10%', textAlign: 'right' }}>Final Score</th>
+                      <th style={{ width: '20%' }}>Status Sertifikat</th>
+                      <th className="actions nowrap" style={{ width: '14%', textAlign: 'right' }}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pesertaHalaman.map((p) => {
+                      const hadirMeta = p.status_kehadiran === 'hadir'
+                        ? STATUS_KEHADIRAN.hadir
+                        : STATUS_KEHADIRAN.alpha;
+                      const terpilih = selectedIds.has(p.id_pendaftaran);
+                      const adaSkor = p.nilai_listening != null || p.nilai_structure != null || p.nilai_reading != null;
 
-                    return (
-                      <tr key={p.id_pendaftaran}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={terpilih}
-                            onChange={() => togglePilih(p)}
-                            disabled={!p.eligible || submitting}
-                            aria-label={`Pilih ${p.nama_lengkap} untuk diterbitkan sertifikat`}
-                          />
-                        </td>
-
-                        <td>
-                          <p className="cell-title">{p.nama_lengkap || '—'}</p>
-                          <p className="cell-sub">
-                            {[p.nim || `ID #${p.id_pendaftaran}`, p.program_studi].filter(Boolean).join(' · ')}
-                          </p>
-                        </td>
-
-                        <td className="nowrap">
-                          <span className={`badge ${daftarMeta.badge}`}>{daftarMeta.label}</span>
-                        </td>
-
-                        <td className="nowrap">
-                          <span className={`badge ${hadirMeta.badge}`}>{hadirMeta.label}</span>
-                        </td>
-
-                        <td className="nowrap" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          <p><strong>{formatAngka(p.raw_listening)}</strong></p>
-                          <p className="cell-sub">Konv: {formatAngka(p.nilai_listening)}</p>
-                        </td>
-
-                        <td className="nowrap" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          <p><strong>{formatAngka(p.raw_structure)}</strong></p>
-                          <p className="cell-sub">Konv: {formatAngka(p.nilai_structure)}</p>
-                        </td>
-
-                        <td className="nowrap" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          <p><strong>{formatAngka(p.raw_reading)}</strong></p>
-                          <p className="cell-sub">Konv: {formatAngka(p.nilai_reading)}</p>
-                        </td>
-
-                        <td className="nowrap" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          <strong style={{ fontSize: '1.02rem', color: 'var(--brand-900)' }}>
-                            {formatAngka(p.skor_toefl)}
-                          </strong>
-                        </td>
-
-                        <td style={{ minWidth: 170 }}>
-                          {p.sertifikat_terbit ? (
-                            <span className="badge badge-muted">Sudah terbit</span>
-                          ) : p.eligible ? (
-                            <span className="badge badge-success">Eligible</span>
-                          ) : (
-                            <div>
-                              <span className="badge badge-warning">Belum eligible</span>
-                              {p.alasan_tidak_eligible && (
-                                <p className="cell-sub" style={{ marginTop: 4, color: '#92400e', lineHeight: 1.35 }}>
-                                  {p.alasan_tidak_eligible}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </td>
-
-                        <td style={{ minWidth: 200 }}>
-                          {p.sertifikat_terbit && p.sertifikat ? (
-                            <div>
-                              <span className={`badge ${p.sertifikat.status === 'aktif' ? 'badge-success' : 'badge-danger'}`}>
-                                {p.sertifikat.status === 'aktif' ? 'Aktif' : 'Dicabut'}
-                              </span>
-                              <p className="cell-title" style={{ marginTop: 4, fontSize: '0.8rem', fontFamily: 'monospace' }}>
-                                {p.sertifikat.no_sertifikat}
-                              </p>
-                              <p className="cell-sub">
-                                Terbit: {formatTanggal(p.sertifikat.tanggal_terbit)} · s.d. {formatTanggal(p.sertifikat.berlaku_sampai)}
-                              </p>
-                            </div>
-                          ) : (
-                            <span className="cell-sub">Belum diterbitkan</span>
-                          )}
-                        </td>
-
-                        <td className="nowrap">
-                          {p.sertifikat_terbit && p.id_sertifikat ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <button
-                                type="button"
-                                className="btn btn-soft btn-sm"
-                                onClick={() => handleLihatPdf(p)}
-                                disabled={submitting}
-                                title={`Lihat preview PDF sertifikat ${p.nama_lengkap}`}
-                              >
-                                <Icon name="eye" size={14} /> Lihat PDF
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm"
-                                onClick={() => handleDownloadPdf(p)}
-                                disabled={submitting || downloadingId === p.id_sertifikat}
-                                title={`Unduh file PDF sertifikat ${p.nama_lengkap}`}
-                              >
-                                <Icon name="download" size={14} />
-                                {downloadingId === p.id_sertifikat ? 'Mengunduh...' : 'Download PDF'}
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => bukaKonfirmasiIndividual(p)}
+                      return (
+                        <tr key={p.id_pendaftaran} className={terpilih ? 'is-dipilih' : ''}>
+                          <td className="col-pilih" style={{ verticalAlign: 'middle' }}>
+                            <input
+                              type="checkbox"
+                              checked={terpilih}
+                              onChange={() => togglePilih(p)}
                               disabled={!p.eligible || submitting}
-                              title={p.eligible ? `Terbitkan sertifikat untuk ${p.nama_lengkap}` : p.alasan_tidak_eligible || 'Peserta belum memenuhi syarat'}
-                            >
-                              <Icon name="award" size={14} /> Terbitkan
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              aria-label={`Pilih ${p.nama_lengkap} untuk diterbitkan sertifikat`}
+                            />
+                          </td>
+
+                          <td style={{ verticalAlign: 'middle' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              {getFotoProfilUrl(p.foto_profil) ? (
+                                <img
+                                  src={getFotoProfilUrl(p.foto_profil)}
+                                  alt={p.nama_lengkap || 'Foto peserta'}
+                                  style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }}
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    width: 34,
+                                    height: 34,
+                                    borderRadius: '50%',
+                                    background: 'var(--brand-50)',
+                                    color: 'var(--brand-700)',
+                                    fontWeight: 700,
+                                    fontSize: '0.78rem',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {initialsOf(p.nama_lengkap)}
+                                </span>
+                              )}
+                              <div style={{ minWidth: 0 }}>
+                                <p className="cell-title">{p.nama_lengkap || '—'}</p>
+                                <p className="cell-sub">
+                                  {[p.nim || `ID #${p.id_pendaftaran}`, p.program_studi].filter(Boolean).join(' · ')}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                            <span className={`badge ${hadirMeta.badge}`}>{hadirMeta.label}</span>
+                          </td>
+
+                          <td className="nowrap" style={{ verticalAlign: 'middle', fontVariantNumeric: 'tabular-nums' }}>
+                            {adaSkor ? (
+                              <>
+                                <p style={{ fontWeight: 600 }}>
+                                  L {formatAngka(p.nilai_listening)} · S {formatAngka(p.nilai_structure)} · R {formatAngka(p.nilai_reading)}
+                                </p>
+                                <p className="cell-sub">
+                                  Raw: {formatAngka(p.raw_listening)} / {formatAngka(p.raw_structure)} / {formatAngka(p.raw_reading)}
+                                </p>
+                              </>
+                            ) : (
+                              <span className="cell-sub">Belum dinilai</span>
+                            )}
+                          </td>
+
+                          <td className="nowrap" style={{ verticalAlign: 'middle', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                            <strong style={{ fontSize: '1.05rem', color: 'var(--brand-900)' }}>
+                              {formatAngka(p.skor_toefl)}
+                            </strong>
+                          </td>
+
+                          <td style={{ verticalAlign: 'middle' }}>
+                            {p.sertifikat_terbit && p.sertifikat ? (
+                              <div>
+                                <span className={`badge ${p.sertifikat.status === 'aktif' ? 'badge-success' : 'badge-danger'}`}>
+                                  {p.sertifikat.status === 'aktif' ? 'Terbit · Aktif' : 'Dicabut'}
+                                </span>
+                                <p className="cell-title" style={{ marginTop: 4, fontSize: '0.78rem', fontFamily: 'monospace' }}>
+                                  {p.sertifikat.no_sertifikat}
+                                </p>
+                                <p className="cell-sub">
+                                  s.d. {formatTanggal(p.sertifikat.berlaku_sampai)}
+                                </p>
+                              </div>
+                            ) : p.eligible ? (
+                              <div>
+                                <span className="badge badge-success">Eligible</span>
+                                <p className="cell-sub" style={{ marginTop: 3 }}>Siap diterbitkan</p>
+                              </div>
+                            ) : (
+                              <div>
+                                <span className="badge badge-warning">Belum eligible</span>
+                                {p.alasan_tidak_eligible && (
+                                  <p className="cell-sub" style={{ marginTop: 3, color: '#92400e', lineHeight: 1.35 }}>
+                                    {p.alasan_tidak_eligible}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="actions nowrap" style={{ verticalAlign: 'middle', textAlign: 'right' }}>
+                            {p.sertifikat_terbit && p.id_sertifikat ? (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-soft btn-sm"
+                                  onClick={() => handleLihatPdf(p)}
+                                  disabled={submitting}
+                                  title={`Lihat preview PDF sertifikat ${p.nama_lengkap}`}
+                                >
+                                  <Icon name="eye" size={14} /> Lihat
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => handleDownloadPdf(p)}
+                                  disabled={submitting || downloadingId === p.id_sertifikat}
+                                  title={`Unduh file PDF sertifikat ${p.nama_lengkap}`}
+                                >
+                                  <Icon name="download" size={14} />
+                                  {downloadingId === p.id_sertifikat ? '...' : 'Unduh'}
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => bukaKonfirmasiIndividual(p)}
+                                disabled={!p.eligible || submitting}
+                                title={p.eligible ? `Terbitkan sertifikat untuk ${p.nama_lengkap}` : p.alasan_tidak_eligible || 'Peserta belum memenuhi syarat'}
+                              >
+                                <Icon name="award" size={14} /> Terbitkan
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ margin: '0 -22px -22px' }}>
+                <Pagination
+                  total={pesertaTampil.length}
+                  page={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
           )}
         </div>
       </section>
@@ -736,7 +804,7 @@ function AdminSertifikatSesiPage() {
           )}
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 
