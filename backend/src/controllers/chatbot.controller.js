@@ -1,3 +1,5 @@
+import { KATEGORI_TERJEMAHAN } from '../utils/terjemahan-aturan.js';
+
 const ROLE_PANDUAN = {
   peserta: 'Pengguna adalah Peserta/Mahasiswa. Bantu seputar pendaftaran pelatihan bahasa, presensi QR & batas kehadiran 75% (EWS), tes TOEFL (jadwal, pindah jadwal, absensi QR, riwayat), jasa penerjemahan, tagihan & angsuran/cicilan bank, serta sertifikat.',
   pengajar: 'Pengguna adalah Dosen/Pengajar. Bantu seputar pengelolaan kelas, posting pengumuman & materi, sesi presensi QR, input nilai evaluasi (pre-test & post-test/TOEFL raw score), kuesioner evaluasi pengajar, dan tugas penerjemahan.',
@@ -8,10 +10,19 @@ const ROLE_PANDUAN = {
 function buatSystemPrompt(user) {
   const role = user?.role || 'peserta';
   const panduanRole = ROLE_PANDUAN[role] || ROLE_PANDUAN.peserta;
+  const daftarTarif = KATEGORI_TERJEMAHAN
+    .map((kategori) => {
+      const tarif = new Intl.NumberFormat('id-ID').format(kategori.tarif_per_halaman);
+      return `${kategori.nama}: Rp${tarif}/lembar`;
+    })
+    .join('; ');
+
   return [
     'Anda adalah Asisten AI resmi Sistem Informasi UPT Bahasa Universitas Dharma Andalas (UNIDHA).',
     'Jawablah dengan bahasa Indonesia yang ramah, ringkas, jelas, dan terstruktur.',
     panduanRole,
+    `Acuan tarif penerjemahan resmi per lembar untuk Indonesia → Inggris maupun Inggris → Indonesia: ${daftarTarif}.`,
+    'Gunakan tarif tersebut untuk menjawab pertanyaan harga dan menghitung perkiraan total berdasarkan jumlah lembar. Jangan mengarang tarif. Tegaskan bahwa nominal tagihan final ditetapkan staf setelah memeriksa dokumen.',
     'Jawab hanya pertanyaan yang berkaitan langsung dengan layanan atau penggunaan sistem UPT Bahasa. Untuk pertanyaan di luar cakupan, jangan jawab isi pertanyaannya; balas hanya bahwa Anda membantu seputar layanan UPT Bahasa UNIDHA.',
     'Untuk tindakan admin atau keuangan sensitif, arahkan pengguna ke menu terkait di dashboard atau Staf UPT Bahasa.',
   ].join(' ');

@@ -10714,6 +10714,11 @@ input {
   align-items: start;
 }
 
+.translation-apply-grid > *,
+.translation-apply-side > * {
+  min-width: 0;
+}
+
 .translation-apply-side {
   display: grid;
   gap: 16px;
@@ -10751,9 +10756,13 @@ input {
   gap: 16px;
 }
 
+.translation-form .field {
+  min-width: 0;
+}
+
 .translation-form-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(130px, 0.7fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.7fr);
   gap: 14px;
 }
 
@@ -10853,77 +10862,22 @@ input {
   padding-top: 4px;
 }
 
-.translation-estimator-form {
+.translation-chat-invite {
   display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
 }
 
-.translation-estimator-empty {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 13px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: #f7faf9;
+.translation-chat-invite p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.translation-chat-invite small {
   color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.translation-estimator-empty svg {
-  color: var(--brand-700);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.translation-estimator-result {
-  display: grid;
-  gap: 12px;
-}
-
-.translation-estimator-cards {
-  display: grid;
-  gap: 10px;
-}
-
-.translation-estimator-card {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: #f7faf9;
-}
-
-.translation-estimator-card.is-accent {
-  border-color: #f2d5be;
-  background: var(--accent-50);
-}
-
-.translation-estimator-card.is-brand {
-  border-color: var(--brand-200);
-  background: var(--brand-50);
-}
-
-.translation-estimator-card span {
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.translation-estimator-card strong {
-  font-size: 0.96rem;
-  color: var(--brand-900);
-}
-
-.translation-estimator-card.is-accent strong {
-  color: var(--accent-600);
-}
-
-.translation-estimator-card small {
-  font-size: 0.72rem;
-  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
 }
 
 .translation-tarif-accordion {
@@ -10933,6 +10887,22 @@ input {
 
 .translation-tarif-body {
   padding: 0 14px 14px;
+}
+
+.translation-tarif-body .table-wrap {
+  max-width: 100%;
+  margin: 0;
+  border-top: 0;
+  border-radius: var(--radius-sm);
+  -webkit-overflow-scrolling: touch;
+}
+
+.translation-tarif-body .table {
+  min-width: 640px;
+}
+
+.translation-tarif-accordion summary > span:first-child {
+  min-width: 0;
 }
 
 .translation-shortcut-card {
@@ -10967,13 +10937,93 @@ input {
 }
 
 @media (max-width: 640px) {
+  .translation-public-wrap {
+    padding-top: 22px;
+    padding-bottom: 36px;
+  }
+
+  .translation-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .translation-page-header > .btn {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+
+  .translation-apply-grid .panel {
+    padding: 16px;
+  }
+
   .translation-form-row,
   .translation-live-summary {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .translation-form-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+
+  .translation-form-actions > .btn {
+    width: 100%;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .translation-dropzone {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .translation-dropzone-meta {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .translation-dropzone > .btn {
+    margin-left: 50px;
+  }
+
+  .translation-flow-note {
+    padding: 11px 12px;
+  }
+
+  .translation-flow-note > div {
+    min-width: 0;
+  }
+
+  .translation-flow-note li {
+    overflow-wrap: anywhere;
+  }
+
+  .translation-chat-invite .btn {
+    width: 100%;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .translation-shortcut-card {
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  .translation-shortcut-card > .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .translation-tarif-accordion > summary {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .translation-tarif-body {
+    padding: 0 10px 10px;
   }
 }

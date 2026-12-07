@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../../services/api.js';
 import Icon from '../ui/Icon.jsx';
 
+export const CHATBOT_OPEN_EVENT = 'upt-bahasa:open-chatbot';
+
 const SARAN_PER_ROLE = {
   peserta: [
+    'Berapa tarif penerjemahan per lembar?',
     'Bagaimana cara bayar angsuran/cicilan?',
     'Apa syarat lulus kelas pelatihan?',
     'Bagaimana cara daftar dan absen TOEFL?',
@@ -65,6 +68,16 @@ export default function ChatbotWidget({ user }) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, [open, messages, loading]);
+
+  useEffect(() => {
+    const handleOpen = (event) => {
+      setOpen(true);
+      if (typeof event.detail?.prompt === 'string') setInput(event.detail.prompt);
+    };
+
+    window.addEventListener(CHATBOT_OPEN_EVENT, handleOpen);
+    return () => window.removeEventListener(CHATBOT_OPEN_EVENT, handleOpen);
+  }, []);
 
   const kirimPesan = async (teks) => {
     const isi = (teks ?? input).trim();

@@ -39,4 +39,14 @@ describe('ChatbotWidget', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Layanan AI sedang tidak tersedia.');
   });
+
+  it('membuka popup dan menyiapkan pertanyaan harga dari halaman penerjemahan', () => {
+    render(<ChatbotWidget user={{ id_pengguna: 3, role: 'peserta' }} />);
+
+    fireEvent(window, new CustomEvent('upt-bahasa:open-chatbot', {
+      detail: { prompt: 'Berapa tarif penerjemahan per lembar?' },
+    }));
+
+    expect(screen.getByPlaceholderText('Tulis pertanyaan Anda...')).toHaveValue('Berapa tarif penerjemahan per lembar?');
+  });
 });

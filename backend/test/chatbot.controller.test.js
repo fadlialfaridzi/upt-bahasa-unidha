@@ -62,6 +62,10 @@ test('chatbot requests an answer only after an in-scope classification', async (
     if (request.messages[0].role === 'system' && request.messages[0].content.includes('Tentukan apakah')) {
       return routerResponse('DALAM_KONTEKS');
     }
+    assert.match(request.messages[0].content, /Dokumen Legal: Rp100\.000\/lembar/);
+    assert.match(request.messages[0].content, /Abstract & Questionnaire: Rp80\.000\/lembar/);
+    assert.match(request.messages[0].content, /Artikel, halaman buku, dll: Rp75\.000\/lembar/);
+    assert.match(request.messages[0].content, /Indonesia → Inggris maupun Inggris → Indonesia/);
     return routerResponse('Cara mendaftar TOEFL tersedia pada menu TOEFL.');
   });
   const res = createResponse();

@@ -10,9 +10,9 @@ export const greeting = () => {
 
 export const firstName = (name = '') => name.split(' ')[0];
 
-export function PageHeader({ eyebrow, title, subtitle, action }) {
+export function PageHeader({ eyebrow, title, subtitle, action, className = '' }) {
   return (
-    <div className="page-head">
+    <div className={`page-head ${className}`.trim()}>
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="page-title">{title}</h1>

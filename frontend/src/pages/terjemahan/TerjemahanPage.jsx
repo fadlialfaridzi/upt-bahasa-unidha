@@ -1,31 +1,25 @@
 /**
  * TerjemahanPage.jsx
  *
- * #23 — AI Estimator Biaya & Waktu (sebelum upload file)
  * #61 — Pendaftaran Penerjemahan (peserta)
  *       Status awal setelah submit: "menunggu_pengecekan" (tagihan BELUM terbit otomatis)
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import { PageHeader, Panel } from '../../components/dashboard/Widgets.jsx';
+import { CHATBOT_OPEN_EVENT } from '../../components/dashboard/ChatbotWidget.jsx';
 import ProfilBelumLengkapGate from '../../components/dashboard/ProfilBelumLengkapGate.jsx';
 import { cekProfilPeserta } from '../../utils/profil.js';
 import {
   ATURAN_PENERJEMAHAN_WAJIB,
   KATEGORI_TERJEMAHAN,
-  PASANGAN_BAHASA_RESMI,
-  hitungEstimasiTerjemahan,
   ringkasTierDurasi,
 } from '../../utils/terjemahanAturan.js';
-
-/* ─── OPSI RESMI (#23 — AI Estimator) ────────────────────────────────────── */
-const KATEGORI_OPTIONS = KATEGORI_TERJEMAHAN.map((k) => k.nama);
-const PASANGAN_OPTIONS = PASANGAN_BAHASA_RESMI.map((p) => p.label);
 
 const rupiah = (n) => (n == null ? '—'
   : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n)));
@@ -47,80 +41,6 @@ function DaftarKetentuanWajib() {
   );
 }
 
-/* ─── KOMPONEN: AI ESTIMATOR (#23) ───────────────────────────────────────── */
-function AIEstimatorResult({ halaman, jenis, pasangan, onPakaiKeForm }) {
-  const est = useMemo(() => {
-    if (!halaman || !jenis || !pasangan) return null;
-    return hitungEstimasiTerjemahan({ jenisDokumen: jenis, jumlahHalaman: halaman });
-  }, [halaman, jenis, pasangan]);
-
-  if (!(halaman && jenis && pasangan)) {
-    return (
-      <div className="translation-estimator-empty">
-        <Icon name="languages" size={18} />
-        <p>Isi jumlah lembar, kategori dokumen, dan pasangan bahasa untuk melihat perkiraan biaya &amp; lama pengerjaan (hari kerja).</p>
-      </div>
-    );
-  }
-
-  if (!est) {
-    return (
-      <div className="translation-estimator-empty">
-        <Icon name="alert" size={18} />
-        <p>Masukkan jumlah lembar minimal 1 (bilangan bulat positif).</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="translation-estimator-result">
-      <div className="translation-estimator-cards">
-        <div className="translation-estimator-card is-accent">
-          <span>Estimasi biaya</span>
-          <strong>{rupiah(est.estimasi_biaya)}</strong>
-          <small>Biaya final ditentukan staf UPT</small>
-        </div>
-        <div className="translation-estimator-card is-brand">
-          <span>Estimasi durasi</span>
-          <strong>
-            {est.perlu_tenggat_manual ? 'Ditentukan manual' : `${est.estimasi_hari} hari kerja`}
-          </strong>
-          <small>
-            {est.perlu_tenggat_manual
-              ? `Melebihi batas otomatis (${est.batas_maks_otomatis} lbr)`
-              : 'Setelah verifikasi bayar / alokasi dosen'}
-          </small>
-        </div>
-        <div className="translation-estimator-card">
-          <span>Tarif / lembar</span>
-          <strong>{rupiah(est.tarif_per_halaman)}</strong>
-          <small>{est.jumlah_halaman} lembar · {est.kategori}</small>
-        </div>
-      </div>
-
-      {est.perlu_tenggat_manual ? (
-        <div className="notice notice-warning" role="status" style={{ margin: 0 }}>
-          <Icon name="alert" size={17} />
-          <p style={{ margin: 0, fontSize: '0.8rem' }}>
-            Dokumen kategori <strong>{est.kategori}</strong> melebihi batas estimasi otomatis ({est.batas_maks_otomatis} lembar).
-            Durasi pengerjaan akan <strong>ditentukan secara manual oleh Admin UPT</strong> setelah dokumen diperiksa.
-          </p>
-        </div>
-      ) : (
-        <p className="field-hint">
-          Total biaya = jumlah lembar × tarif kategori. Nominal tagihan final ditetapkan staf setelah memeriksa dokumen asli.
-        </p>
-      )}
-
-      {onPakaiKeForm && (
-        <button type="button" className="btn btn-soft btn-sm btn-block" onClick={onPakaiKeForm}>
-          <Icon name="check" size={15} /> Terapkan ke form pengajuan
-        </button>
-      )}
-    </div>
-  );
-}
-
 /* ─── MAIN PAGE ──────────────────────────────────────────────────────────── */
 function TerjemahanPage() {
   const { user } = useAuth();
@@ -130,11 +50,6 @@ function TerjemahanPage() {
   const isDashboard = pathname.startsWith('/dashboard/');
   const fileInputRef = useRef(null);
   const judulInputRef = useRef(null);
-
-  /* Estimator state (#23) */
-  const [halaman, setHalaman] = useState('');
-  const [jenis, setJenis] = useState('');
-  const [pasangan, setPasangan] = useState('');
 
   /* Data tarif & jumlah pesanan dari API real */
   const [tarifList, setTarifList] = useState([]);
@@ -175,24 +90,11 @@ function TerjemahanPage() {
 
   const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
-  const lanjutKeForm = () => {
-    const pasanganObj = PASANGAN_BAHASA_RESMI.find((p) => p.label === pasangan);
-    const matchingTarif = pasanganObj && jenis
-      ? tarifList.find(
-          (t) => t.jenis_dokumen.toLowerCase() === jenis.toLowerCase()
-            && t.bahasa_asal.toLowerCase() === pasanganObj.bahasa_asal.toLowerCase()
-            && t.bahasa_tujuan.toLowerCase() === pasanganObj.bahasa_tujuan.toLowerCase(),
-        )
-      : null;
-    setForm((p) => ({
-      ...p,
-      halaman: halaman || p.halaman,
-      idTarif: matchingTarif ? String(matchingTarif.id_tarif) : p.idTarif,
+  const bukaChatbotHarga = () => {
+    window.dispatchEvent(new CustomEvent(CHATBOT_OPEN_EVENT, {
+      detail: { prompt: 'Berapa tarif penerjemahan per lembar untuk setiap kategori dokumen dan pasangan bahasa?' },
     }));
-    judulInputRef.current?.focus();
-    judulInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-
   const handleFilePick = (picked) => {
     if (!picked) return;
     setFile(picked);
@@ -242,6 +144,7 @@ function TerjemahanPage() {
   const content = (
     <>
       <PageHeader
+        className="translation-page-header"
         eyebrow="Portal Peserta / Penerjemahan"
         title="Ajukan penerjemahan dokumen"
         subtitle="Lengkapi detail dokumen untuk diterjemahkan oleh tim UPT Bahasa UNIDHA. Tagihan diterbitkan setelah staf memeriksa berkas Anda."
@@ -319,7 +222,7 @@ function TerjemahanPage() {
                   min="1"
                   max="500"
                   value={form.halaman}
-                  onChange={(e) => { handleChange(e); setHalaman(e.target.value); }}
+                  onChange={handleChange}
                   placeholder="mis. 5"
                   required
                 />
@@ -410,66 +313,29 @@ function TerjemahanPage() {
           </form>
         </Panel>
 
-        {/* ══ KOLOM KANAN: AI ESTIMATOR + ACCORDION TARIF AKTIF ══ */}
+        {/* ══ KOLOM KANAN: CHATBOT HARGA + ACCORDION TARIF AKTIF ══ */}
         <aside className="translation-apply-side">
           <Panel
-            title="AI Estimator biaya & durasi"
-            subtitle="Simulasi tarif resmi & lama pengerjaan (hari kerja) sebelum mengunggah dokumen."
-            icon="languages"
+            title="Chatbot langsung: tanya harga"
+            subtitle="Tanyakan tarif penerjemahan resmi kepada Asisten AI UPT Bahasa."
+            icon="chat"
           >
-            <div className="translation-estimator-form">
-              <div className="field">
-                <label htmlFor="est-halaman" className="field-label">Jumlah lembar</label>
-                <input
-                  id="est-halaman"
-                  type="number"
-                  min="1"
-                  max="500"
-                  className="input input-plain"
-                  value={halaman}
-                  onChange={(e) => setHalaman(e.target.value)}
-                  placeholder="mis. 10"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="est-jenis" className="field-label">Kategori dokumen</label>
-                <select
-                  id="est-jenis"
-                  className="input input-plain select"
-                  value={jenis}
-                  onChange={(e) => setJenis(e.target.value)}
-                >
-                  <option value="">Pilih kategori dokumen</option>
-                  {KATEGORI_OPTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="est-pasangan" className="field-label">Pasangan bahasa</label>
-                <select
-                  id="est-pasangan"
-                  className="input input-plain select"
-                  value={pasangan}
-                  onChange={(e) => setPasangan(e.target.value)}
-                >
-                  <option value="">Pilih pasangan bahasa</option>
-                  {PASANGAN_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
-              </div>
-            </div>
-
-            <AIEstimatorResult
-              halaman={halaman}
-              jenis={jenis}
-              pasangan={pasangan}
-              onPakaiKeForm={lanjutKeForm}
-            />
-
-            <div style={{ marginTop: 12 }}>
-              <DaftarKetentuanWajib />
+            <div className="translation-chat-invite">
+              <p>
+                Tanyakan tarif per lembar untuk Dokumen Legal, Abstract &amp; Questionnaire,
+                atau Artikel dan halaman buku—termasuk kedua arah penerjemahan.
+              </p>
+              <button type="button" className="btn btn-primary" onClick={bukaChatbotHarga}>
+                <Icon name="chat" size={16} />
+                Tanya harga dengan chatbot
+              </button>
+              <small>
+                Harga akhir ditetapkan staf UPT setelah dokumen diperiksa. Lihat acuan tarif resmi di bawah.
+              </small>
             </div>
           </Panel>
 
-          <details className="student-translation-timeline translation-tarif-accordion">
+          {/* <details className="student-translation-timeline translation-tarif-accordion">
             <summary>
               <span>
                 <strong>Tabel tarif &amp; durasi aktif UPT Bahasa</strong>
@@ -506,7 +372,7 @@ function TerjemahanPage() {
                 </table>
               </div>
             </div>
-          </details>
+          </details> */}
 
           <div className="translation-shortcut-card">
             <div>
