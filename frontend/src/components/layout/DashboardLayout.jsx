@@ -3,8 +3,10 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { DASHBOARDS, ROLE_LABELS, dashboardKeyFor } from '../../config/roles.js';
+import { getFotoProfilUrl } from '../../utils/profil.js';
 import { resolveNotificationIcon, resolveNotificationTarget } from '../../utils/notificationRoute.js';
 import Icon from '../ui/Icon.jsx';
+import BrandLogo from '../ui/BrandLogo.jsx';
 import ChatbotWidget from '../dashboard/ChatbotWidget.jsx';
 import api from '../../services/api.js';
 
@@ -173,7 +175,7 @@ function DashboardLayout() {
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Menu dashboard">
         <div className="sidebar-brand">
           <Link to="/" className="brand">
-            <span className="logo-mark">u.</span>
+            <BrandLogo size={36} />
             <span className="brand-text">
               <strong>UPT Bahasa</strong>
               <small>Portal layanan</small>
@@ -334,18 +336,40 @@ function DashboardLayout() {
               )}
             </div>
 
-            <div className="user-chip">
-              <span className="avatar" aria-hidden="true">{initialsOf(user.nama_lengkap)}</span>
-              <span className="user-meta">
-                <strong>{user.nama_lengkap}</strong>
-                <small>
-                  {ROLE_LABELS[user.role] ?? user.role}
-                  {user.role_ekstra && (
-                    <span style={{ color: '#94a3b8' }}> · juga {ROLE_LABELS[user.role_ekstra] ?? user.role_ekstra}</span>
+            {user.role === 'peserta' ? (
+              <Link to="/dashboard/mahasiswa/akun" className="user-chip" style={{ textDecoration: 'none', color: 'inherit' }} title="Buka Info Akun">
+                <span className="avatar" aria-hidden="true" style={{ overflow: 'hidden' }}>
+                  {user.foto_profil ? (
+                    <img src={getFotoProfilUrl(user.foto_profil)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    initialsOf(user.nama_lengkap)
                   )}
-                </small>
-              </span>
-            </div>
+                </span>
+                <span className="user-meta">
+                  <strong>{user.nama_lengkap}</strong>
+                  <small>{ROLE_LABELS[user.role] ?? user.role}</small>
+                </span>
+              </Link>
+            ) : (
+              <div className="user-chip">
+                <span className="avatar" aria-hidden="true" style={{ overflow: 'hidden' }}>
+                  {user.foto_profil ? (
+                    <img src={getFotoProfilUrl(user.foto_profil)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    initialsOf(user.nama_lengkap)
+                  )}
+                </span>
+                <span className="user-meta">
+                  <strong>{user.nama_lengkap}</strong>
+                  <small>
+                    {ROLE_LABELS[user.role] ?? user.role}
+                    {user.role_ekstra && (
+                      <span style={{ color: '#94a3b8' }}> · juga {ROLE_LABELS[user.role_ekstra] ?? user.role_ekstra}</span>
+                    )}
+                  </small>
+                </span>
+              </div>
+            )}
 
             <button type="button" className="btn btn-soft btn-sm" onClick={handleLogout} aria-label="Keluar">
               <Icon name="logout" size={16} />

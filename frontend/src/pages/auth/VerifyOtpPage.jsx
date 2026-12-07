@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../../components/ui/Icon.jsx';
+import BrandLogo from '../../components/ui/BrandLogo.jsx';
 
 function VerifyOtpPage() {
   const { forgotPassword, verifyOtp } = useAuth();
@@ -101,7 +102,7 @@ function VerifyOtpPage() {
     <div className="auth-page">
       <aside className="auth-aside">
         <Link to="/" className="brand" aria-label="UPT Bahasa Unidha - Beranda">
-          <span className="logo-mark">u.</span>
+          <BrandLogo size={38} />
           <span className="brand-text">
             <strong>UPT Bahasa Unidha</strong>
             <small>Universitas Dharma Andalas</small>

@@ -10,8 +10,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../services/api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import { PageHeader, Panel } from '../../components/dashboard/Widgets.jsx';
+import ProfilBelumLengkapGate from '../../components/dashboard/ProfilBelumLengkapGate.jsx';
+import { cekProfilPeserta } from '../../utils/profil.js';
 import {
   ATURAN_PENERJEMAHAN_WAJIB,
   KATEGORI_TERJEMAHAN,
@@ -120,6 +123,8 @@ function AIEstimatorResult({ halaman, jenis, pasangan, onPakaiKeForm }) {
 
 /* ─── MAIN PAGE ──────────────────────────────────────────────────────────── */
 function TerjemahanPage() {
+  const { user } = useAuth();
+  const profilLengkap = cekProfilPeserta(user).lengkap;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isDashboard = pathname.startsWith('/dashboard/');
@@ -251,6 +256,9 @@ function TerjemahanPage() {
         )}
       />
 
+      {!profilLengkap ? (
+        <ProfilBelumLengkapGate user={user} namaLayanan="Jasa Penerjemahan" />
+      ) : (
       <div className="translation-apply-grid">
         {/* ══ KOLOM KIRI: FORM PENGAJUAN DOKUMEN ══ */}
         <Panel
@@ -517,6 +525,7 @@ function TerjemahanPage() {
           </div>
         </aside>
       </div>
+      )}
     </>
   );
 

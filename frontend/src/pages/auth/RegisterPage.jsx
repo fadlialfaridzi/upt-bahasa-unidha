@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../../components/ui/Icon.jsx';
+import BrandLogo from '../../components/ui/BrandLogo.jsx';
 
 function RegisterPage() {
   const { register } = useAuth();
@@ -53,7 +54,7 @@ function RegisterPage() {
     <div className="auth-page">
       <aside className="auth-aside">
         <Link to="/" className="brand" aria-label="UPT Bahasa Unidha - Beranda">
-          <span className="logo-mark">u.</span>
+          <BrandLogo size={38} />
           <span className="brand-text">
             <strong>UPT Bahasa Unidha</strong>
             <small>Universitas Dharma Andalas</small>
@@ -137,14 +138,8 @@ function RegisterPage() {
                 >
                   <option value="mahasiswa">Mahasiswa Unidha</option>
                   <option value="umum">Umum / Luar Kampus</option>
-                  <option value="internal">Staf / Dosen Internal</option>
                 </select>
               </div>
-              {form.tipe_pengguna === 'internal' && (
-                <small style={{ color: 'var(--brand-700, #3b6a62)', marginTop: '6px', display: 'block', fontSize: '0.8rem' }}>
-                  ℹ️ Akun internal akan didaftarkan sebagai peran <strong>Dosen / Pengajar</strong>.
-                </small>
-              )}
             </div>
 
             {/* NIM & Prodi — tampil hanya untuk mahasiswa */}

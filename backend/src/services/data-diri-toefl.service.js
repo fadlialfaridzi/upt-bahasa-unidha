@@ -68,3 +68,16 @@ export const validasiDataDiri = (input, tipePengguna) => {
 
   return { data, errors };
 };
+
+/**
+ * Cek kelengkapan Info Akun peserta (data diri wajib + pas foto formal).
+ * Dipakai sebelum mendaftar layanan apa pun (TOEFL, Pelatihan, Penerjemahan).
+ */
+export const cekKelengkapanProfil = (user) => {
+  if (!user) return { lengkap: false, errors: { profil: 'Pengguna tidak ditemukan' } };
+  const { errors } = validasiDataDiri(user, user.tipe_pengguna);
+  if (!String(user.foto_profil ?? '').trim()) {
+    errors.foto_profil = 'Pas foto formal wajib diunggah di Info Akun';
+  }
+  return { lengkap: Object.keys(errors).length === 0, errors };
+};

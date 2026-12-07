@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../components/dashboard/Widgets.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import Modal from '../../components/ui/Modal.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
 
 const OVERRIDE_STATUS = {
   diajukan: { label: 'Diajukan', badge: 'badge-warning' },
@@ -81,36 +82,52 @@ function SuperAdminOverrideToeflPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Filter & Pencarian
+  // Filter, Pencarian & Pagination
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-  // Modal States
-  const [detailTarget, setDetailTarget] = useState(null);
-  const [approveTarget, setApproveTarget] = useState(null);
-  const [approveNote, setApproveNote] = useState('');
-  const [rejectTarget, setRejectTarget] = useState(null);
-  const [rejectReason, setRejectReason] = useState('');
+  // Modal State terpadu (Tinjau -> Pilih Setuju/Tolak -> Catatan)
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [decision, setDecision] = useState('');
+  const [decisionNote, setDecisionNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const loadOverrides = useCallback(async () => {
+  const loadOverrides = useCallback(async ({ silent = false } = {}) => {
     if (!isSuperAdmin) return;
-    setLoading(true);
-    setErrorMessage('');
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage('');
+    }
     try {
       const res = await api.get('/toefl/override');
       const rows = Array.isArray(res.data?.data) ? res.data.data : [];
       setOverrides(sortOverrides(rows));
+      setErrorMessage('');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Gagal memuat daftar pengajuan override TOEFL.';
-      setErrorMessage(msg);
+      if (!silent) {
+        const msg = err.response?.data?.message || 'Gagal memuat daftar pengajuan override TOEFL.';
+        setErrorMessage(msg);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [isSuperAdmin]);
 
   useEffect(() => {
     loadOverrides();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadOverrides({ silent: true });
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadOverrides({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadOverrides]);
 
   const stats = useMemo(() => {
@@ -138,98 +155,59 @@ function SuperAdminOverrideToeflPage() {
     });
   }, [overrides, search, statusFilter]);
 
-  const openApproveModal = (item) => {
-    if (submitting || item.status !== 'diajukan') return;
-    setDetailTarget(null);
-    setApproveNote('');
-    setApproveTarget(item);
-  };
+  const totalPages = Math.max(1, Math.ceil(filteredOverrides.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedOverrides = useMemo(
+    () => filteredOverrides.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredOverrides, safePage, pageSize],
+  );
 
-  const closeApproveModal = () => {
+  const openReviewModal = (item) => {
     if (submitting) return;
-    setApproveTarget(null);
-    setApproveNote('');
+    setReviewTarget(item);
+    setDecision('');
+    setDecisionNote('');
   };
 
-  const openRejectModal = (item) => {
-    if (submitting || item.status !== 'diajukan') return;
-    setDetailTarget(null);
-    setRejectReason('');
-    setRejectTarget(item);
-  };
-
-  const closeRejectModal = () => {
+  const closeReviewModal = () => {
     if (submitting) return;
-    setRejectTarget(null);
-    setRejectReason('');
+    setReviewTarget(null);
+    setDecision('');
+    setDecisionNote('');
   };
 
   const currentUserId = user?.id_pengguna ?? user?.id;
+  const trimmedNote = decisionNote.trim();
+  const isSelfRequest = Boolean(reviewTarget) && isSameUserId(reviewTarget.pengaju?.id_pengguna, currentUserId);
+  const isNoteTooLong = trimmedNote.length > MAX_ALASAN;
+  const isRejectNoteTooShort = decision === 'tolak' && decisionNote.length > 0 && trimmedNote.length < MIN_ALASAN;
+  const canSubmitDecision = !submitting
+    && Boolean(reviewTarget)
+    && reviewTarget.status === 'diajukan'
+    && !isSelfRequest
+    && Boolean(decision)
+    && !isNoteTooLong
+    && (decision === 'setuju' || trimmedNote.length >= MIN_ALASAN);
 
-  const trimmedApproveNote = approveNote.trim();
-  const isApproveNoteTooLong = trimmedApproveNote.length > MAX_ALASAN;
-  const isApproveSelfRequest = Boolean(approveTarget)
-    && isSameUserId(approveTarget.pengaju?.id_pengguna, currentUserId);
-  const canSubmitApprove = !submitting
-    && Boolean(approveTarget)
-    && !isApproveSelfRequest
-    && !isApproveNoteTooLong;
-
-  const handleConfirmApprove = async () => {
-    if (!canSubmitApprove) return;
-    setSubmitting(true);
-    try {
-      const payload = { keputusan: 'setuju' };
-      if (trimmedApproveNote) {
-        payload.catatan_putusan = trimmedApproveNote;
-      }
-      const res = await api.patch(`/toefl/override/${approveTarget.id_override}/putusan`, payload);
-      toast.success(res.data?.message || 'Permohonan override kuota TOEFL berhasil disetujui');
-      setApproveTarget(null);
-      setApproveNote('');
-      await loadOverrides();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal menyetujui permohonan override');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const trimmedRejectReason = rejectReason.trim();
-  const isRejectReasonTooShort = rejectReason.length > 0 && trimmedRejectReason.length < MIN_ALASAN;
-  const isRejectReasonTooLong = trimmedRejectReason.length > MAX_ALASAN;
-  const isRejectSelfRequest = Boolean(rejectTarget)
-    && isSameUserId(rejectTarget.pengaju?.id_pengguna, currentUserId);
-  const canSubmitReject = !submitting
-    && Boolean(rejectTarget)
-    && !isRejectSelfRequest
-    && trimmedRejectReason.length >= MIN_ALASAN
-    && trimmedRejectReason.length <= MAX_ALASAN;
-
-  const handleConfirmReject = async (e) => {
+  const handleSubmitDecision = async (e) => {
     e?.preventDefault();
-    if (submitting || !rejectTarget || isRejectSelfRequest) return;
-    if (trimmedRejectReason.length < MIN_ALASAN) {
-      toast.error(`Alasan penolakan wajib diisi minimal ${MIN_ALASAN} karakter`);
-      return;
-    }
-    if (trimmedRejectReason.length > MAX_ALASAN) {
-      toast.error(`Alasan penolakan maksimal ${MAX_ALASAN} karakter`);
-      return;
-    }
-
+    if (!canSubmitDecision) return;
     setSubmitting(true);
     try {
-      const res = await api.patch(`/toefl/override/${rejectTarget.id_override}/putusan`, {
-        keputusan: 'tolak',
-        catatan_putusan: trimmedRejectReason,
-      });
-      toast.success(res.data?.message || 'Permohonan override kuota TOEFL berhasil ditolak');
-      setRejectTarget(null);
-      setRejectReason('');
+      const payload = { keputusan: decision };
+      if (trimmedNote) payload.catatan_putusan = trimmedNote;
+      const res = await api.patch(`/toefl/override/${reviewTarget.id_override}/putusan`, payload);
+      toast.success(
+        res.data?.message || (decision === 'setuju'
+          ? 'Permohonan override kuota TOEFL berhasil disetujui'
+          : 'Permohonan override kuota TOEFL berhasil ditolak'),
+      );
+      setReviewTarget(null);
+      setDecision('');
+      setDecisionNote('');
       await loadOverrides();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Gagal menolak permohonan override');
+      toast.error(err.response?.data?.message || 'Gagal menyimpan keputusan override');
     } finally {
       setSubmitting(false);
     }
@@ -246,17 +224,11 @@ function SuperAdminOverrideToeflPage() {
   }
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Dashboard / Super Admin / Override TOEFL"
         title="Persetujuan Override Kuota TOEFL"
         subtitle="Tinjau dan putuskan permohonan pengecualian kuota minimum sesi TOEFL yang diajukan oleh Staf UPT."
-        action={
-          <button type="button" className="btn btn-soft btn-sm" onClick={loadOverrides} disabled={loading || submitting}>
-            <Icon name="refresh" size={16} />
-            {loading ? 'Memuat...' : 'Muat ulang'}
-          </button>
-        }
       />
 
       {!loading && !errorMessage && stats.diajukan > 0 && (
@@ -301,18 +273,19 @@ function SuperAdminOverrideToeflPage() {
                 className="input"
                 placeholder="Cari nama sesi, pengaju, atau alasan..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
             </div>
 
             <select
               className="input input-plain select"
+              style={{ minWidth: 185 }}
               aria-label="Filter status pengajuan"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             >
-              <option value="">Semua status (prioritas diajukan)</option>
-              <option value="diajukan">Diajukan (Menunggu keputusan)</option>
+              <option value="">Semua status</option>
+              <option value="diajukan">Diajukan</option>
               <option value="disetujui">Disetujui</option>
               <option value="ditolak">Ditolak</option>
             </select>
@@ -323,7 +296,7 @@ function SuperAdminOverrideToeflPage() {
           ) : errorMessage ? (
             <div className="table-message" role="alert">
               <p>{errorMessage}</p>
-              <button type="button" className="btn btn-soft btn-sm" onClick={loadOverrides}>
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => loadOverrides()}>
                 <Icon name="refresh" size={15} />
                 Coba lagi
               </button>
@@ -339,429 +312,330 @@ function SuperAdminOverrideToeflPage() {
               }
             />
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Sesi TOEFL</th>
-                    <th>Tanggal pengajuan</th>
-                    <th>Pengaju</th>
-                    <th>Peserta / Kuota min</th>
-                    <th>Alasan pengajuan</th>
-                    <th>Status</th>
-                    <th className="actions">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredOverrides.map((item) => {
-                    const statusMeta = OVERRIDE_STATUS[item.status] || { label: item.status, badge: 'badge-muted' };
-                    const isPending = item.status === 'diajukan';
+            <>
+              <div className="table-wrap table-wrap-flush-x">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Sesi TOEFL</th>
+                      <th>Tanggal pengajuan</th>
+                      <th>Pengaju</th>
+                      <th>Peserta / Kuota min</th>
+                      <th>Alasan pengajuan</th>
+                      <th>Status</th>
+                      <th className="actions" style={{ textAlign: 'right' }}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedOverrides.map((item) => {
+                      const statusMeta = OVERRIDE_STATUS[item.status] || { label: item.status, badge: 'badge-muted' };
+                      const isPending = item.status === 'diajukan';
 
-                    return (
-                      <tr key={item.id_override}>
-                        <td>
-                          <p className="cell-title">{item.sesi?.nama_sesi || `Sesi #${item.sesi?.id_sesi ?? '-'}`}</p>
-                          <p className="cell-sub">
-                            {formatScheduleMeta(item.sesi)}
-                          </p>
-                        </td>
-                        <td className="nowrap">
-                          <p>{formatDateTime(item.tanggal_ajuan)}</p>
-                          {item.tanggal_putusan && (
-                            <p className="cell-sub">Diputus: {formatDateTime(item.tanggal_putusan)}</p>
-                          )}
-                        </td>
-                        <td>
-                          <p className="cell-title">{item.pengaju?.nama_lengkap || '—'}</p>
-                          {item.pengaju?.email && <p className="cell-sub">{item.pengaju.email}</p>}
-                        </td>
-                        <td className="nowrap">
-                          <p>
-                            <strong>{item.jumlah_terverifikasi ?? 0}</strong> / {item.kuota_min ?? item.sesi?.kuota_min ?? 0} peserta
-                          </p>
-                          <p className="cell-sub">Terverifikasi / Min.</p>
-                        </td>
-                        <td style={{ maxWidth: '280px' }}>
-                          <p
-                            style={{
-                              margin: 0,
-                              display: '-webkit-box',
-                              WebkitLineClamp: 3,
-                              WebkitBoxOrient: 'vertical',
-                              overflow: 'hidden',
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                            }}
-                            title={item.alasan}
-                          >
-                            {item.alasan}
-                          </p>
-                          {item.status === 'ditolak' && item.catatan_putusan && (
-                            <p className="cell-sub" style={{ color: 'var(--danger)', marginTop: 4 }} title={item.catatan_putusan}>
-                              Alasan tolak: {item.catatan_putusan}
+                      return (
+                        <tr key={item.id_override}>
+                          <td>
+                            <p className="cell-title">{item.sesi?.nama_sesi || `Sesi #${item.sesi?.id_sesi ?? '-'}`}</p>
+                            <p className="cell-sub">
+                              {formatScheduleMeta(item.sesi)}
                             </p>
-                          )}
-                        </td>
-                        <td className="nowrap">
-                          <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
-                        </td>
-                        <td className="actions">
-                          <div className="action-group" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                            <button
-                              type="button"
-                              className="btn btn-soft btn-sm"
-                              onClick={() => setDetailTarget(item)}
-                              disabled={submitting}
-                              title="Lihat detail pengajuan"
-                            >
-                              <Icon name="eye" size={15} />
-                              Detail
-                            </button>
-                            {isPending && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-sm"
-                                  onClick={() => openApproveModal(item)}
-                                  disabled={submitting}
-                                >
-                                  <Icon name="check" size={15} />
-                                  Setujui
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => openRejectModal(item)}
-                                  disabled={submitting}
-                                >
-                                  <Icon name="x" size={15} />
-                                  Tolak
-                                </button>
-                              </>
+                          </td>
+                          <td className="nowrap">
+                            <p>{formatDateTime(item.tanggal_ajuan)}</p>
+                            {item.tanggal_putusan && (
+                              <p className="cell-sub">Diputus: {formatDateTime(item.tanggal_putusan)}</p>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td>
+                            <p className="cell-title">{item.pengaju?.nama_lengkap || '—'}</p>
+                            {item.pengaju?.email && <p className="cell-sub">{item.pengaju.email}</p>}
+                          </td>
+                          <td className="nowrap">
+                            <p>
+                              <strong>{item.jumlah_terverifikasi ?? 0}</strong> / {item.kuota_min ?? item.sesi?.kuota_min ?? 0} peserta
+                            </p>
+                            <p className="cell-sub">Terverifikasi / Min.</p>
+                          </td>
+                          <td style={{ maxWidth: '280px' }}>
+                            <p
+                              style={{
+                                margin: 0,
+                                display: '-webkit-box',
+                                WebkitLineClamp: 3,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                              }}
+                              title={item.alasan}
+                            >
+                              {item.alasan}
+                            </p>
+                            {item.status === 'ditolak' && item.catatan_putusan && (
+                              <p className="cell-sub" style={{ color: 'var(--danger)', marginTop: 4 }} title={item.catatan_putusan}>
+                                Alasan tolak: {item.catatan_putusan}
+                              </p>
+                            )}
+                          </td>
+                          <td className="nowrap">
+                            <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
+                          </td>
+                          <td className="actions" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                            {isPending ? (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => openReviewModal(item)}
+                                disabled={submitting}
+                              >
+                                <Icon name="eye" size={14} /> Tinjau
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => openReviewModal(item)}
+                                disabled={submitting}
+                              >
+                                <Icon name="eye" size={14} /> Detail
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ margin: '0 -22px -22px' }}>
+                <Pagination
+                  total={filteredOverrides.length}
+                  page={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
           )}
         </div>
       </section>
 
-      {/* MODAL: Detail Pengajuan Override */}
-      {detailTarget && (
-        <Modal
-          title="Detail Pengajuan Override TOEFL"
-          subtitle={`Pengajuan #${detailTarget.id_override} · ${detailTarget.sesi?.nama_sesi || ''}`}
-          onClose={() => !submitting && setDetailTarget(null)}
-          busy={submitting}
-          size="md"
-          footer={
-            <>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => setDetailTarget(null)}
-                disabled={submitting}
-              >
+      {/* MODAL TERPADU: Tinjau & Keputusan Override */}
+      {reviewTarget && (() => {
+        const isPending = reviewTarget.status === 'diajukan';
+        const statusMeta = OVERRIDE_STATUS[reviewTarget.status] || { label: reviewTarget.status, badge: 'badge-muted' };
+        return (
+          <Modal
+            title={isPending ? 'Tinjau Pengajuan Override Kuota' : 'Detail Pengajuan Override Kuota'}
+            subtitle={`${reviewTarget.sesi?.nama_sesi || `Sesi #${reviewTarget.sesi?.id_sesi ?? '-'}`} · Diajukan ${formatDateTime(reviewTarget.tanggal_ajuan)}`}
+            onClose={closeReviewModal}
+            busy={submitting}
+            size="md"
+            footer={isPending ? (
+              <>
+                <button type="button" className="btn btn-outline" onClick={closeReviewModal} disabled={submitting}>
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  form="review-override-form"
+                  className={`btn ${decision === 'tolak' ? 'btn-danger' : 'btn-primary'}`}
+                  disabled={!canSubmitDecision}
+                >
+                  {submitting
+                    ? 'Memproses...'
+                    : decision === 'setuju'
+                      ? 'Setujui Override'
+                      : decision === 'tolak'
+                        ? 'Tolak Override'
+                        : 'Pilih Keputusan'}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-outline" onClick={closeReviewModal}>
                 Tutup
               </button>
-              {detailTarget.status === 'diajukan' && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    onClick={() => openRejectModal(detailTarget)}
-                    disabled={submitting}
-                  >
-                    <Icon name="x" size={16} />
-                    Tolak
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => openApproveModal(detailTarget)}
-                    disabled={submitting}
-                  >
-                    <Icon name="check" size={16} />
-                    Setujui
-                  </button>
-                </>
-              )}
-            </>
-          }
-        >
-          <dl className="summary-rows">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className={`badge ${(OVERRIDE_STATUS[detailTarget.status] || { badge: 'badge-muted' }).badge}`}>
-                  {(OVERRIDE_STATUS[detailTarget.status] || { label: detailTarget.status }).label}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Sesi TOEFL</dt>
-              <dd>{detailTarget.sesi?.nama_sesi || '—'}</dd>
-            </div>
-            <div>
-              <dt>Jadwal & Ruang</dt>
-              <dd>
-                {formatScheduleMeta(detailTarget.sesi)}
-              </dd>
-            </div>
-            <div>
-              <dt>Peserta Terverifikasi</dt>
-              <dd>
-                <strong>{detailTarget.jumlah_terverifikasi ?? 0}</strong> / {detailTarget.kuota_min ?? detailTarget.sesi?.kuota_min ?? 0} kuota minimum
-              </dd>
-            </div>
-            <div>
-              <dt>Pengaju</dt>
-              <dd>
-                {detailTarget.pengaju?.nama_lengkap || '—'}
-                {detailTarget.pengaju?.email ? ` (${detailTarget.pengaju.email})` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt>Tanggal Pengajuan</dt>
-              <dd>{formatDateTime(detailTarget.tanggal_ajuan)}</dd>
-            </div>
-            {detailTarget.penyetuju && (
-              <div>
-                <dt>Diputuskan Oleh</dt>
-                <dd>{detailTarget.penyetuju.nama_lengkap}</dd>
-              </div>
             )}
-            {detailTarget.tanggal_putusan && (
-              <div>
-                <dt>Tanggal Keputusan</dt>
-                <dd>{formatDateTime(detailTarget.tanggal_putusan)}</dd>
-              </div>
-            )}
-          </dl>
-
-          <div className="field" style={{ marginTop: 14 }}>
-            <span className="field-label">Alasan pengajuan</span>
-            <div className="notice" style={{ display: 'block', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-              {detailTarget.alasan}
-            </div>
-          </div>
-
-          {detailTarget.catatan_putusan && (
-            <div className="field" style={{ marginTop: 12 }}>
-              <span className="field-label">
-                {detailTarget.status === 'ditolak' ? 'Alasan penolakan' : 'Catatan keputusan'}
-              </span>
-              <div className="notice notice-warning" style={{ display: 'block', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                {detailTarget.catatan_putusan}
-              </div>
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {/* MODAL: Konfirmasi Persetujuan Override */}
-      {approveTarget && (
-        <Modal
-          title="Setujui Pengajuan Override?"
-          subtitle="Konfirmasi persetujuan pengecualian kuota minimum sesi TOEFL."
-          onClose={closeApproveModal}
-          busy={submitting}
-          size="md"
-          footer={
-            <>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={closeApproveModal}
-                disabled={submitting}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleConfirmApprove}
-                disabled={!canSubmitApprove}
-              >
-                <Icon name="check" size={16} />
-                {submitting ? 'Memproses...' : 'Ya, Setujui'}
-              </button>
-            </>
-          }
-        >
-          <dl className="summary-rows">
-            <div>
-              <dt>Sesi TOEFL</dt>
-              <dd>{approveTarget.sesi?.nama_sesi || '—'}</dd>
-            </div>
-            <div>
-              <dt>Pengaju</dt>
-              <dd>{approveTarget.pengaju?.nama_lengkap || '—'}</dd>
-            </div>
-            <div>
-              <dt>Peserta Terverifikasi</dt>
-              <dd>
-                <strong>{approveTarget.jumlah_terverifikasi ?? 0}</strong> / {approveTarget.kuota_min ?? approveTarget.sesi?.kuota_min ?? 0} kuota minimum
-              </dd>
-            </div>
-            <div>
-              <dt>Tanggal Pengajuan</dt>
-              <dd>{formatDateTime(approveTarget.tanggal_ajuan)}</dd>
-            </div>
-          </dl>
-
-          <div className="field" style={{ marginTop: 12 }}>
-            <span className="field-label">Alasan pengajuan</span>
-            <p style={{ margin: '4px 0 0', fontSize: '0.9rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-              {approveTarget.alasan}
-            </p>
-          </div>
-
-          <div className="field" style={{ marginTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label htmlFor="catatan-persetujuan-override" className="field-label">
-                Catatan keputusan (opsional)
-              </label>
-              <span
-                className="field-hint"
-                style={{ color: isApproveNoteTooLong ? 'var(--danger)' : undefined }}
-              >
-                {trimmedApproveNote.length} / {MAX_ALASAN} karakter
-              </span>
-            </div>
-            <textarea
-              id="catatan-persetujuan-override"
-              className="input input-plain"
-              rows="3"
-              maxLength={MAX_ALASAN}
-              placeholder="Tambahkan catatan persetujuan jika diperlukan (maksimal 500 karakter)..."
-              value={approveNote}
-              onChange={(e) => setApproveNote(e.target.value)}
-              disabled={submitting || isApproveSelfRequest}
-            />
-            {isApproveNoteTooLong && (
-              <p className="field-error">
-                Catatan keputusan maksimal {MAX_ALASAN} karakter.
-              </p>
-            )}
-          </div>
-
-          {isApproveSelfRequest && (
-            <div className="notice notice-warning" style={{ marginTop: 12 }}>
-              <Icon name="alert" size={18} />
-              <p>
-                <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan tidak dapat diputuskan oleh pengaju yang sama.
-              </p>
-            </div>
-          )}
-
-          <div className="notice" style={{ marginTop: 12 }}>
-            <Icon name="shield" size={18} />
-            <p>
-              Persetujuan ini hanya mengizinkan sesi melewati batas minimum kuota. Jadwal ujian <strong>tidak dirilis otomatis</strong>; Staf UPT tetap wajib melengkapi jadwal dan melakukan rilis sesi.
-            </p>
-          </div>
-        </Modal>
-      )}
-
-      {/* MODAL: Penolakan Override dengan Alasan */}
-      {rejectTarget && (
-        <Modal
-          title="Tolak Pengajuan Override"
-          subtitle={`Sesi: ${rejectTarget.sesi?.nama_sesi || ''}`}
-          onClose={closeRejectModal}
-          busy={submitting}
-          size="md"
-          footer={
-            <>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={closeRejectModal}
-                disabled={submitting}
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                form="reject-override-form"
-                className="btn btn-danger"
-                disabled={!canSubmitReject}
-              >
-                <Icon name="x" size={16} />
-                {submitting ? 'Memproses...' : 'Tolak Pengajuan'}
-              </button>
-            </>
-          }
-        >
-          <form id="reject-override-form" onSubmit={handleConfirmReject} className="form-grid">
-            <div className="field field-full">
-              <div className="notice" style={{ display: 'block' }}>
-                <p style={{ margin: 0, fontWeight: 600 }}>{rejectTarget.sesi?.nama_sesi}</p>
-                <p style={{ margin: '4px 0 0', fontSize: '0.86rem' }}>
-                  Pengaju: <strong>{rejectTarget.pengaju?.nama_lengkap || '—'}</strong> · Terverifikasi:{' '}
-                  <strong>{rejectTarget.jumlah_terverifikasi ?? 0}/{rejectTarget.kuota_min ?? rejectTarget.sesi?.kuota_min ?? 0}</strong> peserta
+          >
+            <form id="review-override-form" onSubmit={handleSubmitDecision} style={{ display: 'grid', gap: 16 }}>
+              {/* Ringkasan Sesi & Pengajuan */}
+              <div style={{
+                padding: '14px 16px',
+                borderRadius: 10,
+                background: '#f5f8f7',
+                border: '1px solid #dfeae7',
+                display: 'grid',
+                gap: 8,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '0.95rem', color: 'var(--brand-900, #1f3c37)' }}>
+                    {reviewTarget.sesi?.nama_sesi || '—'}
+                  </strong>
+                  <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
+                </div>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Jadwal: <strong style={{ color: 'var(--ink)' }}>{formatScheduleMeta(reviewTarget.sesi)}</strong>
                 </p>
-              </div>
-            </div>
-
-            {isRejectSelfRequest && (
-              <div className="field field-full">
-                <div className="notice notice-warning">
-                  <Icon name="alert" size={18} />
-                  <p>
-                    <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan tidak dapat diputuskan oleh pengaju yang sama.
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Peserta terverifikasi:{' '}
+                  <strong style={{ color: 'var(--ink)' }}>
+                    {reviewTarget.jumlah_terverifikasi ?? 0} / {reviewTarget.kuota_min ?? reviewTarget.sesi?.kuota_min ?? 0} kuota min
+                  </strong>
+                  {' · '}Pengaju: <strong style={{ color: 'var(--ink)' }}>{reviewTarget.pengaju?.nama_lengkap || '—'}</strong>
+                </p>
+                <div style={{ paddingTop: 8, borderTop: '1px solid #dfeae7' }}>
+                  <small style={{ display: 'block', fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 2 }}>
+                    Alasan pengajuan Staf UPT
+                  </small>
+                  <p style={{ margin: 0, fontSize: '0.88rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                    {reviewTarget.alasan}
                   </p>
                 </div>
               </div>
-            )}
 
-            <div className="field field-full">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label htmlFor="alasan-penolakan-override" className="field-label">
-                  Alasan penolakan *
-                </label>
-                <span
-                  className="field-hint"
-                  style={{ color: isRejectReasonTooLong ? 'var(--danger)' : undefined }}
-                >
-                  {trimmedRejectReason.length} / {MAX_ALASAN} karakter
-                </span>
-              </div>
-              <textarea
-                id="alasan-penolakan-override"
-                className="input input-plain"
-                rows="4"
-                maxLength={MAX_ALASAN}
-                placeholder="Jelaskan alasan penolakan pengajuan override kuota minimum (minimal 5 karakter)..."
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                disabled={submitting}
-                autoFocus
-              />
-              {isRejectReasonTooShort && (
-                <p className="field-error">
-                  Alasan penolakan wajib diisi minimal {MIN_ALASAN} karakter (saat ini {trimmedRejectReason.length} karakter).
-                </p>
+              {isPending ? (
+                <>
+                  {isSelfRequest && (
+                    <div className="notice notice-warning" style={{ margin: 0 }}>
+                      <Icon name="alert" size={18} />
+                      <p style={{ margin: 0 }}>
+                        <strong>Prinsip empat mata (Four-Eyes):</strong> Pengajuan ini dibuat oleh akun Anda sendiri dan tidak dapat diputuskan oleh pengaju yang sama.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <span className="field-label">Keputusan Kepala UPT *</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                      <button
+                        type="button"
+                        disabled={submitting || isSelfRequest}
+                        onClick={() => setDecision('setuju')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: '11px 14px',
+                          borderRadius: 10,
+                          border: `1.5px solid ${decision === 'setuju' ? '#166534' : 'var(--line)'}`,
+                          background: decision === 'setuju' ? '#e8f5ee' : '#fff',
+                          color: decision === 'setuju' ? '#166534' : 'var(--ink)',
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          cursor: isSelfRequest ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <Icon name="checkCircle" size={16} /> Setujui Override
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting || isSelfRequest}
+                        onClick={() => setDecision('tolak')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: '11px 14px',
+                          borderRadius: 10,
+                          border: `1.5px solid ${decision === 'tolak' ? '#b91c1c' : 'var(--line)'}`,
+                          background: decision === 'tolak' ? '#fef2f2' : '#fff',
+                          color: decision === 'tolak' ? '#b91c1c' : 'var(--ink)',
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          cursor: isSelfRequest ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <Icon name="x" size={16} /> Tolak Override
+                      </button>
+                    </div>
+                  </div>
+
+                  {decision && (
+                    <div
+                      role="note"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: decision === 'setuju' ? '#eef7f3' : '#fef2f2',
+                        border: `1px solid ${decision === 'setuju' ? '#cde5d9' : '#fecaca'}`,
+                        color: decision === 'setuju' ? '#166534' : '#991b1b',
+                        fontSize: '0.83rem',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <Icon name={decision === 'setuju' ? 'shield' : 'alert'} size={16} />
+                      <p style={{ margin: 0 }}>
+                        {decision === 'setuju'
+                          ? 'Persetujuan mengizinkan sesi melewati batas kuota minimum. Staf UPT tetap perlu menekan Rilis jadwal setelah jadwal lengkap.'
+                          : 'Setelah ditolak, status sesi akan dikembalikan ke Pendaftaran dibuka.'}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <label htmlFor="catatan-putusan-override" className="field-label" style={{ margin: 0 }}>
+                        Catatan keputusan {decision === 'tolak' ? '(wajib)' : '(opsional)'}
+                      </label>
+                      <span style={{ fontSize: '0.76rem', color: isNoteTooLong ? 'var(--danger)' : 'var(--muted)' }}>
+                        {trimmedNote.length} / {MAX_ALASAN} karakter
+                      </span>
+                    </div>
+                    <textarea
+                      id="catatan-putusan-override"
+                      className="input input-plain"
+                      style={{ fontFamily: 'inherit', minHeight: 96, resize: 'vertical', lineHeight: 1.5 }}
+                      rows={4}
+                      maxLength={MAX_ALASAN}
+                      placeholder={decision === 'tolak'
+                        ? 'Jelaskan alasan penolakan pengajuan override (minimal 5 karakter)...'
+                        : 'Tambahkan catatan keputusan jika diperlukan (opsional)...'}
+                      value={decisionNote}
+                      onChange={(e) => setDecisionNote(e.target.value)}
+                      disabled={submitting || isSelfRequest}
+                    />
+                    {isRejectNoteTooShort && (
+                      <p className="field-error">
+                        Alasan penolakan wajib diisi minimal {MIN_ALASAN} karakter.
+                      </p>
+                    )}
+                    {isNoteTooLong && (
+                      <p className="field-error">
+                        Catatan keputusan maksimal {MAX_ALASAN} karakter.
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  background: '#fff',
+                }}>
+                  <small style={{ display: 'block', fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 4 }}>
+                    {reviewTarget.status === 'ditolak' ? 'Alasan penolakan' : 'Catatan keputusan'}
+                  </small>
+                  <p style={{ margin: 0, fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>
+                    {reviewTarget.catatan_putusan || 'Tidak ada catatan tambahan.'}
+                  </p>
+                  {reviewTarget.penyetuju && (
+                    <p className="cell-sub" style={{ marginTop: 6 }}>
+                      Diputuskan oleh <strong>{reviewTarget.penyetuju.nama_lengkap}</strong> pada {formatDateTime(reviewTarget.tanggal_putusan)}
+                    </p>
+                  )}
+                </div>
               )}
-              {isRejectReasonTooLong && (
-                <p className="field-error">
-                  Alasan penolakan maksimal {MAX_ALASAN} karakter.
-                </p>
-              )}
-              <p className="field-hint">
-                Setelah ditolak, status sesi TOEFL akan dikembalikan menjadi <strong>Terbuka</strong>.
-              </p>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </>
+            </form>
+          </Modal>
+        );
+      })()}
+    </div>
   );
 }
 

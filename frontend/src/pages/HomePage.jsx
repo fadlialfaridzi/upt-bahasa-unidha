@@ -37,7 +37,7 @@ const SERVICES = [
 const STEPS = [
   { title: 'Buat akun', text: 'Daftar sekali menggunakan email kampus atau email pribadi.' },
   { title: 'Pilih layanan', text: 'Daftar sesi TOEFL, kelas pelatihan, atau ajukan penerjemahan.' },
-  { title: 'Bayar & verifikasi', text: 'Transfer sesuai tagihan lalu unggah bukti bayar di portal.' },
+  { title: 'Bayar & verifikasi', text: 'Bayar langsung di loket DAL Bank lalu unggah bukti bayar di portal.' },
   { title: 'Ikuti & pantau hasil', text: 'Ikuti jadwal layanan, lihat skor, atau unduh sertifikat digital.' },
 ];
 

@@ -125,7 +125,7 @@ function AdminDashboard() {
     stats.jadwal_bentrok > 0 ? `${stats.jadwal_bentrok} jadwal pertemuan bentrok dengan kegiatan dosen (menunggu penyesuaian)` : null,
     stats.pembayaran_menunggu > 0 ? `${stats.pembayaran_menunggu} bukti pembayaran menunggu verifikasi` : null,
     penerjemahan.perlu_cek > 0 ? `${penerjemahan.perlu_cek} pesanan terjemahan menunggu pengecekan` : null,
-    toefl.menunggu_override > 0 ? `${toefl.menunggu_override} sesi TOEFL menunggu override kuota` : null,
+    toefl.menunggu_override > 0 ? `${toefl.menunggu_override} sesi TOEFL menunggu persetujuan override` : null,
   ].filter(Boolean);
   const alertHref =
     stats.jadwal_bentrok > 0 && data.jadwal_bentrok_href

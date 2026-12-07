@@ -126,7 +126,7 @@ function VerifikasiPembayaranPage() {
       <PageHeader
         eyebrow="Tagihan & pembayaran"
         title="Verifikasi pembayaran"
-        subtitle="Periksa bukti transfer peserta, lalu terima atau tolak dengan alasan."
+        subtitle="Periksa bukti pembayaran DAL Bank peserta, lalu terima atau tolak dengan alasan."
         action={
           <button type="button" className="btn btn-outline btn-sm" onClick={unduhRekapPdf} disabled={unduhBusy}>
             <Icon name="download" size={16} /> {unduhBusy ? 'Menyiapkan PDF...' : 'Unduh Rekap (PDF)'}
@@ -138,7 +138,7 @@ function VerifikasiPembayaranPage() {
         <div className="nilai-stat-box">
           <span>Menunggu Verifikasi</span>
           <strong>{jumlah.menunggu ?? 0}</strong>
-          <small>Antrean bukti transfer</small>
+          <small>Antrean bukti pembayaran</small>
         </div>
         <div className="nilai-stat-box">
           <span>Nominal Menunggu</span>

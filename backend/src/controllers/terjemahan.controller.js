@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { cekKelengkapanProfil } from '../services/data-diri-toefl.service.js';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import {
@@ -133,6 +134,13 @@ export const getDaftarTarifTerjemahan = async (req, res) => {
 // POST /api/terjemahan/ajukan — Pengajuan pesanan penerjemahan oleh peserta
 export const ajukanTerjemahan = async (req, res) => {
   try {
+    const akun = await prisma.pengguna.findUnique({ where: { id_pengguna: req.user.id } });
+    const cekProfil = cekKelengkapanProfil(akun);
+    if (!cekProfil.lengkap) {
+      return res.status(400).json({
+        message: `Lengkapi Info Akun terlebih dahulu sebelum mengajukan terjemahan: ${Object.values(cekProfil.errors)[0]}`,
+      });
+    }
     if (!req.file) {
       return res.status(400).json({ message: 'Dokumen yang akan diterjemahkan wajib diunggah' });
     }

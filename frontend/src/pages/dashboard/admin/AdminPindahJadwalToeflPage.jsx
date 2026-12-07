@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../../components/dashboard/Widgets.jsx';
 import RelokasiPesertaToeflModal from './RelokasiPesertaToeflModal.jsx';
 
@@ -22,7 +23,6 @@ const STATUS_META = {
 const SESI_STATUS_META = {
   terbuka: { label: 'Pendaftaran dibuka', badge: 'badge-success' },
   dijadwalkan: { label: 'Terjadwal', badge: 'badge-success' },
-  ujian_dibuka: { label: 'Ujian dibuka', badge: 'badge-warning' },
   menunggu_override: { label: 'Menunggu persetujuan', badge: 'badge-warning' },
 };
 
@@ -67,68 +67,115 @@ const formatTanggalAjuan = (value) => {
 function AdminPindahJadwalToeflPage() {
   const [pengajuan, setPengajuan] = useState([]);
   const [sesi, setSesi] = useState([]);
+  const [riwayatRelokasi, setRiwayatRelokasi] = useState([]);
   const [tab, setTab] = useState('pengajuan');
   const [filter, setFilter] = useState('diajukan');
+  const [searchRelokasi, setSearchRelokasi] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [pageSesi, setPageSesi] = useState(1);
+  const [pageSizeSesi, setPageSizeSesi] = useState(10);
+  const [pageRelokasi, setPageRelokasi] = useState(1);
+  const [pageSizeRelokasi, setPageSizeRelokasi] = useState(10);
   const [loading, setLoading] = useState(true);
   const [sesiLoading, setSesiLoading] = useState(false);
+  const [relokasiLoading, setRelokasiLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [sesiErrorMsg, setSesiErrorMsg] = useState('');
+  const [relokasiErrorMsg, setRelokasiErrorMsg] = useState('');
   const [decisionTarget, setDecisionTarget] = useState(null);
+  const [keputusan, setKeputusan] = useState('');
   const [relokasiTarget, setRelokasiTarget] = useState(null);
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const response = await api.get('/toefl/pindah-jadwal/admin');
       setPengajuan(Array.isArray(response.data?.data) ? response.data.data : []);
+      setErrorMsg('');
     } catch (error) {
-      const message = error.response?.data?.message || 'Gagal memuat pengajuan pindah jadwal TOEFL.';
-      setErrorMsg(message);
-      toast.error(message);
+      if (!silent) {
+        const message = error.response?.data?.message || 'Gagal memuat pengajuan pindah jadwal TOEFL.';
+        setErrorMsg(message);
+        toast.error(message);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
-  const loadSesi = useCallback(async () => {
-    setSesiLoading(true);
-    setSesiErrorMsg('');
+  const loadSesi = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setSesiLoading(true);
+      setSesiErrorMsg('');
+    }
     try {
       const response = await api.get('/toefl/sesi');
       if (!Array.isArray(response.data?.data)) {
         throw new Error('Daftar sesi TOEFL tidak valid.');
       }
       setSesi(response.data.data.filter((item) => !['selesai', 'dibatalkan'].includes(item.status)));
+      setSesiErrorMsg('');
     } catch (error) {
-      const message = error.response?.data?.message || error.message || 'Gagal memuat sesi TOEFL.';
-      setSesiErrorMsg(message);
-      toast.error(message);
+      if (!silent) {
+        const message = error.response?.data?.message || error.message || 'Gagal memuat sesi TOEFL.';
+        setSesiErrorMsg(message);
+        toast.error(message);
+      }
     } finally {
-      setSesiLoading(false);
+      if (!silent) setSesiLoading(false);
+    }
+  }, []);
+
+  const loadRiwayatRelokasi = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setRelokasiLoading(true);
+      setRelokasiErrorMsg('');
+    }
+    try {
+      const response = await api.get('/toefl/relokasi/riwayat');
+      setRiwayatRelokasi(Array.isArray(response.data?.data) ? response.data.data : []);
+      setRelokasiErrorMsg('');
+    } catch (error) {
+      if (!silent) {
+        const message = error.response?.data?.message || 'Gagal memuat riwayat relokasi TOEFL.';
+        setRelokasiErrorMsg(message);
+        toast.error(message);
+      }
+    } finally {
+      if (!silent) setRelokasiLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    loadRiwayatRelokasi({ silent: true });
+  }, [loadData, loadRiwayatRelokasi]);
 
   useEffect(() => {
     if (tab === 'relokasi') loadSesi();
-  }, [tab, loadSesi]);
+    if (tab === 'riwayat_relokasi') loadRiwayatRelokasi();
+  }, [tab, loadSesi, loadRiwayatRelokasi]);
 
   useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        if (tab === 'pengajuan') loadData();
-        else loadSesi();
-      }
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (tab === 'pengajuan') loadData({ silent: true });
+      else if (tab === 'relokasi') loadSesi({ silent: true });
+      else loadRiwayatRelokasi({ silent: true });
     };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [loadData, loadSesi, tab]);
+    const intervalId = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadData, loadSesi, loadRiwayatRelokasi, tab]);
 
   const summary = useMemo(() => ({
     diajukan: pengajuan.filter((item) => item.status === 'diajukan').length,
@@ -143,17 +190,57 @@ function AdminPindahJadwalToeflPage() {
     [filter, pengajuan],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedPengajuan = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage, pageSize],
+  );
+
+  const totalPagesSesi = Math.max(1, Math.ceil(sesi.length / pageSizeSesi));
+  const safePageSesi = Math.min(pageSesi, totalPagesSesi);
+  const pagedSesi = useMemo(
+    () => sesi.slice((safePageSesi - 1) * pageSizeSesi, safePageSesi * pageSizeSesi),
+    [sesi, safePageSesi, pageSizeSesi],
+  );
+
+  const filteredRelokasi = useMemo(() => {
+    const q = searchRelokasi.trim().toLowerCase();
+    if (!q) return riwayatRelokasi;
+    return riwayatRelokasi.filter((item) => [
+      item.sesi_asal?.nama_sesi,
+      item.sesi_tujuan?.nama_sesi,
+      item.admin?.nama_lengkap,
+      item.alasan,
+      ...(item.peserta || []),
+    ].some((v) => String(v || '').toLowerCase().includes(q)));
+  }, [riwayatRelokasi, searchRelokasi]);
+
+  const totalPagesRelokasi = Math.max(1, Math.ceil(filteredRelokasi.length / pageSizeRelokasi));
+  const safePageRelokasi = Math.min(pageRelokasi, totalPagesRelokasi);
+  const pagedRelokasi = useMemo(
+    () => filteredRelokasi.slice((safePageRelokasi - 1) * pageSizeRelokasi, safePageRelokasi * pageSizeRelokasi),
+    [filteredRelokasi, safePageRelokasi, pageSizeRelokasi],
+  );
+
+  const openReview = (item) => {
+    setDecisionTarget(item);
+    setKeputusan('');
+    setCatatan('');
+  };
+
   const closeDecision = () => {
     if (submitting) return;
     setDecisionTarget(null);
+    setKeputusan('');
     setCatatan('');
   };
 
   const submitDecision = async (event) => {
     event.preventDefault();
-    if (!decisionTarget || submitting) return;
+    if (!decisionTarget || !keputusan || submitting) return;
     const note = catatan.trim();
-    if (decisionTarget.keputusan === 'ditolak' && note.length < 5) {
+    if (keputusan === 'ditolak' && note.length < 5) {
       toast.error('Alasan penolakan wajib diisi minimal 5 karakter.');
       return;
     }
@@ -161,11 +248,12 @@ function AdminPindahJadwalToeflPage() {
     setSubmitting(true);
     try {
       const response = await api.patch(
-        `/toefl/pindah-jadwal/admin/${decisionTarget.pengajuan.id_pengajuan}/putusan`,
-        { keputusan: decisionTarget.keputusan, catatan_putusan: note },
+        `/toefl/pindah-jadwal/admin/${decisionTarget.id_pengajuan}/putusan`,
+        { keputusan, catatan_putusan: note },
       );
       toast.success(response.data?.message || 'Keputusan pengajuan berhasil disimpan.');
       setDecisionTarget(null);
+      setKeputusan('');
       setCatatan('');
       await loadData();
     } catch (error) {
@@ -176,21 +264,11 @@ function AdminPindahJadwalToeflPage() {
   };
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="TOEFL / Administrasi ujian"
         title="Pindah Jadwal TOEFL"
         subtitle="Tinjau pengajuan peserta atau pindahkan peserta secara langsung ke sesi lain."
-        action={(
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={tab === 'pengajuan' ? loadData : loadSesi}
-            disabled={tab === 'pengajuan' ? loading : sesiLoading}
-          >
-            <Icon name="refresh" size={15} /> Muat ulang
-          </button>
-        )}
       />
 
       <div className="tabs toefl-move-admin-tabs" role="tablist" aria-label="Metode pindah jadwal TOEFL">
@@ -215,6 +293,17 @@ function AdminPindahJadwalToeflPage() {
           onClick={() => setTab('relokasi')}
         >
           Relokasi langsung
+        </button>
+        <button
+          type="button"
+          id="toefl-move-tab-relokasi-history"
+          role="tab"
+          aria-selected={tab === 'riwayat_relokasi'}
+          aria-controls="toefl-move-panel-relokasi-history"
+          className={`tab${tab === 'riwayat_relokasi' ? ' active' : ''}`}
+          onClick={() => setTab('riwayat_relokasi')}
+        >
+          Riwayat relokasi <span className="tab-count">{riwayatRelokasi.length}</span>
         </button>
       </div>
 
@@ -251,7 +340,7 @@ function AdminPindahJadwalToeflPage() {
                 key={item.value}
                 className={`btn btn-sm ${filter === item.value ? 'btn-primary' : 'btn-outline'}`}
                 aria-pressed={filter === item.value}
-                onClick={() => setFilter(item.value)}
+                onClick={() => { setFilter(item.value); setPage(1); }}
               >
                 {item.label}
                 {item.value !== 'semua' && <span>{summary[item.value]}</span>}
@@ -266,7 +355,7 @@ function AdminPindahJadwalToeflPage() {
           ) : errorMsg ? (
             <div className="table-message" role="alert">
               <p>{errorMsg}</p>
-              <button type="button" className="btn btn-soft btn-sm" onClick={loadData}>
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => loadData()}>
                 <Icon name="refresh" size={15} /> Coba lagi
               </button>
             </div>
@@ -279,79 +368,90 @@ function AdminPindahJadwalToeflPage() {
                 : 'Pengajuan dari peserta akan muncul di sini untuk ditinjau.'}
             />
           ) : (
-            <div className="toefl-move-admin-list">
-              {filtered.map((item) => {
-                const status = STATUS_META[item.status] || STATUS_META.diajukan;
-                const peserta = item.pendaftaran?.peserta;
-                return (
-                  <article className="toefl-move-admin-card" key={item.id_pengajuan}>
-                    <header className="toefl-move-admin-card-head">
-                      <div className="toefl-move-admin-person">
-                        <strong>{peserta?.nama_lengkap || 'Peserta TOEFL'}</strong>
-                        <span>
-                          {peserta?.nim ? `${peserta.nim} · ` : ''}
-                          {peserta?.email || 'Kontak tidak tersedia'}
-                        </span>
-                      </div>
-                      <div className="toefl-move-admin-meta">
-                        <span className={`badge ${status.badge}`}>{status.label}</span>
-                        <time dateTime={item.tanggal_ajuan}>{formatTanggalAjuan(item.tanggal_ajuan)}</time>
-                      </div>
-                    </header>
-
-                    <div className="toefl-move-admin-route">
-                      <div>
-                        <span>Sesi asal</span>
-                        <strong>{item.sesi_asal?.nama_sesi || 'Sesi asal tidak tersedia'}</strong>
-                        <small>
-                          {formatTanggal(item.sesi_asal?.tanggal)} · {formatJam(item.sesi_asal?.jam_mulai)}
-                        </small>
-                      </div>
-                      <Icon name="arrowRight" size={20} />
-                      <div>
-                        <span>Sesi tujuan</span>
-                        <strong>{item.sesi_tujuan?.nama_sesi || 'Sesi tujuan tidak tersedia'}</strong>
-                        <small>
-                          {formatTanggal(item.sesi_tujuan?.tanggal)} · {formatJam(item.sesi_tujuan?.jam_mulai)}
-                        </small>
-                      </div>
-                    </div>
-
-                    <div className="toefl-move-admin-reason">
-                      <strong>Alasan peserta</strong>
-                      <p>{item.alasan}</p>
-                    </div>
-
-                    {item.catatan_putusan && (
-                      <div className="toefl-move-admin-note">
-                        <strong>Catatan keputusan</strong>
-                        <p>{item.catatan_putusan}</p>
-                        {item.penyetuju?.nama_lengkap && <small>Diputuskan oleh {item.penyetuju.nama_lengkap}</small>}
-                      </div>
-                    )}
-
-                    {item.status === 'diajukan' && (
-                      <div className="toefl-move-admin-actions">
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => setDecisionTarget({ pengajuan: item, keputusan: 'ditolak' })}
-                        >
-                          <Icon name="x" size={15} /> Tolak
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => setDecisionTarget({ pengajuan: item, keputusan: 'disetujui' })}
-                        >
-                          <Icon name="check" size={15} /> Setujui &amp; pindahkan
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+            <>
+              <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pengajuan pindah jadwal TOEFL" tabIndex={0}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Peserta</th>
+                      <th>Perpindahan Sesi</th>
+                      <th>Alasan &amp; Catatan</th>
+                      <th>Tanggal Ajuan</th>
+                      <th>Status</th>
+                      <th className="actions" style={{ textAlign: 'right' }}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedPengajuan.map((item) => {
+                      const status = STATUS_META[item.status] || STATUS_META.diajukan;
+                      const peserta = item.pendaftaran?.peserta;
+                      return (
+                        <tr key={item.id_pengajuan}>
+                          <td>
+                            <p className="cell-title">{peserta?.nama_lengkap || 'Peserta TOEFL'}</p>
+                            <p className="cell-sub">
+                              {peserta?.nim ? `${peserta.nim} · ` : ''}
+                              {peserta?.email || 'Kontak tidak tersedia'}
+                            </p>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong>{item.sesi_asal?.nama_sesi || 'Sesi asal'}</strong>
+                              <Icon name="arrowRight" size={14} />
+                              <strong>{item.sesi_tujuan?.nama_sesi || 'Sesi tujuan'}</strong>
+                            </div>
+                            <p className="cell-sub" style={{ marginTop: 2 }}>
+                              {formatTanggal(item.sesi_asal?.tanggal)} → {formatTanggal(item.sesi_tujuan?.tanggal)}
+                            </p>
+                          </td>
+                          <td style={{ maxWidth: 260 }}>
+                            <p style={{ margin: 0, fontSize: '0.86rem' }}>{item.alasan || '-'}</p>
+                            {item.catatan_putusan && (
+                              <p className="cell-sub" style={{ marginTop: 4 }}>
+                                <strong>Putusan:</strong> {item.catatan_putusan}
+                                {item.penyetuju?.nama_lengkap ? ` (${item.penyetuju.nama_lengkap})` : ''}
+                              </p>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{formatTanggalAjuan(item.tanggal_ajuan)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span className={`badge ${status.badge}`}>{status.label}</span>
+                          </td>
+                          <td className="actions" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                            {item.status === 'diajukan' ? (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => openReview(item)}
+                              >
+                                <Icon name="eye" size={14} /> Tinjau
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => openReview(item)}
+                              >
+                                <Icon name="eye" size={14} /> Detail
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ margin: '0 -22px -22px' }}>
+                <Pagination
+                  total={filtered.length}
+                  page={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
           )}
         </div>
       </section>
@@ -377,7 +477,7 @@ function AdminPindahJadwalToeflPage() {
               ) : sesiErrorMsg ? (
                 <div className="table-message" role="alert">
                   <p>{sesiErrorMsg}</p>
-                  <button type="button" className="btn btn-soft btn-sm" onClick={loadSesi}>
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => loadSesi()}>
                     <Icon name="refresh" size={15} /> Coba lagi
                   </button>
                 </div>
@@ -388,101 +488,403 @@ function AdminPindahJadwalToeflPage() {
                   text="Sesi TOEFL yang belum selesai atau dibatalkan akan muncul di sini."
                 />
               ) : (
-                <div className="toefl-move-admin-list">
-                  {sesi.map((item) => {
-                    const statusSesi = SESI_STATUS_META[item.status] || { label: 'Status tidak tersedia', badge: 'badge-muted' };
-                    return (
-                      <article className="toefl-move-admin-card toefl-relokasi-source-card" key={item.id_sesi}>
-                        <header className="toefl-move-admin-card-head">
-                          <div className="toefl-move-admin-person">
-                            <strong>{item.nama_sesi}</strong>
-                            <span>{formatTanggal(item.tanggal)} · {formatJam(item.jam_mulai)}</span>
-                          </div>
-                          <span className={`badge ${statusSesi.badge}`}>{statusSesi.label}</span>
-                        </header>
-                        <div className="toefl-relokasi-source-details">
-                          <div>
-                            <span>Lokasi</span>
-                            <strong>{item.ruang || 'Belum ditentukan'}</strong>
-                          </div>
-                          <div>
-                            <span>Peserta terverifikasi</span>
-                            <strong>{item.jumlah_lunas ?? 0} / {item.kuota_maks ?? '-'}</strong>
-                          </div>
-                        </div>
-                        <div className="toefl-move-admin-actions">
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => setRelokasiTarget(item)}
-                          >
-                            <Icon name="switch" size={15} /> Pilih peserta untuk dipindahkan
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar sesi TOEFL aktif" tabIndex={0}>
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Sesi Asal</th>
+                          <th>Jadwal &amp; Lokasi</th>
+                          <th>Peserta Terverifikasi</th>
+                          <th>Status</th>
+                          <th className="actions" style={{ textAlign: 'right' }}>Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedSesi.map((item) => {
+                          const statusSesi = SESI_STATUS_META[item.status] || { label: 'Status tidak tersedia', badge: 'badge-muted' };
+                          return (
+                            <tr key={item.id_sesi}>
+                              <td>
+                                <p className="cell-title">{item.nama_sesi}</p>
+                              </td>
+                              <td>
+                                <p style={{ margin: 0 }}>{formatTanggal(item.tanggal)} · {formatJam(item.jam_mulai)}</p>
+                                <p className="cell-sub">{item.ruang || 'Lokasi belum ditentukan'}</p>
+                              </td>
+                              <td style={{ whiteSpace: 'nowrap' }}>
+                                <strong>{item.jumlah_lunas ?? 0}</strong> / {item.kuota_maks ?? '-'} peserta
+                              </td>
+                              <td style={{ whiteSpace: 'nowrap' }}>
+                                <span className={`badge ${statusSesi.badge}`}>{statusSesi.label}</span>
+                              </td>
+                              <td className="actions" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => setRelokasiTarget(item)}
+                                >
+                                  <Icon name="switch" size={15} /> Pilih peserta
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ margin: '0 -22px -22px' }}>
+                    <Pagination
+                      total={sesi.length}
+                      page={safePageSesi}
+                      pageSize={pageSizeSesi}
+                      onPageChange={setPageSesi}
+                      onPageSizeChange={setPageSizeSesi}
+                    />
+                  </div>
+                </>
               )}
             </div>
       </section>
 
-      {decisionTarget && (
-        <Modal
-          title={decisionTarget.keputusan === 'disetujui' ? 'Setujui pindah jadwal?' : 'Tolak pengajuan pindah jadwal?'}
-          subtitle={decisionTarget.pengajuan.pendaftaran?.peserta?.nama_lengkap || 'Peserta TOEFL'}
-          onClose={closeDecision}
-          busy={submitting}
-          footer={(
-            <>
-              <button type="button" className="btn btn-outline" onClick={closeDecision} disabled={submitting}>
-                Batal
-              </button>
+      <section
+        id="toefl-move-panel-relokasi-history"
+        role="tabpanel"
+        aria-labelledby="toefl-move-tab-relokasi-history"
+        hidden={tab !== 'riwayat_relokasi'}
+        className="panel toefl-move-admin-tabpanel"
+      >
+        <header className="panel-head">
+          <div className="panel-title-wrap">
+            <span className="icon-tile"><Icon name="history" /></span>
+            <div>
+              <h2 className="panel-title">Riwayat relokasi peserta</h2>
+              <p className="panel-sub">Catatan pemindahan peserta langsung oleh admin UPT Bahasa.</p>
+            </div>
+          </div>
+          <span className="badge badge-muted">{filteredRelokasi.length} riwayat</span>
+        </header>
+        <div className="panel-body">
+          <div className="toolbar" style={{ marginBottom: 16 }}>
+            <div className="input-wrap toolbar-search">
+              <Icon name="search" size={18} className="input-icon" />
+              <input
+                className="input"
+                placeholder="Cari nama sesi, peserta, admin, atau alasan"
+                value={searchRelokasi}
+                onChange={(event) => { setSearchRelokasi(event.target.value); setPageRelokasi(1); }}
+                aria-label="Cari riwayat relokasi"
+              />
+            </div>
+            {searchRelokasi && (
               <button
-                type="submit"
-                form="toefl-move-admin-decision-form"
-                className={`btn ${decisionTarget.keputusan === 'disetujui' ? 'btn-primary' : 'btn-outline'}`}
-                disabled={submitting || (decisionTarget.keputusan === 'ditolak' && catatan.trim().length < 5)}
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => { setSearchRelokasi(''); setPageRelokasi(1); }}
               >
-                {submitting ? 'Menyimpan...' : decisionTarget.keputusan === 'disetujui' ? 'Setujui & pindahkan' : 'Tolak pengajuan'}
+                <Icon name="x" size={14} /> Reset
               </button>
+            )}
+          </div>
+
+          {relokasiLoading ? (
+            <p className="table-message">Memuat riwayat relokasi...</p>
+          ) : relokasiErrorMsg ? (
+            <div className="table-message" role="alert">
+              <p>{relokasiErrorMsg}</p>
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => loadRiwayatRelokasi()}>
+                <Icon name="refresh" size={15} /> Coba lagi
+              </button>
+            </div>
+          ) : filteredRelokasi.length === 0 ? (
+            <EmptyState
+              icon="history"
+              title={riwayatRelokasi.length ? 'Tidak ada riwayat yang cocok' : 'Belum ada riwayat relokasi'}
+              text={riwayatRelokasi.length
+                ? 'Ubah kata kunci pencarian untuk melihat riwayat lainnya.'
+                : 'Riwayat akan tercatat otomatis setiap kali admin memindahkan peserta lewat Relokasi langsung.'}
+            />
+          ) : (
+            <>
+              <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Tabel riwayat relokasi peserta TOEFL" tabIndex={0}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Waktu Relokasi</th>
+                      <th>Perpindahan Sesi</th>
+                      <th>Peserta Dipindahkan</th>
+                      <th>Alasan</th>
+                      <th>Dilakukan Oleh</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedRelokasi.map((item) => (
+                      <tr key={item.id_log}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatTanggalAjuan(item.waktu)}</td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong>{item.sesi_asal?.nama_sesi || 'Sesi asal'}</strong>
+                            <Icon name="arrowRight" size={14} />
+                            <strong>{item.sesi_tujuan?.nama_sesi || 'Sesi tujuan'}</strong>
+                          </div>
+                        </td>
+                        <td style={{ maxWidth: 260 }}>
+                          <span className="badge badge-accent" style={{ marginBottom: 4 }}>
+                            {item.jumlah_peserta} peserta
+                          </span>
+                          {item.peserta?.length > 0 && (
+                            <p className="cell-sub" style={{ margin: '4px 0 0' }}>
+                              {item.peserta.join(', ')}
+                            </p>
+                          )}
+                        </td>
+                        <td style={{ maxWidth: 260 }}>{item.alasan || '-'}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <strong>{item.admin?.nama_lengkap || 'Admin UPT'}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ margin: '0 -22px -22px' }}>
+                <Pagination
+                  total={filteredRelokasi.length}
+                  page={safePageRelokasi}
+                  pageSize={pageSizeRelokasi}
+                  onPageChange={setPageRelokasi}
+                  onPageSizeChange={setPageSizeRelokasi}
+                />
+              </div>
             </>
           )}
-        >
-          <form
-            id="toefl-move-admin-decision-form"
-            className="toefl-move-admin-modal-form"
-            onSubmit={submitDecision}
+        </div>
+      </section>
+
+      {decisionTarget && (() => {
+        const peserta = decisionTarget.pendaftaran?.peserta;
+        const isPending = decisionTarget.status === 'diajukan';
+        const statusMeta = STATUS_META[decisionTarget.status] || STATUS_META.diajukan;
+        return (
+          <Modal
+            title={isPending ? 'Tinjau Pengajuan Pindah Jadwal' : 'Detail Pengajuan Pindah Jadwal'}
+            subtitle={`${peserta?.nama_lengkap || 'Peserta TOEFL'}${peserta?.nim ? ` · ${peserta.nim}` : ''}`}
+            onClose={closeDecision}
+            busy={submitting}
+            size="md"
+            footer={isPending ? (
+              <>
+                <button type="button" className="btn btn-outline" onClick={closeDecision} disabled={submitting}>
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  form="toefl-move-admin-decision-form"
+                  className={`btn ${keputusan === 'ditolak' ? 'btn-danger' : 'btn-primary'}`}
+                  disabled={submitting || !keputusan || (keputusan === 'ditolak' && catatan.trim().length < 5)}
+                >
+                  {submitting
+                    ? 'Menyimpan...'
+                    : keputusan === 'disetujui'
+                      ? 'Setujui & Pindahkan'
+                      : keputusan === 'ditolak'
+                        ? 'Tolak Pengajuan'
+                        : 'Pilih Keputusan'}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-outline" onClick={closeDecision}>
+                Tutup
+              </button>
+            )}
           >
-            <div className={decisionTarget.keputusan === 'disetujui' ? 'toefl-move-admin-confirm' : 'toefl-move-admin-warning'}>
-              <Icon name={decisionTarget.keputusan === 'disetujui' ? 'checkCircle' : 'alert'} size={18} />
-              <p>
-                {decisionTarget.keputusan === 'disetujui'
-                  ? `Pendaftaran peserta akan dipindahkan dari "${decisionTarget.pengajuan.sesi_asal?.nama_sesi}" ke "${decisionTarget.pengajuan.sesi_tujuan?.nama_sesi}". Tagihan yang sudah terverifikasi tetap digunakan.`
-                  : 'Pengajuan akan ditolak dan jadwal peserta tidak berubah.'}
-              </p>
-            </div>
-            <label htmlFor="toefl-move-admin-note">
-              Catatan keputusan {decisionTarget.keputusan === 'ditolak' ? '(wajib)' : '(opsional)'}
-            </label>
-            <textarea
-              id="toefl-move-admin-note"
-              className="input input-plain"
-              value={catatan}
-              onChange={(event) => setCatatan(event.target.value)}
-              minLength={decisionTarget.keputusan === 'ditolak' ? 5 : undefined}
-              maxLength={500}
-              rows={4}
-              placeholder={decisionTarget.keputusan === 'ditolak'
-                ? 'Jelaskan alasan penolakan (minimal 5 karakter).'
-                : 'Catatan untuk peserta (opsional).'}
-              required={decisionTarget.keputusan === 'ditolak'}
-              disabled={submitting}
-            />
-            <span className="cell-sub">{catatan.length}/500 karakter</span>
-          </form>
-        </Modal>
-      )}
+            <form
+              id="toefl-move-admin-decision-form"
+              onSubmit={submitDecision}
+              style={{ display: 'grid', gap: 16 }}
+            >
+              {/* Ringkasan pengajuan */}
+              <div style={{
+                padding: '14px 16px',
+                borderRadius: 10,
+                background: '#f5f8f7',
+                border: '1px solid #dfeae7',
+                display: 'grid',
+                gap: 10,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    Diajukan {formatTanggalAjuan(decisionTarget.tanggal_ajuan)}
+                  </span>
+                  <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
+                </div>
+
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  background: '#fff',
+                  border: '1px solid var(--line)',
+                }}>
+                  <div>
+                    <small style={{ display: 'block', fontSize: '0.72rem', color: 'var(--muted)' }}>Sesi asal</small>
+                    <strong style={{ fontSize: '0.88rem', display: 'block' }}>{decisionTarget.sesi_asal?.nama_sesi || '-'}</strong>
+                    <small style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                      {formatTanggal(decisionTarget.sesi_asal?.tanggal)}
+                    </small>
+                  </div>
+                  <Icon name="arrowRight" size={16} />
+                  <div>
+                    <small style={{ display: 'block', fontSize: '0.72rem', color: 'var(--muted)' }}>Sesi tujuan</small>
+                    <strong style={{ fontSize: '0.88rem', display: 'block', color: 'var(--brand-800, #2e554e)' }}>
+                      {decisionTarget.sesi_tujuan?.nama_sesi || '-'}
+                    </strong>
+                    <small style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                      {formatTanggal(decisionTarget.sesi_tujuan?.tanggal)}
+                    </small>
+                  </div>
+                </div>
+
+                <div>
+                  <small style={{ display: 'block', fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 2 }}>
+                    Alasan peserta
+                  </small>
+                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink)', lineHeight: 1.45 }}>
+                    {decisionTarget.alasan || '-'}
+                  </p>
+                </div>
+              </div>
+
+              {isPending ? (
+                <>
+                  {/* Pilihan Keputusan */}
+                  <div className="field">
+                    <span className="field-label">Keputusan admin *</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setKeputusan('disetujui')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: '11px 14px',
+                          borderRadius: 10,
+                          border: `1.5px solid ${keputusan === 'disetujui' ? '#166534' : 'var(--line)'}`,
+                          background: keputusan === 'disetujui' ? '#e8f5ee' : '#fff',
+                          color: keputusan === 'disetujui' ? '#166534' : 'var(--ink)',
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Icon name="checkCircle" size={16} /> Setujui &amp; Pindahkan
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setKeputusan('ditolak')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: '11px 14px',
+                          borderRadius: 10,
+                          border: `1.5px solid ${keputusan === 'ditolak' ? '#b91c1c' : 'var(--line)'}`,
+                          background: keputusan === 'ditolak' ? '#fef2f2' : '#fff',
+                          color: keputusan === 'ditolak' ? '#b91c1c' : 'var(--ink)',
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Icon name="x" size={16} /> Tolak Pengajuan
+                      </button>
+                    </div>
+                  </div>
+
+                  {keputusan && (
+                    <div
+                      role="note"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: keputusan === 'disetujui' ? '#eef7f3' : '#fef2f2',
+                        border: `1px solid ${keputusan === 'disetujui' ? '#cde5d9' : '#fecaca'}`,
+                        color: keputusan === 'disetujui' ? '#166534' : '#991b1b',
+                        fontSize: '0.83rem',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <Icon name={keputusan === 'disetujui' ? 'checkCircle' : 'alert'} size={16} />
+                      <p style={{ margin: 0 }}>
+                        {keputusan === 'disetujui'
+                          ? `Pendaftaran peserta akan dipindahkan dari "${decisionTarget.sesi_asal?.nama_sesi}" ke "${decisionTarget.sesi_tujuan?.nama_sesi}". Tagihan yang sudah terverifikasi tetap berlaku.`
+                          : 'Pengajuan akan ditolak dan peserta tetap terdaftar pada sesi asalnya.'}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Komentar / Catatan */}
+                  <div className="field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <label className="field-label" htmlFor="toefl-move-admin-note" style={{ margin: 0 }}>
+                        Komentar / Catatan admin {keputusan === 'ditolak' ? '(wajib)' : '(opsional)'}
+                      </label>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                        {catatan.length}/500 karakter
+                      </span>
+                    </div>
+                    <textarea
+                      id="toefl-move-admin-note"
+                      className="input input-plain"
+                      style={{ fontFamily: 'inherit', minHeight: 96, resize: 'vertical', lineHeight: 1.5 }}
+                      value={catatan}
+                      onChange={(event) => setCatatan(event.target.value)}
+                      minLength={keputusan === 'ditolak' ? 5 : undefined}
+                      maxLength={500}
+                      rows={4}
+                      placeholder={keputusan === 'ditolak'
+                        ? 'Tuliskan alasan penolakan untuk peserta (minimal 5 karakter)...'
+                        : 'Tuliskan komentar atau catatan untuk peserta (opsional)...'}
+                      required={keputusan === 'ditolak'}
+                      disabled={submitting}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  background: '#fff',
+                }}>
+                  <small style={{ display: 'block', fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 4 }}>
+                    Catatan keputusan admin
+                  </small>
+                  <p style={{ margin: 0, fontSize: '0.88rem' }}>
+                    {decisionTarget.catatan_putusan || 'Tidak ada catatan tambahan.'}
+                  </p>
+                  {decisionTarget.penyetuju?.nama_lengkap && (
+                    <p className="cell-sub" style={{ marginTop: 6 }}>
+                      Diputuskan oleh <strong>{decisionTarget.penyetuju.nama_lengkap}</strong>
+                    </p>
+                  )}
+                </div>
+              )}
+            </form>
+          </Modal>
+        );
+      })()}
       {relokasiTarget && (
         <RelokasiPesertaToeflModal
           sesi={relokasiTarget}
@@ -490,10 +892,11 @@ function AdminPindahJadwalToeflPage() {
           onRelocated={() => {
             setRelokasiTarget(null);
             loadSesi();
+            loadRiwayatRelokasi({ silent: true });
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

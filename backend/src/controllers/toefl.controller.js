@@ -3,7 +3,7 @@ import { catatAudit } from '../utils/audit.js';
 import { menit, sekarangWIB } from '../utils/waktu.js';
 import { masihDalamBatasPindah } from '../utils/batas-pindah-toefl.js';
 import { tandaiSesiToeflSelesai } from '../services/toefl-session-status.service.js';
-import { getTarifToefl, kategoriTarifToefl } from '../services/tarif-toefl.service.js';
+import { getKuotaDefaultToefl, getTarifToefl, kategoriTarifToefl } from '../services/tarif-toefl.service.js';
 import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.service.js';
 import path from 'path';
 import fs from 'fs';
@@ -14,7 +14,7 @@ const RELEASEABLE_SESI_STATUS = ['terbuka', 'menunggu_override', 'ujian_dibuka']
 const OVERRIDE_REQUESTABLE_SESI_STATUS = ['terbuka', 'ujian_dibuka'];
 const RELEASE_ALLOWED_ROLES = ['staf_upt', 'super_admin'];
 const STATUS_PENDAFTARAN_RELOKASI_TOEFL = ['terverifikasi', 'menunggu_pembayaran'];
-const STATUS_SESI_TUJUAN_RELOKASI_TOEFL = ['terbuka', 'ujian_dibuka', 'dijadwalkan'];
+const STATUS_SESI_TUJUAN_RELOKASI_TOEFL = ['terbuka', 'menunggu_override', 'ujian_dibuka', 'dijadwalkan'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
 
@@ -92,6 +92,12 @@ const serializePendaftaran = (item) => {
     id_sertifikat: item.id_sertifikat,
     status: item.status,
     status_kehadiran: item.status_kehadiran,
+    raw_listening: item.raw_listening == null ? null : Number(item.raw_listening),
+    raw_structure: item.raw_structure == null ? null : Number(item.raw_structure),
+    raw_reading: item.raw_reading == null ? null : Number(item.raw_reading),
+    nilai_listening: item.nilai_listening == null ? null : Number(item.nilai_listening),
+    nilai_structure: item.nilai_structure == null ? null : Number(item.nilai_structure),
+    nilai_reading: item.nilai_reading == null ? null : Number(item.nilai_reading),
     skor_toefl: item.skor_toefl == null ? null : Number(item.skor_toefl),
     status_kelulusan: item.status_kelulusan,
     tanggal_daftar: item.tanggal_daftar,
@@ -226,6 +232,50 @@ const parseInteger = (value, label, min, max, errors) => {
   return n;
 };
 
+const parseDateTimeWib = (raw) => {
+  if (!raw) return null;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+  const str = String(raw).trim();
+  if (!str) return null;
+  // Jika string datetime-local tanpa zona waktu (YYYY-MM-DDTHH:mm atau YYYY-MM-DDTHH:mm:ss), anggap WIB (+07:00)
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(str);
+  const normalized = !hasTz && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(str)
+    ? `${str.replace(' ', 'T')}${str.length === 16 ? ':00' : ''}+07:00`
+    : str;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const formatDateWibYmd = (date) => {
+  if (!date) return '';
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.year}-${map.month}-${map.day}`;
+};
+
+const validasiBatasTerhadapUjian = (batasPendaftaran, tanggalUjian) => {
+  if (!batasPendaftaran || !tanggalUjian) return null;
+  const batas = batasPendaftaran instanceof Date ? batasPendaftaran : parseDateTimeWib(batasPendaftaran);
+  if (!batas) return null;
+  const tanggalYmd = tanggalUjian instanceof Date
+    ? tanggalUjian.toISOString().slice(0, 10)
+    : String(tanggalUjian).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalYmd)) return null;
+
+  const batasYmd = formatDateWibYmd(batas);
+  if (batasYmd && batasYmd >= tanggalYmd) {
+    return 'Batas pendaftaran paling lambat H-1 sebelum tanggal ujian';
+  }
+  return null;
+};
+
 const parseSesiInput = (body, { partial = false } = {}) => {
   const errors = [];
   const data = {};
@@ -242,11 +292,18 @@ const parseSesiInput = (body, { partial = false } = {}) => {
     else data.nama_sesi = nama;
   }
   for (const [field, label] of [['batas_pendaftaran', 'Batas pendaftaran'], ['tanggal', 'Tanggal ujian']]) {
-    if (field === 'batas_pendaftaran' && body[field]) {
-      const value = typeof body[field] === 'string' && body[field].length > 10
-        ? new Date(body[field])
-        : parseDate(body[field], label, errors);
-      if (value && !Number.isNaN(value.getTime())) data[field] = value;
+    if (field === 'batas_pendaftaran') {
+      if (body[field] === undefined) continue;
+      if (body[field] === null || body[field] === '') {
+        data[field] = null;
+      } else if (typeof body[field] === 'string' && body[field].length > 10) {
+        const value = parseDateTimeWib(body[field]);
+        if (!value) errors.push(`${label} tidak valid`);
+        else data[field] = value;
+      } else {
+        const value = parseDate(body[field], label, errors);
+        if (value !== undefined) data[field] = value;
+      }
     } else {
       const value = parseDate(body[field], label, errors);
       if (value !== undefined) data[field] = value;
@@ -261,9 +318,18 @@ const parseSesiInput = (body, { partial = false } = {}) => {
     if (ruang && ruang.length > 50) errors.push('Ruang maksimal 50 karakter');
     else data.ruang = ruang || null;
   }
-  const kuotaMin = parseInteger(body.kuota_min, 'Kuota minimum', 1, 24, errors);
+  if (body.id_pengawas !== undefined) {
+    if (body.id_pengawas === null || body.id_pengawas === '') {
+      data.id_pengawas = null;
+    } else {
+      const idPengawas = parseId(body.id_pengawas);
+      if (!idPengawas) errors.push('ID pengawas tidak valid');
+      else data.id_pengawas = idPengawas;
+    }
+  }
+  const kuotaMin = parseInteger(body.kuota_min, 'Kuota minimum', 1, 100, errors);
   if (kuotaMin !== undefined) data.kuota_min = kuotaMin;
-  const kuotaMaks = parseInteger(body.kuota_maks, 'Kuota maksimum', 1, 24, errors);
+  const kuotaMaks = parseInteger(body.kuota_maks, 'Kuota maksimum', 1, 100, errors);
   if (kuotaMaks !== undefined) data.kuota_maks = kuotaMaks;
   if (kuotaMin !== undefined && kuotaMaks !== undefined && kuotaMin > kuotaMaks) errors.push('Kuota minimum tidak boleh lebih besar dari kuota maksimum');
   if (body.status !== undefined) {
@@ -281,6 +347,28 @@ const parseSesiInput = (body, { partial = false } = {}) => {
 const includeCounts = {
   _count: { select: { pendaftaran_toefl: true } },
   override_kuota: { orderBy: [{ tanggal_ajuan: 'desc' }, { id_override: 'desc' }], take: 1 },
+  pengawas: { select: { id_pengguna: true, nama_lengkap: true, email: true } },
+};
+
+const validasiPengawasToefl = async (tx, idPengawas) => {
+  if (!idPengawas) return null;
+  const dosen = await tx.pengguna.findFirst({
+    where: {
+      id_pengguna: idPengawas,
+      status_aktif: true,
+      OR: [
+        { role: { nama_role: 'pengajar' } },
+        { role_ekstra: { nama_role: 'pengajar' } },
+      ],
+    },
+    select: { id_pengguna: true, nama_lengkap: true },
+  });
+  if (!dosen) {
+    const error = new Error('Pengawas ujian harus merupakan akun dosen (pengajar) yang aktif');
+    error.statusCode = 400;
+    throw error;
+  }
+  return dosen;
 };
 
 const toResponse = ({ _count, override_kuota, ...sesi }) => ({
@@ -302,7 +390,7 @@ export const getAllJadwal = async (req, res) => {
     await tandaiSesiToeflSelesai();
     const sesi = await prisma.sesi_toefl.findMany({
       where: {
-        status: { in: ['terbuka', 'ujian_dibuka', 'dijadwalkan'] },
+        status: 'terbuka',
         OR: [{ batas_pendaftaran: null }, { batas_pendaftaran: { gte: new Date() } }],
       },
       orderBy: [{ tanggal: 'asc' }, { id_sesi: 'asc' }],
@@ -311,15 +399,19 @@ export const getAllJadwal = async (req, res) => {
       },
     });
     res.json({
-      data: sesi.map((item) => ({
-        id: item.id_sesi,
-        nama_sesi: item.nama_sesi,
-        tanggal: item.tanggal,
-        waktu: item.jam_mulai,
-        lokasi: item.ruang,
-        kuota: item.kuota_maks,
-        kuotaTerisi: item._count.pendaftaran_toefl,
-      })),
+      data: sesi
+        .filter((item) => item._count.pendaftaran_toefl < item.kuota_maks)
+        .map((item) => ({
+          id: item.id_sesi,
+          nama_sesi: item.nama_sesi,
+          tanggal: item.tanggal,
+          waktu: item.jam_mulai,
+          waktu_selesai: item.jam_selesai,
+          lokasi: item.ruang,
+          batas_pendaftaran: item.batas_pendaftaran,
+          kuota: item.kuota_maks,
+          kuotaTerisi: item._count.pendaftaran_toefl,
+        })),
     });
   } catch (error) {
     res.status(500).json({ message: 'Gagal mengambil jadwal', error: error.message });
@@ -372,14 +464,19 @@ export const daftarTes = async (req, res) => {
 
     const akun = await prisma.pengguna.findUnique({ where: { id_pengguna: req.user.id } });
     if (!akun) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
-    // Data yang dikirim menimpa data tersimpan, lalu hasilnya wajib lengkap
+    // Data diri & pas foto formal wajib sudah dilengkapi di Info Akun
     const kiriman = req.body.data_peserta || {};
     const gabungan = Object.fromEntries(FIELD_DATA_DIRI.map((field) => [field, kiriman[field] ?? akun[field]]));
     const dataDiri = validasiDataDiri(gabungan, akun.tipe_pengguna);
     if (Object.keys(dataDiri.errors).length) {
       return res.status(400).json({
-        message: `Lengkapi data diri: ${Object.values(dataDiri.errors)[0]}`,
+        message: `Lengkapi Info Akun terlebih dahulu: ${Object.values(dataDiri.errors)[0]}`,
         errors: dataDiri.errors,
+      });
+    }
+    if (!String(akun.foto_profil ?? '').trim()) {
+      return res.status(400).json({
+        message: 'Lengkapi Info Akun terlebih dahulu: Pas foto formal wajib diunggah sebelum mendaftar.',
       });
     }
 
@@ -450,7 +547,7 @@ export const daftarTes = async (req, res) => {
           id_pengguna: req.user.id,
           jenis: 'pembayaran_toefl',
           judul: 'Tagihan TOEFL sudah tersedia',
-          pesan: `Unduh slip tagihan ${tagihan.kode_tagihan}, lakukan pembayaran melalui teller, lalu unggah bukti transfer.`,
+          pesan: `Unduh slip tagihan ${tagihan.kode_tagihan}, lakukan pembayaran langsung di Dharma Andalas Laboratory (DAL) Bank, lalu unggah bukti pembayaran.`,
         },
       });
       return { pendaftaran };
@@ -766,8 +863,11 @@ export const relokasiPesertaToeflAdmin = async (req, res) => {
         idEntitas: idSesiAsal,
         detail: {
           id_sesi_asal: idSesiAsal,
+          nama_sesi_asal: sesiAsal.nama_sesi,
           id_sesi_tujuan: idSesiTujuan,
+          nama_sesi_tujuan: sesiTujuan.nama_sesi,
           id_pendaftaran: ids,
+          peserta: pendaftaran.map((item) => item.pengguna?.nama_lengkap).filter(Boolean),
           jumlah_peserta: ids.length,
           alasan,
         },
@@ -796,6 +896,89 @@ export const relokasiPesertaToeflAdmin = async (req, res) => {
       return res.status(409).json({ message: error.message });
     }
     res.status(500).json({ message: 'Gagal merelokasi peserta TOEFL', error: error.message });
+  }
+};
+
+export const getRiwayatRelokasiToeflAdmin = async (req, res) => {
+  try {
+    const logs = await prisma.audit_log.findMany({
+      where: { aksi: 'relokasi_peserta_toefl' },
+      include: {
+        pengguna: { select: { nama_lengkap: true, email: true } },
+      },
+      orderBy: { waktu: 'desc' },
+      take: 200,
+    });
+
+    const parsed = logs.map((log) => {
+      let detail = {};
+      if (log.detail) {
+        try { detail = JSON.parse(log.detail); } catch { detail = {}; }
+      }
+      return { log, detail };
+    });
+
+    const sesiIds = new Set();
+    const pendaftaranIds = new Set();
+    for (const { detail } of parsed) {
+      if (detail.id_sesi_asal && !detail.nama_sesi_asal) sesiIds.add(Number(detail.id_sesi_asal));
+      if (detail.id_sesi_tujuan && !detail.nama_sesi_tujuan) sesiIds.add(Number(detail.id_sesi_tujuan));
+      if (Array.isArray(detail.id_pendaftaran) && (!Array.isArray(detail.peserta) || detail.peserta.length === 0)) {
+        detail.id_pendaftaran.forEach((id) => pendaftaranIds.add(Number(id)));
+      }
+    }
+
+    const [sesiList, pendaftaranList] = await Promise.all([
+      sesiIds.size > 0
+        ? prisma.sesi_toefl.findMany({
+            where: { id_sesi: { in: [...sesiIds].filter(Number.isInteger) } },
+            select: { id_sesi: true, nama_sesi: true },
+          })
+        : [],
+      pendaftaranIds.size > 0
+        ? prisma.pendaftaran_toefl.findMany({
+            where: { id_pendaftaran: { in: [...pendaftaranIds].filter(Number.isInteger) } },
+            select: { id_pendaftaran: true, pengguna: { select: { nama_lengkap: true } } },
+          })
+        : [],
+    ]);
+
+    const sesiMap = new Map(sesiList.map((s) => [s.id_sesi, s.nama_sesi]));
+    const pesertaMap = new Map(pendaftaranList.map((p) => [p.id_pendaftaran, p.pengguna?.nama_lengkap]));
+
+    const data = parsed.map(({ log, detail }) => {
+      const idAsal = Number(detail.id_sesi_asal) || null;
+      const idTujuan = Number(detail.id_sesi_tujuan) || null;
+      const namaPeserta = Array.isArray(detail.peserta) && detail.peserta.length > 0
+        ? detail.peserta
+        : Array.isArray(detail.id_pendaftaran)
+          ? detail.id_pendaftaran.map((id) => pesertaMap.get(Number(id))).filter(Boolean)
+          : [];
+
+      return {
+        id_log: log.id_log,
+        waktu: log.waktu,
+        admin: {
+          nama_lengkap: log.pengguna?.nama_lengkap || 'Admin UPT',
+          email: log.pengguna?.email || null,
+        },
+        sesi_asal: {
+          id_sesi: idAsal,
+          nama_sesi: detail.nama_sesi_asal || (idAsal ? sesiMap.get(idAsal) : null) || 'Sesi asal',
+        },
+        sesi_tujuan: {
+          id_sesi: idTujuan,
+          nama_sesi: detail.nama_sesi_tujuan || (idTujuan ? sesiMap.get(idTujuan) : null) || 'Sesi tujuan',
+        },
+        jumlah_peserta: Number(detail.jumlah_peserta) || namaPeserta.length || 0,
+        peserta: namaPeserta,
+        alasan: detail.alasan || '-',
+      };
+    });
+
+    res.json({ data });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat riwayat relokasi peserta TOEFL', error: error.message });
   }
 };
 
@@ -865,7 +1048,7 @@ export const putusanPengajuanPindahJadwalToefl = async (req, res) => {
         if (!pendaftaran || pendaftaran.id_sesi !== pengajuan.id_sesi_asal) return { registrationMoved: true };
         if (pendaftaran.status !== 'terverifikasi') return { registrationNotVerified: true };
         if (['selesai', 'dibatalkan'].includes(sesiAsal.status)) return { sourceUnavailable: true };
-        if (!['terbuka', 'ujian_dibuka', 'dijadwalkan'].includes(sesiTujuan.status)) return { targetUnavailable: true };
+        if (!STATUS_SESI_TUJUAN_RELOKASI_TOEFL.includes(sesiTujuan.status)) return { targetUnavailable: true };
 
         const now = new Date();
         const sourceStart = waktuMulaiSesi(sesiAsal);
@@ -1099,8 +1282,10 @@ export const getTagihanToeflPeserta = async (req, res) => {
       return {
         ...serialized,
         rekening: {
-          bank: rekening.bank_tujuan || 'Bank Nagari Syariah',
-          nomor_rekening: rekening.no_rekening_tujuan || 'Belum dikonfigurasi',
+          bank: !rekening.bank_tujuan || /syariah|nagari/i.test(rekening.bank_tujuan)
+            ? 'Dharma Andalas Laboratory (DAL) Bank'
+            : rekening.bank_tujuan,
+          nomor_rekening: 'Pembayaran langsung di loket DAL Bank (tidak menerima transfer/QRIS)',
           atas_nama: rekening.atas_nama_rekening || 'UPT Bahasa UNIDHA',
         },
       };
@@ -1305,19 +1490,65 @@ export const getSesiById = async (req, res) => {
   }
 };
 
+export const getDaftarPengawasToefl = async (_req, res) => {
+  try {
+    const dosen = await prisma.pengguna.findMany({
+      where: {
+        status_aktif: true,
+        OR: [
+          { role: { nama_role: 'pengajar' } },
+          { role_ekstra: { nama_role: 'pengajar' } },
+        ],
+      },
+      select: {
+        id_pengguna: true,
+        nama_lengkap: true,
+        email: true,
+      },
+      orderBy: { nama_lengkap: 'asc' },
+    });
+    res.json({ data: dosen });
+  } catch (error) {
+    res.status(500).json({ message: 'Gagal memuat daftar dosen pengawas', error: error.message });
+  }
+};
+
 export const createSesi = async (req, res) => {
   try {
-    const { data, errors } = parseSesiInput(req.body);
+    const kuotaDefault = await getKuotaDefaultToefl(prisma);
+    const { data, errors } = parseSesiInput({
+      ...req.body,
+      kuota_min: kuotaDefault.kuota_min,
+      kuota_maks: kuotaDefault.kuota_maks,
+    });
     if (data.tanggal && data.jam_mulai && data.jam_selesai && data.jam_mulai >= data.jam_selesai) errors.push('Waktu selesai harus setelah waktu mulai');
+    const batasError = validasiBatasTerhadapUjian(data.batas_pendaftaran, data.tanggal, data.jam_mulai);
+    if (batasError) errors.push(batasError);
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
     const sesi = await prisma.$transaction(async (tx) => {
-      const created = await tx.sesi_toefl.create({ data, include: includeCounts });
-      await catatAudit(tx, req, { aksi: 'tambah', entitas: 'sesi_toefl', idEntitas: created.id_sesi, detail: { nama_sesi: created.nama_sesi } });
+      if (data.id_pengawas) {
+        await validasiPengawasToefl(tx, data.id_pengawas);
+      }
+      const created = await tx.sesi_toefl.create({
+        data: { ...data, kuota_min: kuotaDefault.kuota_min, kuota_maks: kuotaDefault.kuota_maks },
+        include: includeCounts,
+      });
+      if (created.id_pengawas) {
+        await tx.notifikasi.create({
+          data: {
+            id_pengguna: created.id_pengawas,
+            jenis: 'pengawas_toefl',
+            judul: 'Penugasan Pengawas TOEFL',
+            pesan: `Anda ditugaskan sebagai pengawas sesi TOEFL "${created.nama_sesi}". Anda dapat mengelola absensi QR pada sesi ini setelah jadwal dirilis.`.slice(0, 255),
+          },
+        });
+      }
+      await catatAudit(tx, req, { aksi: 'tambah', entitas: 'sesi_toefl', idEntitas: created.id_sesi, detail: { nama_sesi: created.nama_sesi, id_pengawas: created.id_pengawas ?? null } });
       return created;
     });
     res.status(201).json({ message: 'Sesi TOEFL berhasil dibuat', data: await getSesiResponse(sesi.id_sesi) });
   } catch (error) {
-    res.status(500).json({ message: 'Gagal membuat sesi TOEFL', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Gagal membuat sesi TOEFL', error: error.message });
   }
 };
 
@@ -1344,17 +1575,37 @@ export const updateSesi = async (req, res) => {
         throw error;
       }
 
+      const effectiveBatas = data.batas_pendaftaran !== undefined ? data.batas_pendaftaran : existing.batas_pendaftaran;
+      const effectiveTanggal = data.tanggal !== undefined ? data.tanggal : existing.tanggal;
+      const effectiveJamMulai = data.jam_mulai !== undefined ? data.jam_mulai : existing.jam_mulai;
+      const effectiveJamSelesai = data.jam_selesai !== undefined ? data.jam_selesai : existing.jam_selesai;
+      if (effectiveTanggal && effectiveJamMulai && effectiveJamSelesai && effectiveJamMulai >= effectiveJamSelesai) {
+        const error = new Error('Waktu selesai harus setelah waktu mulai');
+        error.statusCode = 400;
+        throw error;
+      }
+      const batasError = validasiBatasTerhadapUjian(effectiveBatas, effectiveTanggal, effectiveJamMulai);
+      if (batasError) {
+        const error = new Error(batasError);
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (data.id_pengawas) {
+        await validasiPengawasToefl(tx, data.id_pengawas);
+      }
+
       const requestedStatus = data.status;
       const sesiData = { ...data };
       delete sesiData.status;
 
-      if (existing.status === 'selesai' && requestedStatus && requestedStatus !== 'selesai') {
-        const error = new Error('Sesi yang sudah selesai tidak dapat diubah statusnya');
+      if (existing.status === 'selesai') {
+        const error = new Error('Sesi yang sudah selesai tidak dapat diubah lagi');
         error.statusCode = 409;
         throw error;
       }
-      if (existing.status === 'dibatalkan' && requestedStatus && requestedStatus !== 'dibatalkan') {
-        const error = new Error('Sesi yang sudah dibatalkan tidak dapat dibuka kembali');
+      if (existing.status === 'dibatalkan') {
+        const error = new Error('Sesi yang sudah dibatalkan tidak dapat diubah atau dibuka kembali');
         error.statusCode = 409;
         throw error;
       }
@@ -1406,7 +1657,17 @@ export const updateSesi = async (req, res) => {
           data: { ...sesiData, ...(requestedStatus ? { status: requestedStatus } : {}) },
         });
       }
-      await catatAudit(tx, req, { aksi: 'ubah', entitas: 'sesi_toefl', idEntitas: id, detail: { nama_sesi: sesi.nama_sesi } });
+      if (sesi.id_pengawas && sesi.id_pengawas !== existing.id_pengawas) {
+        await tx.notifikasi.create({
+          data: {
+            id_pengguna: sesi.id_pengawas,
+            jenis: 'pengawas_toefl',
+            judul: 'Penugasan Pengawas TOEFL',
+            pesan: `Anda ditugaskan sebagai pengawas sesi TOEFL "${sesi.nama_sesi}". Anda dapat mengelola absensi QR pada sesi ini.`.slice(0, 255),
+          },
+        });
+      }
+      await catatAudit(tx, req, { aksi: 'ubah', entitas: 'sesi_toefl', idEntitas: id, detail: { nama_sesi: sesi.nama_sesi, id_pengawas: sesi.id_pengawas ?? null } });
       return { sesi, jadwalDirilis };
     });
     const tanggalUjian = hasil.jadwalDirilis
@@ -1789,7 +2050,7 @@ export const getPendaftarSesi = async (req, res) => {
         status_kehadiran: true,
         waktu_presensi: true,
         pengguna: {
-          select: { nama_lengkap: true, nim: true, email: true, program_studi: true, tipe_pengguna: true },
+          select: { nama_lengkap: true, nim: true, email: true, program_studi: true, tipe_pengguna: true, foto_profil: true },
         },
         tagihan: {
           select: {

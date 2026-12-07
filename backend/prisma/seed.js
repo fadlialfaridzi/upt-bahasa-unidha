@@ -36,7 +36,7 @@ const DEMO_PASSWORD = 'password123';
 
 // id_role: 1 peserta, 3 pengajar, 4 staf_upt, 6 super_admin
 const DEMO_ACCOUNTS = [
-  { email: 'superadmin@uptbahasa.ac.id', username: 'superadmin', nama_lengkap: 'Tim IT UPT Bahasa', id_role: 6, tipe_pengguna: 'internal', no_hp: '081200000001' },
+  { email: 'superadmin@uptbahasa.ac.id', username: 'superadmin', nama_lengkap: 'Kepala UPT Bahasa', id_role: 6, tipe_pengguna: 'internal', no_hp: '081200000001' },
   { email: 'admin@uptbahasa.ac.id', username: 'admin', nama_lengkap: 'Rina Kartika', id_role: 4, tipe_pengguna: 'internal', no_hp: '081200000002' },
   { email: 'dosen@uptbahasa.ac.id', username: 'dosen', nama_lengkap: 'Rizki Pratama', id_role: 3, tipe_pengguna: 'internal', no_hp: '081200000003' },
   {

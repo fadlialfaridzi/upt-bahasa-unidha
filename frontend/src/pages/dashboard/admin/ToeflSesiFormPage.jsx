@@ -12,12 +12,45 @@ const EMPTY = {
   jam_mulai: '',
   jam_selesai: '',
   ruang: '',
+  id_pengawas: '',
   kuota_min: 10,
   kuota_maks: 24,
   status: 'terbuka',
 };
 
 const toDateInput = (value) => value ? new Date(value).toISOString().slice(0, 10) : '';
+
+const toDateTimeLocalWib = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const hour = map.hour === '24' ? '00' : map.hour;
+  return `${map.year}-${map.month}-${map.day}T${hour}:${map.minute}`;
+};
+
+const toIsoWib = (localValue) => {
+  if (!localValue) return null;
+  const trimmed = String(localValue).trim();
+  if (!trimmed) return null;
+  return trimmed.length === 16 ? `${trimmed}:00+07:00` : trimmed;
+};
+
+const getMaxBatasHMin1 = (tanggalYmd) => {
+  if (!tanggalYmd || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalYmd)) return undefined;
+  const [y, m, d] = tanggalYmd.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, m - 1, d - 1));
+  return `${prev.toISOString().slice(0, 10)}T23:59`;
+};
 
 const toTimeInput = (value) => {
   if (!value) return '';
@@ -55,27 +88,45 @@ function ToeflSesiFormPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [statusDiubah, setStatusDiubah] = useState(false);
+  const [pengawasList, setPengawasList] = useState([]);
 
   useEffect(() => {
-    if (!isEdit) return;
-    api.get(`/toefl/sesi/${id}`)
+    api.get('/toefl/pengawas')
+      .then((res) => setPengawasList(res.data?.data || []))
+      .catch(() => setPengawasList([]));
+  }, []);
+
+  useEffect(() => {
+    if (isEdit) {
+      api.get(`/toefl/sesi/${id}`)
+        .then((res) => {
+          const item = res.data.data;
+          setForm({
+            nama_sesi: item.nama_sesi,
+            batas_pendaftaran: toDateTimeLocalWib(item.batas_pendaftaran),
+            tanggal: toDateInput(item.tanggal),
+            jam_mulai: toTimeInput(item.jam_mulai),
+            jam_selesai: toTimeInput(item.jam_selesai),
+            ruang: item.ruang || '',
+            id_pengawas: item.id_pengawas ? String(item.id_pengawas) : '',
+            kuota_min: item.kuota_min,
+            kuota_maks: item.kuota_maks,
+            status: statusForm(item.status),
+          });
+          setStatusDiubah(false);
+        })
+        .catch((err) => toast.error(err.response?.data?.message || 'Gagal memuat sesi'))
+        .finally(() => setLoading(false));
+      return;
+    }
+    api.get('/toefl/tarif')
       .then((res) => {
-        const item = res.data.data;
-        setForm({
-          nama_sesi: item.nama_sesi,
-          batas_pendaftaran: item.batas_pendaftaran ? new Date(item.batas_pendaftaran).toISOString().slice(0, 16) : '',
-          tanggal: toDateInput(item.tanggal),
-          jam_mulai: toTimeInput(item.jam_mulai),
-          jam_selesai: toTimeInput(item.jam_selesai),
-          ruang: item.ruang || '',
-          kuota_min: item.kuota_min,
-          kuota_maks: item.kuota_maks,
-          status: statusForm(item.status),
-        });
-        setStatusDiubah(false);
+        const d = res.data?.data;
+        if (d?.kuota_min && d?.kuota_maks) {
+          setForm((prev) => ({ ...prev, kuota_min: d.kuota_min, kuota_maks: d.kuota_maks }));
+        }
       })
-      .catch((err) => toast.error(err.response?.data?.message || 'Gagal memuat sesi'))
-      .finally(() => setLoading(false));
+      .catch(() => {});
   }, [id, isEdit]);
 
   const set = (name) => (e) => {
@@ -87,10 +138,13 @@ function ToeflSesiFormPage() {
   const validate = () => {
     const found = {};
     if (form.nama_sesi.trim().length < 3 || form.nama_sesi.trim().length > 100) found.nama_sesi = 'Nama sesi 3-100 karakter';
-    if (!Number.isInteger(Number(form.kuota_min)) || Number(form.kuota_min) < 1 || Number(form.kuota_min) > 24) found.kuota_min = 'Bilangan bulat 1-24';
-    if (!Number.isInteger(Number(form.kuota_maks)) || Number(form.kuota_maks) < 1 || Number(form.kuota_maks) > 24) found.kuota_maks = 'Bilangan bulat 1-24';
-    if (Number(form.kuota_min) > Number(form.kuota_maks)) found.kuota_maks = 'Tidak boleh kurang dari kuota minimum';
     if (form.jam_mulai && form.jam_selesai && form.jam_mulai >= form.jam_selesai) found.jam_selesai = 'Harus setelah waktu mulai';
+    if (form.batas_pendaftaran && form.tanggal) {
+      const batasDate = form.batas_pendaftaran.slice(0, 10);
+      if (batasDate >= form.tanggal) {
+        found.batas_pendaftaran = 'Batas pendaftaran paling lambat H-1 sebelum tanggal ujian';
+      }
+    }
     return found;
   };
 
@@ -101,17 +155,15 @@ function ToeflSesiFormPage() {
     if (Object.keys(found).length) return;
 
     const payload = {
-      ...form,
       nama_sesi: form.nama_sesi.trim(),
-      kuota_min: Number(form.kuota_min),
-      kuota_maks: Number(form.kuota_maks),
-      batas_pendaftaran: form.batas_pendaftaran || null,
+      batas_pendaftaran: toIsoWib(form.batas_pendaftaran),
       tanggal: form.tanggal || null,
       jam_mulai: form.jam_mulai || null,
       jam_selesai: form.jam_selesai || null,
       ruang: form.ruang || null,
+      id_pengawas: form.id_pengawas ? Number(form.id_pengawas) : null,
+      ...(isEdit ? (statusDiubah ? { status: form.status } : {}) : { status: form.status }),
     };
-    if (isEdit && !statusDiubah) delete payload.status;
 
     setSaving(true);
     try {
@@ -137,7 +189,7 @@ function ToeflSesiFormPage() {
       <PageHeader
         eyebrow="TOEFL / Kelola sesi"
         title={isEdit ? 'Ubah Sesi TOEFL' : 'Tambah Sesi TOEFL'}
-        subtitle="Lengkapi informasi ujian, jadwal, dan kuota peserta."
+        subtitle="Lengkapi informasi dan jadwal sesi ujian. Kuota peserta otomatis mengikuti Parameter Sistem."
       />
 
       <form id="toefl-sesi-form" className="toefl-form-layout" onSubmit={handleSubmit} noValidate>
@@ -196,28 +248,31 @@ function ToeflSesiFormPage() {
                 <Field label="Waktu selesai" error={errors.jam_selesai}>
                   <input className="input input-plain" type="time" value={form.jam_selesai} onChange={set('jam_selesai')} />
                 </Field>
-                <Field label="Batas pendaftaran" hint="Opsional">
-                  <input className="input input-plain" type="datetime-local" value={form.batas_pendaftaran} onChange={set('batas_pendaftaran')} />
+                <Field
+                  label="Batas pendaftaran"
+                  error={errors.batas_pendaftaran}
+                  hint={form.tanggal ? 'WIB · Paling lambat H-1 sebelum tanggal ujian' : 'Opsional (WIB)'}
+                >
+                  <input
+                    className="input input-plain"
+                    type="datetime-local"
+                    value={form.batas_pendaftaran}
+                    max={getMaxBatasHMin1(form.tanggal)}
+                    onChange={set('batas_pendaftaran')}
+                  />
                 </Field>
-              </div>
-            </div>
-          </section>
-
-          <section className="panel toefl-form-section">
-            <header className="panel-head">
-              <div className="toefl-section-number">03</div>
-              <div>
-                <h2 className="panel-title">Kuota dan pendaftaran</h2>
-                <p className="panel-sub">Tentukan kuota minimum dan maksimum peserta.</p>
-              </div>
-            </header>
-            <div className="panel-body">
-              <div className="form-grid">
-                <Field label="Kuota minimum" error={errors.kuota_min} hint="Standar 8-10 peserta">
-                  <input className="input input-plain" type="number" min="1" max="24" value={form.kuota_min} onChange={set('kuota_min')} />
-                </Field>
-                <Field label="Kuota maksimum" error={errors.kuota_maks} hint="Maksimal 24 peserta">
-                  <input className="input input-plain" type="number" min="1" max="24" value={form.kuota_maks} onChange={set('kuota_maks')} />
+                <Field
+                  label="Pengawas ujian (Dosen)"
+                  hint="Opsional · Dosen yang ditugaskan dapat membuka QR & mencatat absensi sesi ini."
+                >
+                  <select className="input input-plain select" value={form.id_pengawas} onChange={set('id_pengawas')}>
+                    <option value="">— Dikelola Admin UPT —</option>
+                    {pengawasList.map((d) => (
+                      <option key={d.id_pengguna} value={String(d.id_pengguna)}>
+                        {d.nama_lengkap} ({d.email})
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
             </div>
@@ -234,7 +289,13 @@ function ToeflSesiFormPage() {
                 <div><dt>Tanggal ujian</dt><dd>{formatTanggal(form.tanggal)}</dd></div>
                 <div><dt>Waktu</dt><dd>{form.jam_mulai || '-'} - {form.jam_selesai || '-'}</dd></div>
                 <div><dt>Lokasi</dt><dd>{form.ruang || 'Belum ditentukan'}</dd></div>
-                <div><dt>Kuota</dt><dd>{form.kuota_min} - {form.kuota_maks} peserta</dd></div>
+                <div>
+                  <dt>Pengawas</dt>
+                  <dd>
+                    {pengawasList.find((d) => String(d.id_pengguna) === form.id_pengawas)?.nama_lengkap || 'Admin UPT'}
+                  </dd>
+                </div>
+                <div><dt>Kuota (Sistem)</dt><dd>{form.kuota_min} - {form.kuota_maks} peserta</dd></div>
               </dl>
             </div>
           </section>

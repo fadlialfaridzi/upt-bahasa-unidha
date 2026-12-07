@@ -148,9 +148,12 @@ export const getTagihanSaya = async (req, res, next) => {
         lunas: data.filter((t) => t.status === 'lunas').length,
       },
       rekening: {
-        bank: KOSONG(p.bank_tujuan) ? 'Bank Nagari Syariah' : p.bank_tujuan,
-        nomor: KOSONG(p.no_rekening_tujuan) ? null : p.no_rekening_tujuan,
-        atas_nama: KOSONG(p.atas_nama_rekening) ? null : p.atas_nama_rekening,
+        bank: KOSONG(p.bank_tujuan) || /syariah|nagari/i.test(p.bank_tujuan)
+          ? 'Dharma Andalas Laboratory (DAL) Bank'
+          : p.bank_tujuan,
+        nomor: null,
+        atas_nama: KOSONG(p.atas_nama_rekening) ? 'UPT Bahasa UNIDHA' : p.atas_nama_rekening,
+        metode: 'Pembayaran langsung di loket DAL Bank (tidak menerima transfer bank maupun QRIS)',
       },
     });
   } catch (err) {

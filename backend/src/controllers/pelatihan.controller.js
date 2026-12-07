@@ -1,3 +1,4 @@
+import { cekKelengkapanProfil } from '../services/data-diri-toefl.service.js';
 import prisma from '../lib/prisma.js';
 import { catatAudit } from '../utils/audit.js';
 import { sinkronStatusKelas } from '../services/pelatihan.service.js';
@@ -10,12 +11,12 @@ const generateKodeTagihan = () => {
   return `TAG-PLT-${tgl}-${rand}`;
 };
 
-// GET /api/pelatihan - Daftar kelas pelatihan yang dibuka atau sedang berjalan
+// GET /api/pelatihan - Daftar kelas pelatihan yang masih membuka pendaftaran
 export const getAllPelatihan = async (req, res) => {
   try {
     await sinkronStatusKelas(prisma);
     const listKelas = await prisma.kelas_pelatihan.findMany({
-      where: { status: { in: ['dibuka', 'berjalan'] } },
+      where: { status: 'dibuka' },
       include: {
         _count: {
           select: {
@@ -129,6 +130,13 @@ export const getPelatihanById = async (req, res) => {
 export const daftarPelatihan = async (req, res) => {
   try {
     const idPengguna = req.user.id;
+    const akun = await prisma.pengguna.findUnique({ where: { id_pengguna: idPengguna } });
+    const cekProfil = cekKelengkapanProfil(akun);
+    if (!cekProfil.lengkap) {
+      return res.status(400).json({
+        message: `Lengkapi Info Akun terlebih dahulu sebelum mendaftar pelatihan: ${Object.values(cekProfil.errors)[0]}`,
+      });
+    }
     const { id_kelas, metode_pembayaran = 'lunas', jumlah_cicilan = 3, alasan_cicilan = '' } = req.body;
 
     const kelasId = Number(id_kelas);
@@ -176,6 +184,26 @@ export const daftarPelatihan = async (req, res) => {
 
     if (pendaftaranAda) {
       return res.status(409).json({ message: 'Anda sudah terdaftar di kelas pelatihan ini' });
+    }
+
+    // 2b. 1 akun hanya boleh mendaftar 1 kelas pelatihan secara bersamaan hingga kelas tersebut selesai
+    const pendaftaranAktifLain = await prisma.pendaftaran_pelatihan.findFirst({
+      where: {
+        id_pengguna: idPengguna,
+        status: { not: 'dibatalkan' },
+        kelas_pelatihan: {
+          status: { not: 'selesai' },
+        },
+      },
+      include: {
+        kelas_pelatihan: { select: { nama_kelas: true, status: true } },
+      },
+    });
+
+    if (pendaftaranAktifLain) {
+      return res.status(409).json({
+        message: `Anda masih terdaftar pada kelas pelatihan "${pendaftaranAktifLain.kelas_pelatihan?.nama_kelas || 'lain'}" yang belum selesai. Selesaikan kelas tersebut terlebih dahulu sebelum mendaftar kelas lain.`,
+      });
     }
 
     const totalTarif = Number(kelas.tarif);
@@ -286,7 +314,7 @@ export const daftarPelatihan = async (req, res) => {
     });
 
     res.status(201).json({
-      message: 'Pendaftaran kelas pelatihan berhasil! Silakan lakukan pembayaran via setor tunai/transfer bank.',
+      message: 'Pendaftaran kelas pelatihan berhasil! Silakan lakukan pembayaran langsung di Dharma Andalas Laboratory (DAL) Bank, lalu unggah bukti pembayaran.',
       data: result,
     });
   } catch (error) {
@@ -297,6 +325,7 @@ export const daftarPelatihan = async (req, res) => {
 // GET /api/pelatihan/my-pendaftaran - Daftar pelatihan yang diikuti pengguna aktif beserta status tagihan & cicilan
 export const getMyPelatihan = async (req, res) => {
   try {
+    await sinkronStatusKelas(prisma);
     const idPengguna = req.user.id;
     const list = await prisma.pendaftaran_pelatihan.findMany({
       where: { id_pengguna: idPengguna },
@@ -556,6 +585,7 @@ export const uploadBuktiPembayaran = async (req, res) => {
  */
 export const getMyKelasMateri = async (req, res) => {
   try {
+    await sinkronStatusKelas(prisma);
     const idPengguna = req.user.id;
     const pendaftaran = await prisma.pendaftaran_pelatihan.findMany({
       where: {
@@ -612,6 +642,7 @@ export const getMyKelasMateri = async (req, res) => {
           nama_kelas: k.nama_kelas,
           jenis_pelatihan: k.jenis_pelatihan,
           tipe_kelas: k.tipe_kelas,
+          status: k.status,
           jumlah_pertemuan: k.jumlah_pertemuan,
           tanggal_mulai: k.tanggal_mulai,
           pengajar: pengajarList,
@@ -813,6 +844,7 @@ export const getMyPresensiEws = async (req, res) => {
           nama_kelas: k.nama_kelas,
           jenis_pelatihan: k.jenis_pelatihan,
           tipe_kelas: k.tipe_kelas,
+          status: k.status,
           jumlah_pertemuan: k.jumlah_pertemuan,
         },
         rekap: {

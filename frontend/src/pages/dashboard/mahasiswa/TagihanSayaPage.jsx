@@ -1,14 +1,15 @@
 // Tagihan saya (mahasiswa): semua tagihan TOEFL, pelatihan, dan penerjemahan dalam satu halaman.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
-import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
-import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
+import { EmptyState, PageHeader, Panel } from '../../../components/dashboard/Widgets.jsx';
 import { formatRupiah, formatTanggal } from '../../../config/pelatihan.js';
+import logoUnidha from '../../../assets/logo-unidha.png';
 
 const LAYANAN = {
   toefl: { label: 'TOEFL', icon: 'graduation' },
@@ -282,7 +283,7 @@ function SlipCetak({ t, rekening, user }) {
   return (
     <article className="slip-cetak" aria-hidden="true">
       <header>
-        <div className="slip-logo">U</div>
+        <img src={logoUnidha} alt="Logo UNIDHA" style={{ width: 42, height: 42, objectFit: 'contain' }} />
         <div><strong>UPT Bahasa UNIDHA</strong><small>Universitas Dharma Andalas</small></div>
         <span>SLIP TAGIHAN {LAYANAN[t.jenis_layanan].label.toUpperCase()}</span>
       </header>
@@ -298,11 +299,11 @@ function SlipCetak({ t, rekening, user }) {
         {t.batas_bayar && <div><dt>Batas bayar</dt><dd>{formatTanggal(t.batas_bayar)}</dd></div>}
       </dl>
       <section>
-        <strong>{rekening.bank}</strong>
-        {rekening.nomor ? <span>Nomor rekening: {rekening.nomor}</span> : <span>Bayar langsung di teller Bank Nagari kampus UNIDHA</span>}
-        {rekening.atas_nama && <small>Atas nama: {rekening.atas_nama}</small>}
+        <strong>{rekening.bank || 'Dharma Andalas Laboratory (DAL) Bank'}</strong>
+        <span>Pembayaran langsung di loket Dharma Andalas Laboratory (DAL) Bank kampus UNIDHA.</span>
+        <small>Tidak melayani pembayaran transfer bank, QRIS, maupun e-wallet.</small>
       </section>
-      <footer>Tunjukkan slip ini ke teller, simpan slip setoran, lalu unggah fotonya di menu Tagihan.</footer>
+      <footer>Tunjukkan slip ini ke petugas loket DAL Bank, simpan bukti setoran, lalu unggah fotonya di menu Tagihan.</footer>
     </article>
   );
 }
@@ -314,23 +315,38 @@ function TagihanSayaPage() {
   const [gagal, setGagal] = useState(false);
   const [layanan, setLayanan] = useState(() => (LAYANAN[searchParams.get('layanan')] ? searchParams.get('layanan') : 'semua'));
   const [status, setStatus] = useState('semua');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [expandedCicilan, setExpandedCicilan] = useState({});
   const [unggah, setUnggah] = useState(null);
   const [lihat, setLihat] = useState(null);
   const [cetak, setCetak] = useState(null);
   const sorot = searchParams.get('kode');
 
-  const load = useCallback(async () => {
-    setGagal(false);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setGagal(false);
     try {
       const res = await api.get('/tagihan/saya');
       setData(res.data);
+      setGagal(false);
     } catch {
-      setGagal(true);
+      if (!silent) setGagal(true);
     }
   }, []);
 
   useEffect(() => {
     load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load({ silent: true });
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   // Tagihan yang dituju dari tautan (?kode=...) digulir ke tengah layar
@@ -355,13 +371,24 @@ function TagihanSayaPage() {
     .filter((t) => layanan === 'semua' || t.jenis_layanan === layanan)
     .filter((t) => FILTER_STATUS[status].cocok(t)), [data, layanan, status]);
 
+  const totalPages = Math.max(1, Math.ceil(tampil.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedTampil = useMemo(
+    () => tampil.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [tampil, safePage, pageSize],
+  );
+
+  const toggleCicilan = (idTagihan) => {
+    setExpandedCicilan((prev) => ({ ...prev, [idTagihan]: !prev[idTagihan] }));
+  };
+
   if (gagal && !data) {
     return (
       <>
         <PageHeader eyebrow="Mahasiswa / Tagihan" title="Tagihan & pembayaran" />
         <div className="table-message">
           <p>Gagal memuat tagihan.</p>
-          <button type="button" className="btn btn-soft btn-sm" onClick={load}>Coba lagi</button>
+          <button type="button" className="btn btn-soft btn-sm" onClick={() => load()}>Coba lagi</button>
         </div>
       </>
     );
@@ -372,7 +399,7 @@ function TagihanSayaPage() {
   const rek = data.rekening;
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Mahasiswa / Tagihan"
         title="Tagihan & pembayaran"
@@ -398,51 +425,226 @@ function TagihanSayaPage() {
           </article>
         </section>
         <section className="panel rekening-card">
-          <p className="forum-card-label">Cara bayar</p>
-          <strong>{rek.bank}</strong>
-          {rek.nomor ? (
-            <span>No. rekening <b>{rek.nomor}</b>{rek.atas_nama ? ` a.n. ${rek.atas_nama}` : ''}</span>
-          ) : (
-            <span>Bayar langsung di teller Bank Nagari kampus UNIDHA dengan menunjukkan slip tagihan.</span>
-          )}
-          <span className="cell-sub">Setelah bayar, foto slip setoran lalu unggah di tagihan yang sesuai.</span>
+          <p className="forum-card-label">Lokasi pembayaran resmi</p>
+          <strong>{rek.bank || 'Dharma Andalas Laboratory (DAL) Bank'}</strong>
+          <span>
+            Pembayaran langsung di loket <b>DAL Bank UNIDHA</b> dengan menunjukkan slip tagihan (tidak menerima transfer bank maupun QRIS).
+          </span>
         </section>
       </div>
 
       <div className="tagihan-filter">
         <div className="tabs" role="tablist" aria-label="Jenis layanan">
           {['semua', 'toefl', 'pelatihan', 'penerjemahan'].map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={layanan === k} className={`tab${layanan === k ? ' active' : ''}`} onClick={() => setLayanan(k)}>
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={layanan === k}
+              className={`tab${layanan === k ? ' active' : ''}`}
+              onClick={() => { setLayanan(k); setPage(1); }}
+            >
               {k === 'semua' ? 'Semua' : LAYANAN[k].label}
               <span className="tab-count">{jumlahPerLayanan[k]}</span>
             </button>
           ))}
         </div>
-        <select className="input select-sm" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status">
+        <select
+          className="input select-sm"
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          aria-label="Filter status"
+        >
           {Object.entries(FILTER_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
       </div>
 
-      {tampil.length === 0 ? (
-        <section className="panel">
+      <Panel
+        title="Daftar tagihan"
+        subtitle="Status pembayaran diperbarui otomatis."
+        icon="wallet"
+      >
+        {tampil.length === 0 ? (
           <EmptyState
             icon="wallet"
             title={data.data.length ? 'Tidak ada tagihan yang cocok' : 'Belum ada tagihan'}
             text={data.data.length ? 'Ubah filter layanan atau status.' : 'Tagihan muncul setelah Anda mendaftar Tes TOEFL, kelas pelatihan, atau mengajukan penerjemahan.'}
           />
-        </section>
-      ) : (
-        <div className="stack tagihan-list">
-          {tampil.map((t) => (
-            <KartuTagihan key={t.id_tagihan} t={t} sorot={sorot === t.kode_tagihan} onUnggah={setUnggah} onLihat={setLihat} onCetak={cetakSlip} />
-          ))}
-        </div>
-      )}
+        ) : (
+          <>
+            <div className="table-wrap table-wrap-flush-x">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Layanan &amp; Tagihan</th>
+                    <th>Nominal</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedTampil.map((t) => {
+                    const st = STATUS_TAGIHAN[t.status] ?? { label: t.status, badge: 'badge-muted' };
+                    const lay = LAYANAN[t.jenis_layanan] || { label: t.jenis_layanan, icon: 'wallet' };
+                    const telat = lewatBatas(t);
+                    const isSorot = sorot === t.kode_tagihan;
+                    const isExpanded = Boolean(expandedCicilan[t.id_tagihan]) || (Boolean(t.cicilan) && t.harus_dibayar > 0);
+                    const detailHref = t.layanan.id_kelas && t.layanan.status_pendaftaran === 'terverifikasi'
+                      ? { to: `/dashboard/mahasiswa/kelas/${t.layanan.id_kelas}`, label: 'Buka kelas' }
+                      : t.jenis_layanan === 'toefl'
+                        ? { to: '/dashboard/mahasiswa/toefl', label: 'Pendaftaran' }
+                        : t.jenis_layanan === 'penerjemahan'
+                          ? { to: '/dashboard/mahasiswa/terjemahan', label: 'Pesanan' }
+                          : null;
+
+                    return (
+                      <Fragment key={t.id_tagihan}>
+                        <tr
+                          id={`tagihan-${t.kode_tagihan}`}
+                          style={isSorot ? { background: 'var(--brand-50)' } : undefined}
+                        >
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                              <span className="badge badge-muted" style={{ fontSize: '0.7rem' }}>{lay.label}</span>
+                              <span style={{ fontFamily: 'monospace', fontSize: '0.78rem', color: 'var(--muted)' }}>
+                                {t.kode_tagihan}
+                              </span>
+                            </div>
+                            <strong style={{ display: 'block', fontSize: '0.92rem' }}>{t.layanan.nama}</strong>
+                            {t.layanan.detail && (
+                              <span className="cell-sub" style={{ display: 'block', marginTop: 2 }}>{t.layanan.detail}</span>
+                            )}
+                          </td>
+
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <strong style={{ fontSize: '0.95rem' }}>{formatRupiah(t.total_tagihan)}</strong>
+                            {t.skema && (
+                              <span className="cell-sub" style={{ display: 'block', marginTop: 2 }}>
+                                Cicilan {t.skema.jumlah_cicilan}x · terbayar {formatRupiah(t.terbayar)}
+                              </span>
+                            )}
+                            {t.batas_bayar && t.status !== 'lunas' && (
+                              <span
+                                className={telat ? 'tagihan-telat' : 'cell-sub'}
+                                style={{ display: 'block', marginTop: 2 }}
+                              >
+                                {telat ? 'Lewat batas ' : 'Batas '}{formatTanggal(t.batas_bayar)}
+                              </span>
+                            )}
+                          </td>
+
+                          <td>
+                            <span className={`badge ${st.badge}`}>{st.label}</span>
+                            {!t.cicilan && t.pembayaran && (
+                              <div style={{ marginTop: 4 }}>
+                                <CatatanBayar p={t.pembayaran} />
+                              </div>
+                            )}
+                            {!t.cicilan && !t.unggah.bisa && !t.pembayaran && t.unggah.alasan && t.status !== 'lunas' && (
+                              <span className="cell-sub" style={{ display: 'block', marginTop: 4 }}>{t.unggah.alasan}</span>
+                            )}
+                          </td>
+
+                          <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                            <div className="action-group" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                              {detailHref && (
+                                <Link to={detailHref.to} className="btn btn-soft btn-sm">
+                                  {detailHref.label}
+                                </Link>
+                              )}
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => cetakSlip(t)}>
+                                <Icon name="download" size={14} /> Slip
+                              </button>
+                              {!t.cicilan && t.pembayaran && (
+                                <button type="button" className="btn btn-outline btn-sm" onClick={() => setLihat({ tagihan: t })}>
+                                  <Icon name="eye" size={14} /> Bukti
+                                </button>
+                              )}
+                              {!t.cicilan && t.unggah.bisa && (
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${t.harus_dibayar > 0 ? 'btn-primary' : 'btn-outline'}`}
+                                  onClick={() => setUnggah({ tagihan: t })}
+                                >
+                                  <Icon name="upload" size={14} /> {t.unggah.label}
+                                </button>
+                              )}
+                              {t.cicilan && (
+                                <button
+                                  type="button"
+                                  className="btn btn-soft btn-sm"
+                                  onClick={() => toggleCicilan(t.id_tagihan)}
+                                >
+                                  {isExpanded ? 'Tutup cicilan' : `Cicilan (${t.cicilan.length})`}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+
+                        {t.cicilan && isExpanded && (
+                          <tr style={{ background: '#f8fbfa' }}>
+                            <td colSpan={4} style={{ padding: '12px 22px' }}>
+                              <ul className="termin-list" style={{ margin: 0 }}>
+                                {t.cicilan.map((c) => {
+                                  const cs = STATUS_CICILAN[c.status] ?? { label: c.status, badge: 'badge-muted' };
+                                  return (
+                                    <li key={c.id_cicilan} className={`is-${c.status}`}>
+                                      <div>
+                                        <strong>Cicilan ke-{c.cicilan_ke}</strong>{' '}
+                                        <span className={`badge ${cs.badge}`}>{cs.label}</span>
+                                        <p className="cell-sub">{c.kode_termin} · jatuh tempo {formatTanggal(c.jatuh_tempo)}</p>
+                                        <CatatanBayar p={c.pembayaran} />
+                                      </div>
+                                      <div className="termin-aksi">
+                                        <strong>{formatRupiah(c.nominal)}</strong>
+                                        <div className="action-group">
+                                          {c.pembayaran && (
+                                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setLihat({ tagihan: t, cicilan: c })}>
+                                              <Icon name="eye" size={14} /> Bukti
+                                            </button>
+                                          )}
+                                          {c.bisa_unggah && (
+                                            <button
+                                              type="button"
+                                              className={`btn btn-sm ${c.status === 'menunggu_pembayaran' ? 'btn-primary' : 'btn-outline'}`}
+                                              onClick={() => setUnggah({ tagihan: t, cicilan: c })}
+                                            >
+                                              <Icon name="upload" size={14} /> {c.label_unggah}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ margin: '0 -22px -22px' }}>
+              <Pagination
+                total={tampil.length}
+                page={safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          </>
+        )}
+      </Panel>
 
       {cetak && <SlipCetak t={cetak} rekening={rek} user={user} />}
       {unggah && <UnggahBuktiModal target={unggah} onClose={() => setUnggah(null)} onSelesai={() => { setUnggah(null); load(); }} />}
       {lihat && <LihatBuktiModal target={lihat} onClose={() => setLihat(null)} />}
-    </>
+    </div>
   );
 }
 

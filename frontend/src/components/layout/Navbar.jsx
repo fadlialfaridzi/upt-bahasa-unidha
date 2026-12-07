@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { dashboardPathFor } from '../../config/roles.js';
 import Icon from '../ui/Icon.jsx';
+import BrandLogo from '../ui/BrandLogo.jsx';
 
 const NAV_LINKS = [
   { href: '/', label: 'Beranda', hash: '' },
@@ -15,7 +16,7 @@ const NAV_LINKS = [
 export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="UPT Bahasa Unidha - Beranda">
-      <span className="logo-mark">u.</span>
+      <BrandLogo size={36} />
       <span className="brand-text">
         <strong>UPT Bahasa Unidha</strong>
         <small>Universitas Dharma Andalas</small>

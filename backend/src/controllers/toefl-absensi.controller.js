@@ -10,13 +10,12 @@ import { catatAudit } from '../utils/audit.js';
 import { tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses } from '../services/toefl-session-status.service.js';
 
 const ADMIN_ROLES = ['staf_upt', 'super_admin'];
+const PENGELOLA_ABSENSI_ROLES = ['staf_upt', 'super_admin', 'pengajar'];
 export const BERLAKU_MIN = 1; // menit
 export const BERLAKU_MAKS = 240; // menit (4 jam)
 export const BERLAKU_DEFAULT = 30; // menit
 export const STATUS_KEHADIRAN_MAP = {
   hadir: 'hadir',
-  izin: 'izin',
-  sakit: 'sakit',
   alpa: 'alpha',
   alpha: 'alpha',
 };
@@ -35,17 +34,31 @@ const parseId = (raw) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-const ensureAdmin = (req, res) => {
-  if (!ADMIN_ROLES.includes(req.user?.role)) {
-    res.status(403).json({ message: 'Akses ditolak, hanya untuk admin' });
+const ensurePengelolaAbsensi = async (req, res, idSesi) => {
+  const role = req.user?.role;
+  if (ADMIN_ROLES.includes(role)) return true;
+  if (role === 'pengajar') {
+    const sesi = await prisma.sesi_toefl.findUnique({
+      where: { id_sesi: idSesi },
+      select: { id_sesi: true, id_pengawas: true },
+    });
+    if (!sesi) {
+      res.status(404).json({ message: 'Sesi TOEFL tidak ditemukan' });
+      return false;
+    }
+    if (sesi.id_pengawas === req.user?.id) return true;
+    res.status(403).json({
+      message: 'Akses ditolak. Hanya Admin UPT atau dosen pengawas yang ditugaskan pada sesi ini yang dapat mengelola absensi.',
+    });
     return false;
   }
-  return true;
+  res.status(403).json({ message: 'Akses ditolak, hanya untuk admin atau dosen pengawas sesi' });
+  return false;
 };
 
 /**
  * Jika absensi QR sedang berstatus 'dibuka' namun waktu_tutup_presensi sudah lewat menurut waktu server,
- * tutup otomatis status_presensi menjadi 'ditutup' tanpa mengubah status_kehadiran peserta (tetap NULL).
+ * tutup otomatis status_presensi menjadi 'ditutup' dan tandai peserta yang belum absen sebagai 'alpha'.
  */
 async function finalisasiJikaLewat(sesi) {
   const now = new Date();
@@ -57,15 +70,27 @@ async function finalisasiJikaLewat(sesi) {
     return false;
   }
 
-  const { count } = await prisma.sesi_toefl.updateMany({
-    where: {
-      id_sesi: sesi.id_sesi,
-      status_presensi: 'dibuka',
-      waktu_tutup_presensi: { lte: now },
-    },
-    data: { status_presensi: 'ditutup' },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.sesi_toefl.updateMany({
+      where: {
+        id_sesi: sesi.id_sesi,
+        status_presensi: 'dibuka',
+        waktu_tutup_presensi: { lte: now },
+      },
+      data: { status_presensi: 'ditutup' },
+    });
+    if (count > 0) {
+      await tx.pendaftaran_toefl.updateMany({
+        where: {
+          id_sesi: sesi.id_sesi,
+          status: 'terverifikasi',
+          status_kehadiran: null,
+        },
+        data: { status_kehadiran: 'alpha' },
+      });
+    }
+    return count > 0;
   });
-  return count > 0;
 }
 
 /**
@@ -82,6 +107,14 @@ async function bentukDetailAbsensi(idSesi) {
         jam_mulai: true,
         jam_selesai: true,
         ruang: true,
+        id_pengawas: true,
+        pengawas: {
+          select: {
+            id_pengguna: true,
+            nama_lengkap: true,
+            email: true,
+          },
+        },
         kuota_min: true,
         kuota_maks: true,
         status: true,
@@ -106,6 +139,7 @@ async function bentukDetailAbsensi(idSesi) {
             nim: true,
             email: true,
             program_studi: true,
+            foto_profil: true,
           },
         },
       },
@@ -131,11 +165,13 @@ async function bentukDetailAbsensi(idSesi) {
     nim: item.pengguna?.nim ?? null,
     email: item.pengguna?.email ?? null,
     program_studi: item.pengguna?.program_studi ?? null,
-    status_kehadiran: item.status_kehadiran ?? null,
+    foto_profil: item.pengguna?.foto_profil ?? null,
+    status_kehadiran: item.status_kehadiran === 'hadir' ? 'hadir' : (item.status_kehadiran ? 'alpha' : null),
     waktu_presensi: item.waktu_presensi ?? null,
   }));
 
-  const hitung = (status) => peserta.filter((p) => p.status_kehadiran === status).length;
+  const jumlahHadir = peserta.filter((p) => p.status_kehadiran === 'hadir').length;
+  const jumlahAlpha = peserta.length - jumlahHadir;
 
   const bisaBuka = sesi.status === 'dijadwalkan';
   const alasanBuka = bisaBuka
@@ -150,6 +186,8 @@ async function bentukDetailAbsensi(idSesi) {
       jam_mulai: sesi.jam_mulai,
       jam_selesai: sesi.jam_selesai,
       ruang: sesi.ruang,
+      id_pengawas: sesi.id_pengawas ?? null,
+      pengawas: sesi.pengawas ?? null,
       kuota_min: sesi.kuota_min,
       kuota_maks: sesi.kuota_maks,
       status: sesi.status,
@@ -173,14 +211,82 @@ async function bentukDetailAbsensi(idSesi) {
     peserta,
     ringkasan: {
       total: peserta.length,
-      hadir: hitung('hadir'),
-      izin: hitung('izin'),
-      sakit: hitung('sakit'),
-      alpha: hitung('alpha'),
-      belum: hitung(null),
+      hadir: jumlahHadir,
+      alpha: jumlahAlpha,
     },
   };
 }
+
+/**
+ * GET /api/toefl/absensi/sesi
+ * Daftar sesi TOEFL untuk pengelolaan absensi:
+ * - Dosen (pengajar): hanya sesi di mana ia ditugaskan sebagai pengawas (id_pengawas === req.user.id).
+ * - Admin UPT / Super Admin: seluruh sesi (selain dibatalkan).
+ */
+export const listSesiAbsensiToefl = async (req, res) => {
+  try {
+    if (!PENGELOLA_ABSENSI_ROLES.includes(req.user?.role)) {
+      return res.status(403).json({ message: 'Akses ditolak' });
+    }
+
+    const where = { status: { not: 'dibatalkan' } };
+    if (req.user.role === 'pengajar') {
+      where.id_pengawas = req.user.id;
+    }
+
+    const sesiList = await prisma.sesi_toefl.findMany({
+      where,
+      select: {
+        id_sesi: true,
+        nama_sesi: true,
+        tanggal: true,
+        jam_mulai: true,
+        jam_selesai: true,
+        ruang: true,
+        status: true,
+        status_presensi: true,
+        waktu_tutup_presensi: true,
+        id_pengawas: true,
+        pengawas: { select: { id_pengguna: true, nama_lengkap: true, email: true } },
+        pendaftaran_toefl: {
+          where: { status: 'terverifikasi' },
+          select: { status_kehadiran: true },
+        },
+      },
+      orderBy: [{ tanggal: 'desc' }, { id_sesi: 'desc' }],
+    });
+
+    const now = new Date();
+    const data = sesiList.map((s) => {
+      const peserta = s.pendaftaran_toefl || [];
+      const qrAktif = s.status === 'dijadwalkan'
+        && s.status_presensi === 'dibuka'
+        && Boolean(s.waktu_tutup_presensi)
+        && new Date(s.waktu_tutup_presensi) > now;
+      return {
+        id_sesi: s.id_sesi,
+        nama_sesi: s.nama_sesi,
+        tanggal: s.tanggal,
+        jam_mulai: s.jam_mulai,
+        jam_selesai: s.jam_selesai,
+        ruang: s.ruang,
+        status: s.status,
+        status_presensi: qrAktif ? 'dibuka' : (s.status_presensi === 'dibuka' ? 'ditutup' : s.status_presensi),
+        id_pengawas: s.id_pengawas ?? null,
+        pengawas: s.pengawas ?? null,
+        jumlah_peserta: peserta.length,
+        jumlah_hadir: peserta.filter((p) => p.status_kehadiran === 'hadir').length,
+        jumlah_alpha: peserta.filter((p) => p.status_kehadiran === 'alpha').length,
+        jumlah_belum: peserta.filter((p) => !p.status_kehadiran).length,
+      };
+    });
+
+    res.json({ data });
+  } catch (error) {
+    console.error('[listSesiAbsensiToefl] Internal Error:', error);
+    res.status(500).json({ message: 'Gagal memuat daftar sesi absensi TOEFL' });
+  }
+};
 
 /**
  * GET /api/toefl/sesi/:id/absensi
@@ -189,10 +295,9 @@ async function bentukDetailAbsensi(idSesi) {
  */
 export const getAbsensiSesiToefl = async (req, res) => {
   try {
-    if (!ensureAdmin(req, res)) return;
-
     const id = parseId(req.params?.id);
     if (!id) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+    if (!(await ensurePengelolaAbsensi(req, res, id))) return;
 
     const sesi = await prisma.sesi_toefl.findUnique({
       where: { id_sesi: id },
@@ -221,10 +326,9 @@ export const getAbsensiSesiToefl = async (req, res) => {
  */
 export const bukaAbsensiToefl = async (req, res) => {
   try {
-    if (!ensureAdmin(req, res)) return;
-
     const id = parseId(req.params?.id);
     if (!id) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+    if (!(await ensurePengelolaAbsensi(req, res, id))) return;
 
     const rawMenit = req.body?.berlaku_menit;
     const menitBerlaku = (rawMenit === undefined || rawMenit === null || rawMenit === '')
@@ -341,10 +445,9 @@ export const bukaAbsensiToefl = async (req, res) => {
  */
 export const tutupAbsensiToefl = async (req, res) => {
   try {
-    if (!ensureAdmin(req, res)) return;
-
     const id = parseId(req.params?.id);
     if (!id) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+    if (!(await ensurePengelolaAbsensi(req, res, id))) return;
 
     await prisma.$transaction(async (tx) => {
       const sesi = await tx.sesi_toefl.findUnique({
@@ -384,7 +487,16 @@ export const tutupAbsensiToefl = async (req, res) => {
         throw err;
       }
 
-      // Tidak mengubah pendaftaran_toefl: peserta yang belum hadir tetap NULL (sesuai ketentuan Issue #12).
+      // Peserta yang belum memindai saat absensi QR ditutup otomatis tercatat alpha
+      const { count: jumlahAutoAlpha } = await tx.pendaftaran_toefl.updateMany({
+        where: {
+          id_sesi: id,
+          status: 'terverifikasi',
+          status_kehadiran: null,
+        },
+        data: { status_kehadiran: 'alpha' },
+      });
+
       await catatAudit(tx, req, {
         aksi: 'tutup_absensi_toefl',
         entitas: 'sesi_toefl',
@@ -392,6 +504,7 @@ export const tutupAbsensiToefl = async (req, res) => {
         detail: {
           nama_sesi: sesi.nama_sesi,
           waktu_tutup_presensi: now.toISOString(),
+          otomatis_alpha: jumlahAutoAlpha,
         },
       });
     });
@@ -419,10 +532,9 @@ export const tutupAbsensiToefl = async (req, res) => {
  */
 export const updateKehadiranManualToefl = async (req, res) => {
   try {
-    if (!ensureAdmin(req, res)) return;
-
     const idSesi = parseId(req.params?.id);
     if (!idSesi) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+    if (!(await ensurePengelolaAbsensi(req, res, idSesi))) return;
 
     const idPendaftaran = parseId(req.params?.idPendaftaran ?? req.body?.id_pendaftaran);
     if (!idPendaftaran) return res.status(400).json({ message: 'ID pendaftaran peserta tidak valid' });
@@ -431,18 +543,23 @@ export const updateKehadiranManualToefl = async (req, res) => {
     const statusDb = STATUS_KEHADIRAN_MAP[rawStatus];
     if (!statusDb) {
       return res.status(400).json({
-        message: 'Status kehadiran tidak valid. Pilih salah satu: hadir, izin, sakit, atau alpa',
+        message: 'Status kehadiran TOEFL hanya menerima: hadir atau alpha',
       });
     }
 
     const sesiSelesaiOtomatis = await prisma.$transaction(async (tx) => {
       const sesi = await tx.sesi_toefl.findUnique({
         where: { id_sesi: idSesi },
-        select: { id_sesi: true, nama_sesi: true },
+        select: { id_sesi: true, nama_sesi: true, status: true },
       });
       if (!sesi) {
         const err = new Error('Sesi TOEFL tidak ditemukan');
         err.statusCode = 404;
+        throw err;
+      }
+      if (sesi.status !== 'dijadwalkan') {
+        const err = new Error('Absensi bersifat read-only karena sesi TOEFL sudah selesai atau belum berstatus Terjadwal');
+        err.statusCode = 409;
         throw err;
       }
 
@@ -508,6 +625,136 @@ export const updateKehadiranManualToefl = async (req, res) => {
     }
     res.status(statusCode).json({
       message: statusCode !== 500 ? error.message : 'Gagal memperbarui status kehadiran peserta',
+    });
+  }
+};
+
+/**
+ * PUT /api/toefl/sesi/:id/absensi
+ * Body: { daftar: [{ id_pendaftaran, status: 'hadir' | 'alpha' | null }] }
+ * Menyimpan perubahan kehadiran manual secara massal (mirip presensi pelatihan).
+ */
+export const simpanKehadiranMassalToefl = async (req, res) => {
+  try {
+    const idSesi = parseId(req.params?.id);
+    if (!idSesi) return res.status(400).json({ message: 'ID sesi TOEFL tidak valid' });
+    if (!(await ensurePengelolaAbsensi(req, res, idSesi))) return;
+
+    const daftarRaw = req.body?.daftar;
+    if (!Array.isArray(daftarRaw) || daftarRaw.length === 0) {
+      return res.status(400).json({ message: 'Daftar perubahan kehadiran wajib diisi' });
+    }
+
+    const perubahan = [];
+    for (const item of daftarRaw) {
+      const idPendaftaran = parseId(item?.id_pendaftaran);
+      if (!idPendaftaran) {
+        return res.status(400).json({ message: 'Terdapat ID pendaftaran peserta yang tidak valid' });
+      }
+      const rawStatus = item?.status ?? item?.status_kehadiran;
+      let statusDb = null;
+      if (rawStatus !== null && rawStatus !== undefined && String(rawStatus).trim() !== '') {
+        statusDb = STATUS_KEHADIRAN_MAP[String(rawStatus).trim().toLowerCase()];
+        if (!statusDb) {
+          return res.status(400).json({
+            message: 'Status kehadiran TOEFL hanya menerima: hadir, alpha, atau kosong',
+          });
+        }
+      }
+      perubahan.push({ id_pendaftaran: idPendaftaran, status: statusDb });
+    }
+
+    const { sesiSelesaiOtomatis, jumlahDiperbarui } = await prisma.$transaction(async (tx) => {
+      const sesi = await tx.sesi_toefl.findUnique({
+        where: { id_sesi: idSesi },
+        select: { id_sesi: true, nama_sesi: true, status: true },
+      });
+      if (!sesi) {
+        const err = new Error('Sesi TOEFL tidak ditemukan');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (sesi.status !== 'dijadwalkan') {
+        const err = new Error('Absensi bersifat read-only karena sesi TOEFL sudah selesai atau belum berstatus Terjadwal');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const ids = [...new Set(perubahan.map((p) => p.id_pendaftaran))];
+      const existing = await tx.pendaftaran_toefl.findMany({
+        where: {
+          id_sesi: idSesi,
+          id_pendaftaran: { in: ids },
+          status: 'terverifikasi',
+        },
+        select: {
+          id_pendaftaran: true,
+          id_pengguna: true,
+          status_kehadiran: true,
+        },
+      });
+      const existingMap = new Map(existing.map((e) => [e.id_pendaftaran, e]));
+
+      const now = new Date();
+      let updatedCount = 0;
+      const ringkasanPerubahan = [];
+
+      for (const item of perubahan) {
+        const current = existingMap.get(item.id_pendaftaran);
+        if (!current) continue;
+        if ((current.status_kehadiran ?? null) === item.status) continue;
+
+        await tx.pendaftaran_toefl.update({
+          where: { id_pendaftaran: item.id_pendaftaran },
+          data: {
+            status_kehadiran: item.status,
+            waktu_presensi: item.status ? now : null,
+          },
+        });
+        updatedCount += 1;
+        ringkasanPerubahan.push({
+          id_pendaftaran: item.id_pendaftaran,
+          status_sebelumnya: current.status_kehadiran ?? null,
+          status_baru: item.status,
+        });
+      }
+
+      if (updatedCount > 0) {
+        await catatAudit(tx, req, {
+          aksi: 'simpan_kehadiran_manual_toefl',
+          entitas: 'sesi_toefl',
+          idEntitas: idSesi,
+          detail: {
+            nama_sesi: sesi.nama_sesi,
+            jumlah_diperbarui: updatedCount,
+            perubahan: ringkasanPerubahan.slice(0, 50),
+          },
+        });
+      }
+
+      const selesaiOtomatis = updatedCount > 0
+        ? await tandaiSesiToeflSelesaiJikaSemuaPesertaDiproses(tx, req, idSesi)
+        : false;
+
+      return { sesiSelesaiOtomatis: selesaiOtomatis, jumlahDiperbarui: updatedCount };
+    });
+
+    const detail = await bentukDetailAbsensi(idSesi);
+    res.json({
+      message: sesiSelesaiOtomatis
+        ? `${jumlahDiperbarui} kehadiran peserta disimpan. Sesi otomatis ditandai selesai karena seluruh peserta sudah diproses.`
+        : jumlahDiperbarui > 0
+          ? `${jumlahDiperbarui} perubahan kehadiran peserta berhasil disimpan`
+          : 'Tidak ada perubahan kehadiran yang perlu disimpan',
+      data: detail,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || error.status || 500;
+    if (statusCode === 500) {
+      console.error('[simpanKehadiranMassalToefl] Internal Error:', error);
+    }
+    res.status(statusCode).json({
+      message: statusCode !== 500 ? error.message : 'Gagal menyimpan perubahan kehadiran peserta',
     });
   }
 };
@@ -695,15 +942,6 @@ export const scanAbsensiToefl = async (req, res) => {
 
       if (pendaftaran.status_kehadiran === 'hadir') {
         const err = new Error('Kehadiran Anda pada sesi TOEFL ini sudah tercatat sebelumnya');
-        err.statusCode = 409;
-        throw err;
-      }
-
-      if (pendaftaran.status_kehadiran !== null && pendaftaran.status_kehadiran !== undefined) {
-        const label = LABEL_STATUS_KEHADIRAN[pendaftaran.status_kehadiran] || pendaftaran.status_kehadiran;
-        const err = new Error(
-          `Status kehadiran Anda pada sesi TOEFL ini sudah tercatat sebagai "${label}" dan tidak dapat diubah melalui scan QR`,
-        );
         err.statusCode = 409;
         throw err;
       }

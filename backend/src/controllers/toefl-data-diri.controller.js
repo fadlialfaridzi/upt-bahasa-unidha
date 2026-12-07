@@ -4,6 +4,7 @@ import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.s
 const selectDataDiri = {
   email: true,
   tipe_pengguna: true,
+  foto_profil: true,
   ...Object.fromEntries(FIELD_DATA_DIRI.map((field) => [field, true])),
 };
 
