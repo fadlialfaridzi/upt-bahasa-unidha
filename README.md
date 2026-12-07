@@ -110,6 +110,25 @@ Frontend berjalan di: http://localhost:5173
 
 ---
 
+## Menjalankan Unit Test
+
+Unit test backend memakai test runner bawaan Node.js. Unit test frontend memakai Vitest dan React Testing Library.
+
+```bash
+# Terminal backend
+cd backend
+npm test
+
+# Terminal frontend
+cd frontend
+npm install
+npm test
+```
+
+Tes berjalan dengan data tiruan dan tidak memerlukan database produksi atau kredensial layanan AI.
+
+---
+
 ## API Endpoints
 
 ### Auth

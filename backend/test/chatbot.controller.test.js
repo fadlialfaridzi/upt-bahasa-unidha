@@ -1,0 +1,76 @@
+import test, { afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { mock } from 'node:test';
+import { kirimPesanChatbot } from '../src/controllers/chatbot.controller.js';
+
+const originalEnv = {
+  NINE_ROUTER_API_KEY: process.env.NINE_ROUTER_API_KEY,
+  NINE_ROUTER_BASE_URL: process.env.NINE_ROUTER_BASE_URL,
+  NINE_ROUTER_MODEL: process.env.NINE_ROUTER_MODEL,
+};
+
+function createResponse() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+}
+
+function routerResponse(content) {
+  return new Response(JSON.stringify({
+    model: 'test-model',
+    choices: [{ message: { content } }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+afterEach(() => {
+  for (const [key, value] of Object.entries(originalEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  mock.restoreAll();
+});
+
+test('chatbot rejects out-of-scope questions before requesting an answer', async () => {
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  process.env.NINE_ROUTER_BASE_URL = 'https://router.test/v1';
+  const fetchMock = mock.method(globalThis, 'fetch', async () => routerResponse('LUAR_KONTEKS'));
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Siapa wakil presiden Indonesia?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.match(res.body.reply, /hanya dapat membantu pertanyaan seputar layanan/i);
+});
+
+test('chatbot requests an answer only after an in-scope classification', async () => {
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  process.env.NINE_ROUTER_BASE_URL = 'https://router.test/v1';
+  const fetchMock = mock.method(globalThis, 'fetch', async (_url, options) => {
+    const request = JSON.parse(options.body);
+    if (request.messages[0].role === 'system' && request.messages[0].content.includes('Tentukan apakah')) {
+      return routerResponse('DALAM_KONTEKS');
+    }
+    return routerResponse('Cara mendaftar TOEFL tersedia pada menu TOEFL.');
+  });
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Bagaimana cara mendaftar TOEFL?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(res.body.reply, 'Cara mendaftar TOEFL tersedia pada menu TOEFL.');
+});
