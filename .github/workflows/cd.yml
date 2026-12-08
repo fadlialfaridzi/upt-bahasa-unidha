@@ -61,7 +61,7 @@ jobs:
 
             echo ">>> Menyalakan database dan menjalankan migrasi..."
             docker compose -f "$REPO_DIR/docker-compose.prod.yml" up -d db
-            docker compose -f "$REPO_DIR/docker-compose.prod.yml" run --rm backend npx prisma migrate deploy
+            docker compose -f "$REPO_DIR/docker-compose.prod.yml" run --rm -T backend npx prisma migrate deploy </dev/null
 
             echo ">>> Memperbarui layanan..."
             docker compose -f "$REPO_DIR/docker-compose.prod.yml" up -d --no-build
