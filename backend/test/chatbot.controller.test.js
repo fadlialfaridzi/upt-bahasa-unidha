@@ -7,6 +7,7 @@ const originalEnv = {
   NINE_ROUTER_API_KEY: process.env.NINE_ROUTER_API_KEY,
   NINE_ROUTER_BASE_URL: process.env.NINE_ROUTER_BASE_URL,
   NINE_ROUTER_MODEL: process.env.NINE_ROUTER_MODEL,
+  NODE_ENV: process.env.NODE_ENV,
 };
 
 function createResponse() {
@@ -77,4 +78,35 @@ test('chatbot requests an answer only after an in-scope classification', async (
 
   assert.equal(fetchMock.mock.callCount(), 2);
   assert.equal(res.body.reply, 'Cara mendaftar TOEFL tersedia pada menu TOEFL.');
+});
+
+test('chatbot does not call a provider when its endpoint is not configured', async () => {
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  delete process.env.NINE_ROUTER_BASE_URL;
+  const fetchMock = mock.method(globalThis, 'fetch', async () => routerResponse(''));
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Bagaimana cara mendaftar TOEFL?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('chatbot rejects non-HTTPS provider URLs in production', async () => {
+  process.env.NODE_ENV = 'production';
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  process.env.NINE_ROUTER_BASE_URL = 'http://router.test/v1';
+  const fetchMock = mock.method(globalThis, 'fetch', async () => routerResponse(''));
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Bagaimana cara mendaftar TOEFL?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(fetchMock.mock.callCount(), 0);
 });

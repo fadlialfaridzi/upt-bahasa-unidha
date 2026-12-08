@@ -29,6 +29,26 @@ Website layanan UPT Bahasa yang mencakup:
 
 ---
 
+## Persiapan Deploy VPS
+
+Workflow `.github/workflows/cd.yml` men-deploy setiap push ke branch `main`. Sebelum dipakai:
+
+1. Siapkan VPS Ubuntu dengan Docker Engine, Docker Compose plugin, Git, dan akses SSH untuk user deploy.
+2. Arahkan DNS domain ke VPS, lalu atur Nginx/Caddy host dan TLS. Buka port 22, 80, dan 443; database dan backend tidak perlu dibuka langsung ke internet.
+3. Isi template `.env.production.example` dengan nilai produksi, lalu simpan seluruh isinya sebagai GitHub Actions secret `ENV_PRODUCTION`. Jangan commit file `.env` yang sudah diisi.
+4. Buat repository secrets `SSH_HOST`, `SSH_USERNAME`, dan `SSH_PRIVATE_KEY` untuk koneksi deploy.
+
+Integrasi rahasia:
+
+- `MAILTRAP_API_KEY` adalah token **Email Sending** Mailtrap untuk email OTP. Verifikasi domain/sender dan isi `MAILTRAP_FROM_EMAIL`; endpoint sandbox hanya untuk pengujian, bukan pengiriman email produksi.
+- `NINE_ROUTER_API_KEY` dan `NINE_ROUTER_BASE_URL` hanya diperlukan jika chatbot AI diaktifkan. Gunakan API endpoint HTTPS dari provider dan model yang tersedia pada akun tersebut.
+- `JWT_SECRET` dan `POSTGRES_PASSWORD` bukan API keys; buat nilai acak terpisah, misalnya dengan `openssl rand -hex 32`.
+- `FRONTEND_URL` harus berisi origin situs produksi, saat ini `https://uptbahasa-unidha.app`; `VITE_API_URL` untuk setup satu domain adalah `/api`.
+
+Aktifkan branch protection agar perubahan yang belum lolos workflow CI tidak dapat masuk ke `main`. Deploy hanya menjalankan migrasi database, bukan seed data awal; siapkan akun admin dan data operasional produksi secara terpisah.
+
+---
+
 ## Struktur Proyek
 
 ```

@@ -29,12 +29,17 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       FRONTEND_URL: ${FRONTEND_URL}
-      MAILTRAP_API_KEY: ${MAILTRAP_API_KEY}
-      MAILTRAP_INBOX_ID: ${MAILTRAP_INBOX_ID}
+      NINE_ROUTER_BASE_URL: ${NINE_ROUTER_BASE_URL:-}
+      NINE_ROUTER_API_KEY: ${NINE_ROUTER_API_KEY:-}
+      NINE_ROUTER_MODEL: ${NINE_ROUTER_MODEL:-Deepseek-prod/deepseek-v4-pro}
+      MAILTRAP_API_URL: ${MAILTRAP_API_URL:-https://send.api.mailtrap.io/api/send}
+      MAILTRAP_API_KEY: ${MAILTRAP_API_KEY:-}
+      MAILTRAP_FROM_EMAIL: ${MAILTRAP_FROM_EMAIL:-}
+      MAILTRAP_FROM_NAME: ${MAILTRAP_FROM_NAME:-UPT Bahasa Universitas Dharma Andalas}
     volumes:
       - uploads_data:/app/uploads
-    ports:
-      - "5000:5000"
+    expose:
+      - "5000"
     depends_on:
       db:
         condition: service_healthy
@@ -43,10 +48,12 @@ services:
     build:
       context: ./frontend
       target: production
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
     container_name: upt_bahasa_frontend
     restart: always
     ports:
-      - "8080"
+      - "127.0.0.1:8080:80"
     depends_on:
       - backend
 

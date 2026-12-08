@@ -29,6 +29,10 @@ jobs:
         working-directory: backend
         run: npx prisma generate
 
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
       - name: Build Docker image backend
         run: docker build --target development -t upt-bahasa-backend:test ./backend
 
@@ -50,11 +54,15 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
       - name: Build frontend (Vite)
         working-directory: frontend
         run: npm run build
         env:
-          VITE_API_URL: http://localhost:5000/api
+          VITE_API_URL: /api
 
       - name: Build Docker image frontend
-        run: docker build --target production -t upt-bahasa-frontend:test ./frontend
+        run: docker build --target production --build-arg VITE_API_URL=/api -t upt-bahasa-frontend:test ./frontend

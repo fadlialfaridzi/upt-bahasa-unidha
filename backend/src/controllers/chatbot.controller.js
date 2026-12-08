@@ -67,13 +67,27 @@ function ekstrakDariSse(rawText) {
 
 export const kirimPesanChatbot = async (req, res) => {
   const apiKey = process.env.NINE_ROUTER_API_KEY;
-  const baseUrl = (process.env.NINE_ROUTER_BASE_URL || 'http://43.134.64.120:20128/v1').replace(/\/+$/, '');
+  const configuredBaseUrl = process.env.NINE_ROUTER_BASE_URL?.trim();
   const model = process.env.NINE_ROUTER_MODEL || 'Deepseek-prod/deepseek-v4-pro';
 
-  if (!apiKey) {
+  if (!apiKey || !configuredBaseUrl) {
     return res.status(503).json({
-      message: 'Layanan AI Chatbot belum dikonfigurasi (NINE_ROUTER_API_KEY kosong)',
+      message: 'Layanan AI Chatbot belum dikonfigurasi (NINE_ROUTER_API_KEY dan NINE_ROUTER_BASE_URL diperlukan)',
     });
+  }
+
+  let baseUrl;
+  try {
+    const parsedBaseUrl = new URL(configuredBaseUrl);
+    if (!['https:', 'http:'].includes(parsedBaseUrl.protocol)) {
+      return res.status(503).json({ message: 'NINE_ROUTER_BASE_URL harus menggunakan HTTP atau HTTPS' });
+    }
+    if (process.env.NODE_ENV === 'production' && parsedBaseUrl.protocol !== 'https:') {
+      return res.status(503).json({ message: 'NINE_ROUTER_BASE_URL harus menggunakan HTTPS di production' });
+    }
+    baseUrl = configuredBaseUrl.replace(/\/+$/, '');
+  } catch {
+    return res.status(503).json({ message: 'NINE_ROUTER_BASE_URL tidak valid' });
   }
 
   const rawMessages = req.body?.messages;

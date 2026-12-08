@@ -11,12 +11,20 @@
  * @param {string} [opts.text]    - Isi email (plain text, fallback)
  */
 export async function sendMail({ to, toName, subject, html, text }) {
-  const inboxId = process.env.MAILTRAP_INBOX_ID || '5023099';
-  const apiKey = process.env.MAILTRAP_API_KEY || '71e84677b094539e820b0370cb1ff5a9';
+  const apiUrl = process.env.MAILTRAP_API_URL || 'https://send.api.mailtrap.io/api/send';
+  const apiKey = process.env.MAILTRAP_API_KEY;
+  const fromEmail = process.env.MAILTRAP_FROM_EMAIL;
+
+  if (!apiKey || !fromEmail) {
+    throw new Error('MAILTRAP_API_KEY dan MAILTRAP_FROM_EMAIL wajib dikonfigurasi untuk mengirim email');
+  }
+  if (new URL(apiUrl).protocol !== 'https:') {
+    throw new Error('MAILTRAP_API_URL harus menggunakan HTTPS');
+  }
 
   const payload = {
     from: {
-      email: process.env.MAILTRAP_FROM_EMAIL || 'noreply@uptbahasa.ac.id',
+      email: fromEmail,
       name:  process.env.MAILTRAP_FROM_NAME  || 'UPT Bahasa Universitas Dharma Andalas',
     },
     to: [{ email: to, name: toName || to }],
@@ -25,7 +33,7 @@ export async function sendMail({ to, toName, subject, html, text }) {
     text: text || html.replace(/<[^>]+>/g, ''),
   };
 
-  const res = await fetch(`https://sandbox.api.mailtrap.io/api/send/${inboxId}`, {
+  const res = await fetch(apiUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
