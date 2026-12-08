@@ -76,7 +76,7 @@ describe('JobOrderTerjemahanPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Detail job order' })).not.toBeInTheDocument();
     });
-    expect(screen.getByText('TR-2026-0003 · Dokumen Legal')).toBeInTheDocument();
+    expect(screen.getByText(/TR-2026-0003/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Detail' })).toBeInTheDocument();
   });
 
@@ -95,12 +95,12 @@ describe('JobOrderTerjemahanPage', () => {
 
     render(<JobOrderTerjemahanPage />);
 
-    expect(await screen.findByText('TR-2026-0001 · Dokumen Legal')).toBeInTheDocument();
-    expect(screen.queryByText('TR-2026-0011 · Dokumen Legal')).not.toBeInTheDocument();
+    expect(await screen.findByText(/TR-2026-0001/)).toBeInTheDocument();
+    expect(screen.queryByText(/TR-2026-0011/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' }));
 
-    expect(await screen.findByText('TR-2026-0011 · Dokumen Legal')).toBeInTheDocument();
-    expect(screen.queryByText('TR-2026-0001 · Dokumen Legal')).not.toBeInTheDocument();
+    expect(await screen.findByText(/TR-2026-0011/)).toBeInTheDocument();
+    expect(screen.queryByText(/TR-2026-0001/)).not.toBeInTheDocument();
   });
 });

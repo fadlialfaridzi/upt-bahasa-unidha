@@ -300,7 +300,7 @@ function TabPesananBaru({ pesanan, onRefresh, isFiltered = false, onResetFilter 
                       style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
                       onClick={() => { setRejectTarget(p); setRejectReason(''); }}
                       aria-haspopup="dialog"
-                      aria-label={`Tolak dokumen ${p.tarif_penerjemahan?.jenis_dokumen || ''}`}
+                      aria-label={`Tolak dokumen pesanan #${p.id_pesanan}`}
                       title="Tolak dokumen pesanan"
                     >
                       Tolak
@@ -847,7 +847,7 @@ function TabAlokasi({ pesanan, onRefresh, isFiltered = false, onResetFilter }) {
                       className="btn btn-outline btn-sm"
                       onClick={() => setDetailTargetId(p.id_pesanan)}
                       aria-haspopup="dialog"
-                      aria-label={`Detail dan alokasi ${p.tarif_penerjemahan?.jenis_dokumen || 'pesanan penerjemahan'}`}
+                      aria-label={`Detail dan alokasi pesanan #${p.id_pesanan}`}
                     >
                       Detail / Alokasi
                     </button>

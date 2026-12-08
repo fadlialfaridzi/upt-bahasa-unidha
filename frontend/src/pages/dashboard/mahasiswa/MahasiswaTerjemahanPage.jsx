@@ -450,7 +450,7 @@ function MahasiswaTerjemahanPage() {
                           className="btn btn-outline btn-sm"
                           onClick={() => bukaDetailPesanan(item.id_pesanan)}
                           aria-haspopup="dialog"
-                          aria-label={`Lihat detail pesanan ${item.tarif_penerjemahan.jenis_dokumen}`}
+                          aria-label={`Lihat detail pesanan #${item.id_pesanan}`}
                         >
                           Detail
                           <Icon name="chevronDown" size={14} />

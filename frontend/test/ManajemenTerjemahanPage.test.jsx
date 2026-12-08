@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ManajemenTerjemahanPage from '../src/pages/dashboard/admin/ManajemenTerjemahanPage.jsx';
 
@@ -56,7 +57,11 @@ describe('ManajemenTerjemahanPage', () => {
   });
 
   it('menampilkan daftar workflow dalam tabel berpaginasi dan membuka detail alokasi dalam popup', async () => {
-    render(<ManajemenTerjemahanPage />);
+    render(
+      <MemoryRouter>
+        <ManajemenTerjemahanPage />
+      </MemoryRouter>,
+    );
 
     const newOrders = await screen.findByRole('region', { name: 'Daftar pesanan baru penerjemahan' });
     expect(newOrders.querySelectorAll('tbody tr')).toHaveLength(6);
@@ -67,26 +72,33 @@ describe('ManajemenTerjemahanPage', () => {
     expect(newOrders.querySelectorAll('tbody tr')).toHaveLength(5);
     fireEvent.click(screen.getAllByRole('button', { name: 'Halaman berikutnya' })[0]);
     expect(newOrders.querySelectorAll('tbody tr')).toHaveLength(1);
-    expect(newOrders).toHaveTextContent('Pesanan #6');
+    expect(newOrders).toHaveTextContent('Pemohon 6');
 
-    fireEvent.click(screen.getByRole('button', { name: /Verifikasi Bayar/ }));
-    const verification = await screen.findByRole('region', { name: 'Daftar verifikasi pembayaran penerjemahan' });
-    expect(verification.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /Verifikasi Bayar/ })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/pembayaran?jenis_layanan=penerjemahan',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Alokasi Dosen/ }));
     const allocations = await screen.findByRole('region', { name: 'Daftar pesanan siap dialokasikan' });
     expect(allocations.querySelectorAll('tbody tr')).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Detail dan alokasi pesanan #30' }));
-    expect(await screen.findByRole('dialog', { name: 'Detail dan alokasi pesanan #30' })).toBeInTheDocument();
+    const allocationDialog = await screen.findByRole('dialog', { name: 'Detail dan alokasi · Dokumen Legal' });
+    expect(allocationDialog).toHaveTextContent('Pemohon 30');
 
+    fireEvent.click(screen.getByRole('button', { name: /Sedang Diproses/ }));
     const processing = screen.getByRole('region', { name: 'Daftar pesanan penerjemahan yang sedang diproses' });
     await waitFor(() => expect(processing.querySelectorAll('tbody tr')).toHaveLength(1));
   });
 
   it('menyediakan penolakan dokumen baru dengan alasan opsional', async () => {
     api.post.mockResolvedValue({ data: { message: 'Dokumen ditolak.' } });
-    render(<ManajemenTerjemahanPage />);
+    render(
+      <MemoryRouter>
+        <ManajemenTerjemahanPage />
+      </MemoryRouter>,
+    );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Tolak dokumen pesanan #1' }));
     expect(await screen.findByRole('dialog', { name: 'Tolak dokumen pesanan?' })).toBeInTheDocument();

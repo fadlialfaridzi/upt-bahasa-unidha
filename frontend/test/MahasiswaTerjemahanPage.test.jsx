@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MahasiswaTerjemahanPage from '../src/pages/dashboard/mahasiswa/MahasiswaTerjemahanPage.jsx';
@@ -52,8 +52,8 @@ describe('MahasiswaTerjemahanPage', () => {
 
     fireEvent.click(detailButton);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Rincian pesanan #3' });
-    expect(await screen.findByText('Rincian pesanan #3')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumen Legal' });
+    expect(within(dialog).getByText('INV-TEST-0003')).toBeInTheDocument();
     expect(dialog).toBeInTheDocument();
     expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(1);
 
