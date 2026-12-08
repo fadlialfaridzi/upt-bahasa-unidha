@@ -93,7 +93,7 @@ test('chatbot allows enough tokens for reasoning models to return a classificati
   const fetchMock = mock.method(globalThis, 'fetch', async (_url, options) => {
     const request = JSON.parse(options.body);
     if (request.messages[0].content.includes('Tentukan apakah')) {
-      if (request.max_tokens < 128) {
+      if (request.max_tokens < 512) {
         return routerResponsePayload({
           model: 'reasoning-model',
           choices: [{

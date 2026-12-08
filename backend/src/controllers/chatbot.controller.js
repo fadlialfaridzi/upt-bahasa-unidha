@@ -135,7 +135,7 @@ export const kirimPesanChatbot = async (req, res) => {
           ...sanitized,
         ],
         temperature: 0,
-        max_tokens: 128,
+        max_tokens: 512,
       }),
       signal: controller.signal,
     });
