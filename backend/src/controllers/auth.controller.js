@@ -378,6 +378,12 @@ export const switchRole = async (req, res) => {
     const roleSaatIni  = user.role.nama_role;
     const roleEkstra   = user.role_ekstra?.nama_role;
 
+    if (roleSaatIni === 'peserta' || target_role === 'peserta') {
+      return res.status(403).json({
+        message: 'Role Mahasiswa tidak dapat menggunakan atau menjadi tujuan switch role',
+      });
+    }
+
     // Validasi: target_role harus merupakan salah satu dari role utama atau role ekstra
     const roleYangDiizinkan = [roleSaatIni, roleEkstra].filter(Boolean);
     if (!roleYangDiizinkan.includes(target_role)) {
@@ -433,6 +439,30 @@ export const grantRoleEkstra = async (req, res) => {
     const { id_pengguna, nama_role_ekstra } = req.body;
     if (!id_pengguna || !nama_role_ekstra) {
       return res.status(400).json({ message: 'id_pengguna dan nama_role_ekstra wajib diisi' });
+    }
+
+    const ALLOWED_EXTRA_ROLES = {
+      peserta: [],
+      pengajar: ['staf_upt'],
+      staf_upt: ['pengajar'],
+      super_admin: ['pengajar', 'staf_upt'],
+    };
+
+    const targetUser = await prisma.pengguna.findUnique({
+      where: { id_pengguna: parseInt(id_pengguna) },
+      include: { role: true },
+    });
+    if (!targetUser) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
+
+    const roleUtama = targetUser.role?.nama_role;
+    if (roleUtama === 'peserta') {
+      return res.status(400).json({ message: 'Akun Mahasiswa tidak dapat diberikan switch role' });
+    }
+    if (nama_role_ekstra === 'peserta') {
+      return res.status(400).json({ message: 'Role Mahasiswa tidak dapat dijadikan switch role' });
+    }
+    if (!(ALLOWED_EXTRA_ROLES[roleUtama] || []).includes(nama_role_ekstra)) {
+      return res.status(400).json({ message: 'Kombinasi role utama dan switch role tidak diizinkan' });
     }
 
     const roleEkstra = await prisma.role.findUnique({ where: { nama_role: nama_role_ekstra } });

@@ -128,20 +128,26 @@ export function MeterBar({ value, max = 100, tone = 'series', label }) {
 }
 
 /** Grafik kolom satu seri (mis. pendaftaran per minggu). */
-export function ColumnChart({ data, format = (v) => v, height = 190, label, emphasizeLast = true }) {
+export function ColumnChart({ data, format = (v) => v, formatTick, height = 190, label, emphasizeLast = true }) {
   const [ref, width] = useWidth();
   const [tip, setTip] = useState(null);
-  const left = 34;
   const bottom = 24;
   const top = 18;
-  const plotW = Math.max(0, width - left - 6);
-  const plotH = height - bottom - top;
   // Data hitungan (orang/pertemuan) -> sumbu bilangan bulat genap agar tick tengah tetap bulat
   const maxData = Math.max(...data.map((d) => d.value), 0);
   const max = maxData <= 10 ? Math.max(2, maxData + (maxData % 2)) : niceMax(maxData);
+  const ticks = [0, max / 2, max];
+  const renderTick = (t) => {
+    if (formatTick) return formatTick(t);
+    if (max >= 1000 && format) return String(format(t));
+    return Number.isInteger(t) ? String(t) : t.toFixed(1);
+  };
+  const maxTickLen = Math.max(...ticks.map((t) => renderTick(t).length), 2);
+  const left = Math.max(34, Math.min(84, maxTickLen * 7 + 14));
+  const plotW = Math.max(0, width - left - 6);
+  const plotH = height - bottom - top;
   const band = data.length ? plotW / data.length : 0;
   const barW = Math.min(24, band * 0.6);
-  const ticks = [0, max / 2, max];
   const y = (v) => top + plotH - (v / max) * plotH;
   const iMax = data.reduce((b, d, i) => (d.value > data[b].value ? i : b), 0);
 
@@ -158,7 +164,7 @@ export function ColumnChart({ data, format = (v) => v, height = 190, label, emph
           {ticks.map((t) => (
             <g key={t}>
               <line x1={left} x2={width - 6} y1={y(t)} y2={y(t)} className={t === 0 ? 'viz-axis' : 'viz-grid'} />
-              <text x={left - 6} y={y(t) + 4} className="viz-tick" textAnchor="end">{Number.isInteger(t) ? t : t.toFixed(1)}</text>
+              <text x={left - 6} y={y(t) + 4} className="viz-tick" textAnchor="end">{renderTick(t)}</text>
             </g>
           ))}
           {data.map((d, i) => {

@@ -55,8 +55,8 @@ function layananDari(t) {
   }
   const p = t.pesanan_terjemahan;
   return {
-    nama: `Penerjemahan dokumen #${p.id_pesanan}`,
-    detail: `${p.tarif_penerjemahan?.jenis_dokumen ?? 'Dokumen'} · ${p.tarif_penerjemahan?.bahasa_asal ?? ''} → ${p.tarif_penerjemahan?.bahasa_tujuan ?? ''}${p.jumlah_halaman ? ` · ${p.jumlah_halaman} halaman` : ''}`,
+    nama: p.tarif_penerjemahan?.jenis_dokumen || 'Penerjemahan dokumen',
+    detail: `Penerjemahan · ${p.tarif_penerjemahan?.bahasa_asal ?? ''} → ${p.tarif_penerjemahan?.bahasa_tujuan ?? ''}${p.jumlah_halaman ? ` · ${p.jumlah_halaman} halaman` : ''}`,
     id_pesanan: p.id_pesanan,
     status_pendaftaran: p.status,
   };

@@ -129,38 +129,38 @@ function MahasiswaDashboard() {
   const QUICK_ACTIONS = [
     {
       icon: 'graduation',
-      title: 'Daftar Tes TOEFL',
-      text: 'Pilih sesi ujian, bayar tagihan, dan unduh kartu peserta',
+      title: 'Tes TOEFL',
+      text: 'Daftar sesi & kartu peserta',
       path: '/dashboard/mahasiswa/toefl',
     },
     {
       icon: 'book',
-      title: 'Daftar Kelas Pelatihan',
-      text: 'Ikuti kelas reguler/intensif TOEFL, IELTS, atau Conversation',
+      title: 'Kelas Pelatihan',
+      text: 'Katalog & pendaftaran kelas',
       path: '/dashboard/mahasiswa/pelatihan',
     },
     {
       icon: 'languages',
-      title: 'Ajukan Penerjemahan',
-      text: 'Unggah dokumen akademik & pantau estimasi serta hasilnya',
+      title: 'Ajukan Terjemahan',
+      text: 'Unggah dokumen akademik',
       path: '/dashboard/mahasiswa/terjemahan/ajukan',
     },
     {
       icon: 'qr',
-      title: 'Presensi & Absensi QR',
-      text: 'Pindai QR atau input token untuk presensi pelatihan & TOEFL',
+      title: 'Presensi & Absensi',
+      text: 'Scan QR pelatihan & TOEFL',
       path: '/dashboard/mahasiswa/presensi',
     },
     {
       icon: 'history',
       title: 'Riwayat TOEFL',
-      text: 'Lihat riwayat sesi ujian, kehadiran, dan skor TOEFL Anda',
+      text: 'Rincian skor & kehadiran',
       path: '/dashboard/mahasiswa/toefl/riwayat',
     },
     {
       icon: 'award',
       title: 'Sertifikat TOEFL',
-      text: sertifikat.length ? `${sertifikat.length} sertifikat digital siap diunduh` : 'Lihat dan cetak sertifikat TOEFL resmi',
+      text: sertifikat.length ? `${sertifikat.length} sertifikat siap diunduh` : 'Unduh sertifikat resmi',
       path: '/dashboard/mahasiswa/sertifikat',
     },
   ];
@@ -168,7 +168,7 @@ function MahasiswaDashboard() {
   const cekProfil = cekProfilPeserta(user);
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Portal Peserta / Ringkasan"
         title={`Selamat ${greeting()}, ${firstName(user?.nama_lengkap || 'Peserta')}.`}
@@ -201,21 +201,21 @@ function MahasiswaDashboard() {
       <StatGrid
         items={[
           {
-            label: 'Tes TOEFL',
+            label: 'Tes TOEFL Aktif',
             icon: 'graduation',
-            value: loading ? '...' : `${toeflAktif.length} aktif`,
+            value: loading ? '...' : toeflAktif.length,
             hint: `${toeflNonBatal.length} total sesi · ${sertifikat.length} sertifikat`,
           },
           {
-            label: 'Kelas Pelatihan',
+            label: 'Kelas Pelatihan Aktif',
             icon: 'book',
-            value: loading ? '...' : `${kelasAktif.length} aktif`,
+            value: loading ? '...' : kelasAktif.length,
             hint: `${pelatihanNonBatal.length} kelas diikuti`,
           },
           {
-            label: 'Penerjemahan',
+            label: 'Penerjemahan Diproses',
             icon: 'languages',
-            value: loading ? '...' : `${terjemahanAktif.length} proses`,
+            value: loading ? '...' : terjemahanAktif.length,
             hint: `${terjemahanSelesai.length} pesanan selesai`,
           },
           {
@@ -315,7 +315,7 @@ function MahasiswaDashboard() {
       )}
 
       {/* ---------- Baris 1: 3 Layanan Utama Peserta (sejajar, sama tinggi) ---------- */}
-      <div className="dash-grid cols-3" style={{ alignItems: 'stretch' }}>
+      <div className="dash-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', alignItems: 'stretch' }}>
         {/* 1. Tes TOEFL */}
         <section className="panel">
           <header className="panel-head">
@@ -446,7 +446,7 @@ function MahasiswaDashboard() {
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <strong>
                           <Link to="/dashboard/mahasiswa/terjemahan">
-                            {o.tarif_penerjemahan?.jenis_dokumen || `Pesanan #${o.id_pesanan}`}
+                            {o.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}
                           </Link>
                         </strong>
                         <span className={`badge ${st.badge}`}>{st.label}</span>
@@ -472,7 +472,7 @@ function MahasiswaDashboard() {
       </div>
 
       {/* ---------- Baris 2: Tagihan Lintas Layanan & Pintasan Layanan ---------- */}
-      <div className="dash-grid cols-2" style={{ alignItems: 'stretch' }}>
+      <div className="dash-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'stretch' }}>
         <section className="panel">
           <header className="panel-head">
             <div className="panel-title-wrap">
@@ -525,21 +525,42 @@ function MahasiswaDashboard() {
               </div>
             </div>
           </header>
-          <div className="quick-actions">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
             {QUICK_ACTIONS.map((a) => (
-              <Link key={a.title} to={a.path} className="quick-action" style={{ textDecoration: 'none' }}>
-                <span className="icon-tile"><Icon name={a.icon} /></span>
-                <span style={{ flex: 1 }}>
-                  <strong>{a.title}</strong>
-                  <small>{a.text}</small>
+              <Link
+                key={a.title}
+                to={a.path}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--line)',
+                  background: '#fafcfb',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                  transition: 'border-color 0.15s ease, background 0.15s ease',
+                }}
+              >
+                <span className="icon-tile" style={{ width: 34, height: 34, flexShrink: 0 }}>
+                  <Icon name={a.icon} size={16} />
                 </span>
-                <Icon name="arrowRight" size={16} />
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <strong style={{ display: 'block', fontSize: '0.88rem', color: 'var(--ink)', lineHeight: 1.3 }}>
+                    {a.title}
+                  </strong>
+                  <small style={{ display: 'block', fontSize: '0.76rem', color: 'var(--muted)', lineHeight: 1.35, marginTop: 2 }}>
+                    {a.text}
+                  </small>
+                </span>
+                <Icon name="arrowRight" size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />
               </Link>
             ))}
           </div>
         </section>
       </div>
-    </>
+    </div>
   );
 }
 

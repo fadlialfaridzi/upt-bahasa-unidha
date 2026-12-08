@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import { ChartCard, ColumnChart, MeterBar, MeterList, SegmentedBar } from '../../../components/dashboard/Charts.jsx';
-import { PageHeader, StatGrid } from '../../../components/dashboard/Widgets.jsx';
+import { PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { formatRupiah, formatTanggal } from '../../../config/pelatihan.js';
+import { unduhPdf } from '../../../utils/exportLaporan.js';
 
 const TAHAP_PEMBAYARAN = [
   { key: 'menunggu_pembayaran', label: 'Belum bayar', color: '#8bb8ab', ink: '#0b0b0b' },
@@ -75,54 +76,91 @@ export default function AdminAnalitikPage() {
   }));
   const kehadiranTersedia = kelas.filter((item) => item.kehadiran !== null);
 
+  const statItems = [
+    {
+      label: 'Pendaftaran 8 minggu',
+      value: totalPendaftaran,
+      hint: 'Pelatihan, TOEFL, dan penerjemahan',
+      icon: 'users',
+    },
+    {
+      label: 'Pendapatan 6 bulan',
+      value: formatRupiah(totalPendapatan),
+      hint: 'Pembayaran terverifikasi lintas layanan',
+      icon: 'wallet',
+    },
+    {
+      label: 'Okupansi kelas',
+      value: analitik.okupansi?.persen == null ? '—' : `${analitik.okupansi.persen}%`,
+      hint: `${analitik.okupansi?.terisi ?? 0} dari ${analitik.okupansi?.kuota ?? 0} kursi`,
+      icon: 'book',
+    },
+    {
+      label: 'Kehadiran rata-rata',
+      value: stats.rerata_kehadiran == null ? '—' : `${stats.rerata_kehadiran}%`,
+      hint: `${stats.kelas_aktif ?? 0} kelas aktif`,
+      icon: 'checkCircle',
+    },
+    {
+      label: 'Sesi TOEFL aktif',
+      value: toefl.sesi_aktif ?? 0,
+      hint: `${toefl.peserta_terverifikasi ?? 0} peserta terverifikasi`,
+      icon: 'graduation',
+    },
+    {
+      label: 'Pembayaran menunggu',
+      value: stats.pembayaran_menunggu ?? 0,
+      hint: 'Bukti pembayaran perlu diverifikasi',
+      icon: 'alert',
+    },
+  ];
+
+  const handleDownloadPdf = async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await unduhPdf({
+      filename: `laporan-analitik-upt-bahasa-${today}.pdf`,
+      title: 'Laporan Analitik Lintas Layanan — UPT Bahasa UNIDHA',
+      landscape: true,
+      metaLeft: [
+        ['Pendaftaran 8 Minggu', `${totalPendaftaran} pendaftaran`],
+        ['Pendapatan 6 Bulan', formatRupiah(totalPendapatan)],
+        ['Okupansi Kelas', `${analitik.okupansi?.persen ?? 0}% (${analitik.okupansi?.terisi ?? 0}/${analitik.okupansi?.kuota ?? 0} kursi)`],
+      ],
+      metaRight: [
+        ['Kehadiran Rata-rata', stats.rerata_kehadiran == null ? '—' : `${stats.rerata_kehadiran}% (${stats.kelas_aktif ?? 0} kelas aktif)`],
+        ['Sesi TOEFL Aktif', `${toefl.sesi_aktif ?? 0} sesi (${toefl.peserta_terverifikasi ?? 0} peserta terverifikasi)`],
+        ['Pembayaran Menunggu', `${stats.pembayaran_menunggu ?? 0} bukti bayar`],
+      ],
+      headers: ['Bulan', 'Pendapatan Terverifikasi'],
+      rows: pendapatan.map((item) => [item.label, formatRupiah(item.total)]),
+    });
+  };
+
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Admin UPT / Laporan"
         title="Analitik"
         subtitle="Tren pendaftaran, pendapatan, pembayaran, okupansi kelas, dan kehadiran lintas layanan."
+        action={(
+          <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadPdf}>
+            <Icon name="download" size={15} /> Unduh PDF
+          </button>
+        )}
       />
 
-      <StatGrid
-        items={[
-          {
-            label: 'Pendaftaran 8 minggu',
-            value: totalPendaftaran,
-            hint: 'Pelatihan, TOEFL, dan penerjemahan',
-            icon: 'users',
-          },
-          {
-            label: 'Pendapatan 6 bulan',
-            value: formatRupiah(totalPendapatan),
-            hint: 'Pembayaran terverifikasi lintas layanan',
-            icon: 'wallet',
-          },
-          {
-            label: 'Okupansi kelas',
-            value: analitik.okupansi?.persen == null ? '—' : `${analitik.okupansi.persen}%`,
-            hint: `${analitik.okupansi?.terisi ?? 0} dari ${analitik.okupansi?.kuota ?? 0} kursi`,
-            icon: 'book',
-          },
-          {
-            label: 'Kehadiran rata-rata',
-            value: stats.rerata_kehadiran == null ? '—' : `${stats.rerata_kehadiran}%`,
-            hint: `${stats.kelas_aktif ?? 0} kelas aktif`,
-            icon: 'checkCircle',
-          },
-          {
-            label: 'Sesi TOEFL aktif',
-            value: toefl.sesi_aktif ?? 0,
-            hint: `${toefl.peserta_terverifikasi ?? 0} peserta terverifikasi`,
-            icon: 'graduation',
-          },
-          {
-            label: 'Pembayaran menunggu',
-            value: stats.pembayaran_menunggu ?? 0,
-            hint: 'Bukti pembayaran perlu diverifikasi',
-            icon: 'alert',
-          },
-        ]}
-      />
+      <section className="stat-grid monitoring-plt-stat-grid" aria-label="Ringkasan analitik">
+        {statItems.map((item) => (
+          <div key={item.label} className="stat-card">
+            <div className="stat-top">
+              <span className="icon-tile icon-tile-sm"><Icon name={item.icon} size={17} /></span>
+              <span className="stat-label">{item.label}</span>
+            </div>
+            <p className="stat-value">{item.value}</p>
+            <p className="stat-hint">{item.hint}</p>
+          </div>
+        ))}
+      </section>
 
       <div className="dash-grid cols-2" style={{ alignItems: 'stretch' }}>
         <ChartCard
@@ -260,6 +298,6 @@ export default function AdminAnalitikPage() {
           />
         </ChartCard>
       </div>
-    </>
+    </div>
   );
 }

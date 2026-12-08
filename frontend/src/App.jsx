@@ -24,6 +24,7 @@ import SuperAdminParameterPage from './pages/dashboard/SuperAdminParameterPage.j
 import SuperAdminMonitoringToeflPage from './pages/dashboard/SuperAdminMonitoringToeflPage.jsx';
 import SuperAdminMonitoringTerjemahanPage from './pages/dashboard/SuperAdminMonitoringTerjemahanPage.jsx';
 import SuperAdminMonitoringPelatihanPage from './pages/dashboard/SuperAdminMonitoringPelatihanPage.jsx';
+import SuperAdminLaporanKeuanganPage from './pages/dashboard/SuperAdminLaporanKeuanganPage.jsx';
 import AdminDashboard from './pages/dashboard/AdminDashboard.jsx';
 import AdminAnalitikPage from './pages/dashboard/admin/AdminAnalitikPage.jsx';
 import DosenDashboard from './pages/dashboard/DosenDashboard.jsx';
@@ -98,6 +99,7 @@ function App() {
             <Route path="super-admin/monitoring-toefl" element={<RoleRoute dashboard="superadmin"><SuperAdminMonitoringToeflPage /></RoleRoute>} />
             <Route path="super-admin/monitoring-terjemahan" element={<RoleRoute dashboard="superadmin"><SuperAdminMonitoringTerjemahanPage /></RoleRoute>} />
             <Route path="super-admin/monitoring-pelatihan" element={<RoleRoute dashboard="superadmin"><SuperAdminMonitoringPelatihanPage /></RoleRoute>} />
+            <Route path="super-admin/laporan-keuangan" element={<RoleRoute dashboard="superadmin"><SuperAdminLaporanKeuanganPage /></RoleRoute>} />
             <Route path="super-admin/audit-log" element={<RoleRoute dashboard="superadmin"><SuperAdminAuditLogPage /></RoleRoute>} />
             <Route path="super-admin/parameter" element={<RoleRoute dashboard="superadmin"><SuperAdminParameterPage /></RoleRoute>} />
             <Route path="super-admin/akun" element={<RoleRoute dashboard="superadmin"><InfoAkunStaffPage /></RoleRoute>} />

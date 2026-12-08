@@ -387,9 +387,19 @@ export const getKuesionerRuangKelas = async (req, res, next) => {
     if (req.user.role === 'peserta') {
       const pendaftaran = await prisma.pendaftaran_pelatihan.findFirst({
         where: { id_kelas: idKelas, id_pengguna: req.user.id, status: 'terverifikasi' },
-        select: { id_pendaftaran: true },
+        select: { id_pendaftaran: true, nilai_akhir: true },
       });
       if (!pendaftaran) return res.status(403).json({ message: 'Pendaftaran Anda belum terverifikasi' });
+
+      const periodePeserta = (kelas.status !== 'dibatalkan' && pendaftaran.nilai_akhir === null)
+        ? {
+            status: 'belum_dibuka',
+            bisa_isi: false,
+            keterangan: 'Kuesioner akan dibuka otomatis setelah nilai post-test Anda diinput oleh dosen.',
+            mulai: null,
+            selesai: null,
+          }
+        : periode;
 
       const isianSaya = await prisma.kuesioner_pengajar.findMany({
         where: { id_pendaftaran: pendaftaran.id_pendaftaran },
@@ -410,7 +420,7 @@ export const getKuesionerRuangKelas = async (req, res, next) => {
       return res.json({
         data: {
           mode: 'peserta',
-          periode,
+          periode: periodePeserta,
           pertanyaan: pertanyaan.map((q) => ({
             id_pertanyaan: q.id_pertanyaan,
             urutan: q.urutan,
@@ -487,7 +497,7 @@ export const simpanKuesionerPeserta = async (req, res, next) => {
       }),
       prisma.pendaftaran_pelatihan.findFirst({
         where: { id_kelas: idKelas, id_pengguna: req.user.id, status: 'terverifikasi' },
-        select: { id_pendaftaran: true },
+        select: { id_pendaftaran: true, nilai_akhir: true },
       }),
       prisma.pertemuan_kelas.count({
         where: { id_kelas: idKelas, id_pengajar: idPengajar },
@@ -504,6 +514,11 @@ export const simpanKuesionerPeserta = async (req, res, next) => {
     const periode = statusPeriodeKuesioner(kelas);
     if (!periode.bisa_isi) {
       return res.status(400).json({ message: `Kuesioner tidak dapat diisi (${periode.keterangan})` });
+    }
+    if (pendaftaran.nilai_akhir === null) {
+      return res.status(400).json({
+        message: 'Kuesioner belum dibuka. Kuesioner baru dapat diisi setelah nilai post-test Anda diinput oleh dosen.',
+      });
     }
 
     const komentar = String(req.body?.komentar ?? '').trim();

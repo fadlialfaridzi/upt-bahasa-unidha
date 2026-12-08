@@ -24,6 +24,7 @@ import {
   ajukanRevisiTerjemahan,
   batalkanPesananTerjemahan,
   getPesananTerjemahanSaya,
+  konfirmasiSelesaiTerjemahan,
   unduhHasilPesananSaya,
 } from '../controllers/pesanan-terjemahan.controller.js';
 import {
@@ -44,6 +45,7 @@ router.post('/my-orders/:id/cancel', authenticate, authorizeRole('peserta'), bat
 router.post('/my-orders/:id/pembayaran', authenticate, authorizeRole('peserta'), uploadBukti.single('bukti'), uploadBuktiTerjemahan);
 router.get('/my-orders/:id/hasil', authenticate, authorizeRole('peserta'), unduhHasilPesananSaya);
 router.post('/my-orders/:id/revisi', authenticate, authorizeRole('peserta'), ajukanRevisiTerjemahan);
+router.post('/my-orders/:id/konfirmasi-selesai', authenticate, authorizeRole('peserta'), konfirmasiSelesaiTerjemahan);
 
 // Admin / Staf UPT: manajemen pesanan, tagihan, alokasi penerjemah, & unduh hasil
 router.get('/admin/pesanan', authenticate, authorizeAdmin, getAdminPesananTerjemahan);

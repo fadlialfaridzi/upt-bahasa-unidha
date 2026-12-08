@@ -98,7 +98,7 @@ async function pertemuanMilikDosen(req, res, db = prisma) {
 const pesertaKelas = (db, idKelas) =>
   db.pendaftaran_pelatihan.findMany({
     where: { id_kelas: idKelas, status: 'terverifikasi' },
-    select: { id_pendaftaran: true, pengguna: { select: { nama_lengkap: true, nim: true } } },
+    select: { id_pendaftaran: true, pengguna: { select: { nama_lengkap: true, nim: true, foto_profil: true } } },
     orderBy: { pengguna: { nama_lengkap: 'asc' } },
   });
 
@@ -170,6 +170,7 @@ async function bentukDetail(p, { milikSaya = true } = {}) {
     return {
       id_pendaftaran: d.id_pendaftaran,
       nama_lengkap: d.pengguna.nama_lengkap,
+      foto_profil: d.pengguna.foto_profil ?? null,
       nim: d.pengguna.nim,
       status: c?.status ?? 'alpha',
       waktu: c?.waktu_scan ?? null,

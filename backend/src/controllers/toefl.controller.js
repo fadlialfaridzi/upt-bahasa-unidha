@@ -5,6 +5,7 @@ import { masihDalamBatasPindah } from '../utils/batas-pindah-toefl.js';
 import { tandaiSesiToeflSelesai } from '../services/toefl-session-status.service.js';
 import { getKuotaDefaultToefl, getTarifToefl, kategoriTarifToefl } from '../services/tarif-toefl.service.js';
 import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.service.js';
+import { ketersediaanPengajar } from '../services/jadwal.service.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -350,7 +351,7 @@ const includeCounts = {
   pengawas: { select: { id_pengguna: true, nama_lengkap: true, email: true } },
 };
 
-const validasiPengawasToefl = async (tx, idPengawas) => {
+const validasiPengawasToefl = async (tx, idPengawas, { tanggal = null, jam_mulai = null, jam_selesai = null, abaikanSesiToeflId = null } = {}) => {
   if (!idPengawas) return null;
   const dosen = await tx.pengguna.findFirst({
     where: {
@@ -368,6 +369,21 @@ const validasiPengawasToefl = async (tx, idPengawas) => {
     error.statusCode = 400;
     throw error;
   }
+
+  if (tanggal && jam_mulai && jam_selesai && jam_mulai < jam_selesai) {
+    const daftar = await ketersediaanPengajar(
+      tx,
+      [{ tanggal, jam_mulai, jam_selesai }],
+      { abaikanSesiToeflId },
+    );
+    const info = daftar.find((item) => item.id_pengguna === idPengawas);
+    if (info && !info.tersedia) {
+      const error = new Error(`Jadwal pengawas ${dosen.nama_lengkap} bentrok (${info.alasan?.[0] || 'sudah memiliki agenda pada jam tersebut'})`);
+      error.statusCode = 409;
+      throw error;
+    }
+  }
+
   return dosen;
 };
 
@@ -1490,24 +1506,36 @@ export const getSesiById = async (req, res) => {
   }
 };
 
-export const getDaftarPengawasToefl = async (_req, res) => {
+export const getDaftarPengawasToefl = async (req, res) => {
   try {
-    const dosen = await prisma.pengguna.findMany({
-      where: {
-        status_aktif: true,
-        OR: [
-          { role: { nama_role: 'pengajar' } },
-          { role_ekstra: { nama_role: 'pengajar' } },
-        ],
-      },
-      select: {
-        id_pengguna: true,
-        nama_lengkap: true,
-        email: true,
-      },
-      orderBy: { nama_lengkap: 'asc' },
+    const { tanggal, jam_mulai, jam_selesai, exclude_sesi_id } = req.query;
+    const errors = [];
+    const tgl = tanggal ? parseDate(tanggal, 'Tanggal', errors) : null;
+    const mulai = jam_mulai ? parseTime(jam_mulai, 'Waktu mulai', errors) : null;
+    const selesai = jam_selesai ? parseTime(jam_selesai, 'Waktu selesai', errors) : null;
+    const excludeId = exclude_sesi_id ? parseId(exclude_sesi_id) : null;
+
+    const slots = (errors.length === 0 && tgl && mulai && selesai && mulai < selesai)
+      ? [{ tanggal: tgl, jam_mulai: mulai, jam_selesai: selesai }]
+      : [];
+
+    const daftar = await ketersediaanPengajar(prisma, slots, { abaikanSesiToeflId: excludeId });
+    const sorted = [...daftar].sort((a, b) => {
+      if (a.tersedia !== b.tersedia) return a.tersedia ? -1 : 1;
+      return a.nama_lengkap.localeCompare(b.nama_lengkap, 'id');
     });
-    res.json({ data: dosen });
+
+    res.json({
+      data: sorted.map((d) => ({
+        id_pengguna: d.id_pengguna,
+        nama_lengkap: d.nama_lengkap,
+        email: d.email,
+        tersedia: d.tersedia,
+        jumlah_bentrok: d.jumlah_bentrok,
+        alasan: d.alasan,
+      })),
+      dicek_jadwal: slots.length > 0,
+    });
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat daftar dosen pengawas', error: error.message });
   }
@@ -1527,7 +1555,11 @@ export const createSesi = async (req, res) => {
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
     const sesi = await prisma.$transaction(async (tx) => {
       if (data.id_pengawas) {
-        await validasiPengawasToefl(tx, data.id_pengawas);
+        await validasiPengawasToefl(tx, data.id_pengawas, {
+          tanggal: data.tanggal,
+          jam_mulai: data.jam_mulai,
+          jam_selesai: data.jam_selesai,
+        });
       }
       const created = await tx.sesi_toefl.create({
         data: { ...data, kuota_min: kuotaDefault.kuota_min, kuota_maks: kuotaDefault.kuota_maks },
@@ -1591,8 +1623,14 @@ export const updateSesi = async (req, res) => {
         throw error;
       }
 
-      if (data.id_pengawas) {
-        await validasiPengawasToefl(tx, data.id_pengawas);
+      const effectivePengawas = data.id_pengawas !== undefined ? data.id_pengawas : existing.id_pengawas;
+      if (effectivePengawas && data.status !== 'dibatalkan') {
+        await validasiPengawasToefl(tx, effectivePengawas, {
+          tanggal: effectiveTanggal,
+          jam_mulai: effectiveJamMulai,
+          jam_selesai: effectiveJamSelesai,
+          abaikanSesiToeflId: id,
+        });
       }
 
       const requestedStatus = data.status;

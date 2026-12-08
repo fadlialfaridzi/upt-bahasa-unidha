@@ -302,45 +302,50 @@ function JobOrderTerjemahanPage() {
     && trimmedRejectReason.length <= MAX_ALASAN_TOLAK;
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow={`Penerjemahan / ${roleLabel}`}
         title="Kelola job order penerjemahan"
         subtitle="Pantau penugasan, tenggat, dan progres pekerjaan terjemahan yang dialokasikan kepada Anda."
-        action={<span className="badge badge-muted">{roleLabel}</span>}
       />
 
       <StatGrid items={statistik} />
 
       <section className="panel job-order-list-panel">
-        <header className="panel-head job-order-panel-head">
+        <header className="panel-head job-order-panel-head" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <h2 className="panel-title">Job order saya</h2>
             <p className="panel-sub">{jobs?.length ?? '—'} penugasan yang dialokasikan kepada Anda</p>
           </div>
+          <div className="tabs" role="tablist" aria-label="Filter job order" style={{ margin: 0 }}>
+            <button type="button" role="tab" aria-selected={tab === 'aktif'} className={`tab ${tab === 'aktif' ? 'active' : ''}`} onClick={() => { setTab('aktif'); setStatusFilter('semua'); setPage(1); }}>
+              Aktif <span className="tab-count">{(jobs || []).filter((job) => job.kategori !== 'selesai').length}</span>
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'selesai'} className={`tab ${tab === 'selesai' ? 'active' : ''}`} onClick={() => { setTab('selesai'); setStatusFilter('semua'); setPage(1); }}>
+              Selesai <span className="tab-count">{ringkasan.selesai}</span>
+            </button>
+          </div>
         </header>
 
-        <div className="tabs" role="tablist" aria-label="Filter job order">
-          <button type="button" role="tab" aria-selected={tab === 'aktif'} className={`tab ${tab === 'aktif' ? 'active' : ''}`} onClick={() => { setTab('aktif'); setStatusFilter('semua'); setPage(1); }}>
-            Aktif <span className="tab-count">{(jobs || []).filter((job) => job.kategori !== 'selesai').length}</span>
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'selesai'} className={`tab ${tab === 'selesai' ? 'active' : ''}`} onClick={() => { setTab('selesai'); setStatusFilter('semua'); setPage(1); }}>
-            Selesai <span className="tab-count">{ringkasan.selesai}</span>
-          </button>
-        </div>
-
-        <div className="job-order-toolbar">
-          <label className="input-wrap">
-            <Icon name="search" size={18} className="input-icon" />
+        <div className="presensi-filter-bar" style={{ marginBottom: 16 }}>
+          <label className="input-wrap" style={{ flex: '1 1 260px', minWidth: 220 }}>
+            <Icon name="search" size={16} className="input-icon" />
             <input
+              type="search"
               className="input"
               value={query}
               onChange={(event) => { setQuery(event.target.value); setPage(1); }}
-              placeholder="Cari nomor job order, dokumen, atau pemohon..."
+              placeholder="Cari kode job order, dokumen, atau pemohon..."
               aria-label="Cari job order"
             />
           </label>
-          <select className="input select" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} aria-label="Filter status">
+          <select
+            className="input input-plain select"
+            value={statusFilter}
+            onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
+            aria-label="Filter status"
+            style={{ width: 'auto', minWidth: 165 }}
+          >
             <option value="semua">Semua status</option>
             {tab === 'aktif' ? (
               <>
@@ -350,7 +355,13 @@ function JobOrderTerjemahanPage() {
               </>
             ) : <option value="selesai">Selesai</option>}
           </select>
-          <select className="input select" value={urutan} onChange={(event) => { setUrutan(event.target.value); setPage(1); }} aria-label="Urutkan job order">
+          <select
+            className="input input-plain select"
+            value={urutan}
+            onChange={(event) => { setUrutan(event.target.value); setPage(1); }}
+            aria-label="Urutkan job order"
+            style={{ width: 'auto', minWidth: 185 }}
+          >
             <option value="tenggat">Tenggat terdekat</option>
             <option value="terbaru">Penugasan terbaru</option>
           </select>
@@ -376,16 +387,16 @@ function JobOrderTerjemahanPage() {
               : `Job order akan tampil di sini setelah dialokasikan kepada akun ${roleLabel} ini oleh Staf UPT.`}
           />
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap table-wrap-flush-x">
             <table className="table job-order-table">
               <thead>
                 <tr>
-                  <th>Job order / dokumen</th>
+                  <th>Dokumen &amp; Job Order</th>
                   <th>Pemohon</th>
                   <th>Bahasa</th>
                   <th>Tenggat</th>
                   <th>Status</th>
-                  <th className="actions"><span className="sr-only">Aksi</span></th>
+                  <th className="actions" style={{ textAlign: 'right' }}>Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -394,21 +405,28 @@ function JobOrderTerjemahanPage() {
                   const overdue = job.kategori !== 'selesai' && job.waktu.tingkat === 'terlambat';
                   return (
                     <tr key={job.id_job} className={selectedId === job.id_job ? 'job-order-selected' : ''}>
-                      <td>
-                        <p className="cell-title">{job.kode_job} · {job.jenis_dokumen}</p>
-                        <p className="cell-sub">{job.nama_file}</p>
+                      <td style={{ verticalAlign: 'middle' }}>
+                        <p className="cell-title">{job.jenis_dokumen || 'Dokumen penerjemahan'}</p>
+                        <p className="cell-sub">
+                          {job.kode_job}
+                          {job.jumlah_halaman ? ` · ${job.jumlah_halaman} hal.` : ''}
+                        </p>
                       </td>
-                      <td>
+                      <td style={{ verticalAlign: 'middle' }}>
                         <p className="cell-title">{job.pemohon?.nama_lengkap || 'Pemohon'}</p>
                         <p className="cell-sub">{job.pemohon?.nim || job.pemohon?.email || '—'}</p>
                       </td>
-                      <td className="nowrap">{job.bahasa_asal} → {job.bahasa_tujuan}</td>
-                      <td className={overdue ? 'job-order-overdue' : ''}>
-                        <p>{formatTanggal(job.waktu.tenggat)}</p>
+                      <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                        {job.bahasa_asal} → {job.bahasa_tujuan}
+                      </td>
+                      <td className={overdue ? 'job-order-overdue' : ''} style={{ verticalAlign: 'middle' }}>
+                        <p style={{ marginBottom: 4 }}>{formatTanggal(job.waktu.tenggat)}</p>
                         <CountdownTenggat waktu={job.waktu} />
                       </td>
-                      <td><span className={`badge ${status.badge}`}>{status.label}</span></td>
-                      <td className="actions">
+                      <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                        <span className={`badge ${status.badge}`}>{status.label}</span>
+                      </td>
+                      <td className="actions nowrap" style={{ verticalAlign: 'middle', textAlign: 'right' }}>
                         <button type="button" className={`btn btn-sm ${selectedId === job.id_job ? 'btn-primary' : 'btn-outline'}`} onClick={() => setSelectedId(job.id_job)}>
                           Detail
                         </button>
@@ -421,7 +439,7 @@ function JobOrderTerjemahanPage() {
           </div>
         )}
         {!loading && !gagal && visibleJobs.length > 0 && (
-          <div style={{ margin: '22px -22px -22px' }}>
+          <div style={{ margin: '0 -22px -22px' }}>
             <Pagination
               total={visibleJobs.length}
               page={safePage}
@@ -436,7 +454,7 @@ function JobOrderTerjemahanPage() {
       {selectedJob && (
         <Modal
           title="Detail job order"
-          subtitle={`${selectedJob.kode_job} · ${selectedJob.nama_file}`}
+          subtitle={`${selectedJob.jenis_dokumen || 'Dokumen penerjemahan'} · ${selectedJob.kode_job}`}
           onClose={() => setSelectedId(null)}
           size="xl"
         >
@@ -445,8 +463,8 @@ function JobOrderTerjemahanPage() {
               <header className="panel-head job-order-panel-head">
                 <div>
                   <p className="eyebrow">Workspace job order</p>
-                  <h2 className="panel-title">{selectedJob.kode_job}</h2>
-                  <p className="panel-sub">{selectedJob.nama_file}</p>
+                  <h2 className="panel-title">{selectedJob.jenis_dokumen || selectedJob.kode_job}</h2>
+                  <p className="panel-sub">{selectedJob.kode_job}{selectedJob.jumlah_halaman ? ` · ${selectedJob.jumlah_halaman} halaman` : ''}</p>
                 </div>
                 <span className={`badge ${STATUS[selectedJob.kategori].badge}`}>{STATUS[selectedJob.kategori].label}</span>
               </header>
@@ -568,15 +586,14 @@ function JobOrderTerjemahanPage() {
                   <Icon name="x" size={15} /> Tolak tugas
                 </button>
               )}
-              {(selectedJob.status_job === 'dikerjakan' && selectedJob.status_pesanan === 'dikerjakan')
-              || (selectedJob.status_job === 'selesai' && selectedJob.status_pesanan === 'revisi') ? (
+              {selectedJob.catatan_revisi && (
+                <div className="job-order-revision" role="note" style={{ marginTop: 12 }}>
+                  <strong>Permintaan revisi peserta</strong>
+                  <p>{selectedJob.catatan_revisi}</p>
+                </div>
+              )}
+              {selectedJob.status_job === 'dikerjakan' && selectedJob.status_pesanan === 'dikerjakan' ? (
                 <form className="job-order-upload" onSubmit={unggahHasil}>
-                  {selectedJob.catatan_revisi && (
-                    <div className="job-order-revision" role="note">
-                      <strong>Permintaan revisi peserta</strong>
-                      <p>{selectedJob.catatan_revisi}</p>
-                    </div>
-                  )}
                   <div>
                     <h3>{selectedJob.versi_hasil > 0 ? 'Unggah ulang hasil revisi' : 'Unggah hasil terjemahan'}</h3>
                     <p>
@@ -614,7 +631,11 @@ function JobOrderTerjemahanPage() {
               ) : (
                 <div className="job-order-workflow-note">
                   <Icon name="alert" size={16} />
-                  <span>Unggah hasil tersedia setelah Anda memulai pengerjaan. Pengiriman hasil menandai job order sebagai selesai.</span>
+                  <span>
+                    {selectedJob.status_job === 'selesai' && selectedJob.status_pesanan === 'revisi'
+                      ? 'Unggah hasil revisi tersedia setelah Anda menekan tombol Mulai revisi.'
+                      : 'Unggah hasil tersedia setelah Anda memulai pengerjaan. Pengiriman hasil menandai job order sebagai selesai.'}
+                  </span>
                 </div>
               )}
             </aside>
@@ -655,7 +676,7 @@ function JobOrderTerjemahanPage() {
             <div className="field field-full">
               <div className="notice" style={{ display: 'block', marginBottom: 0 }}>
                 <p style={{ margin: 0 }}>
-                  Pesanan <strong>#{selectedJob.id_pesanan}</strong> akan dikembalikan ke Staf UPT agar dapat dialokasikan ulang ke dosen lain.
+                  Penugasan <strong>{selectedJob.jenis_dokumen || 'penerjemahan'}</strong> akan dikembalikan ke Staf UPT agar dapat dialokasikan ulang ke dosen lain.
                 </p>
               </div>
             </div>
@@ -685,7 +706,7 @@ function JobOrderTerjemahanPage() {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 

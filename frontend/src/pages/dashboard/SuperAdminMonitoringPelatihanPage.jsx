@@ -5,6 +5,8 @@ import { JENIS_PELATIHAN, STATUS_KELAS, TIPE_KELAS, toOptions } from '../../conf
 import { EmptyState, PageHeader } from '../../components/dashboard/Widgets.jsx';
 import { ChartCard, ColumnChart, MeterBar, SegmentedBar } from '../../components/dashboard/Charts.jsx';
 import Icon from '../../components/ui/Icon.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
+import { unduhPdf } from '../../utils/exportLaporan.js';
 
 const STATUS_KELAS_LIST = [
   { key: 'dibuka', label: STATUS_KELAS.dibuka.label, badge: STATUS_KELAS.dibuka.badge, color: '#008570', ink: '#ffffff' },
@@ -149,8 +151,7 @@ function SuperAdminMonitoringPelatihanPage() {
   const isSuperAdmin = user?.role === 'super_admin';
 
   // Filter states
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [tableSearch, setTableSearch] = useState('');
   const [tanggalMulai, setTanggalMulai] = useState('');
   const [tanggalSelesai, setTanggalSelesai] = useState('');
   const [jenisFilter, setJenisFilter] = useState('');
@@ -166,14 +167,7 @@ function SuperAdminMonitoringPelatihanPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
-
-  // Debounce pencarian nama kelas / pengajar (~300ms)
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
 
   // Validasi rentang tanggal sebelum request
   const dateRangeError = useMemo(() => {
@@ -184,8 +178,7 @@ function SuperAdminMonitoringPelatihanPage() {
   }, [tanggalMulai, tanggalSelesai]);
 
   const hasActiveFilter = Boolean(
-    searchInput.trim()
-    || tanggalMulai
+    tanggalMulai
     || tanggalSelesai
     || jenisFilter
     || statusFilter
@@ -216,7 +209,6 @@ function SuperAdminMonitoringPelatihanPage() {
         if (statusFilter) params.status = statusFilter;
         if (tipeFilter) params.tipe_kelas = tipeFilter;
         if (pengajarFilter) params.id_pengajar = pengajarFilter;
-        if (debouncedSearch) params.q = debouncedSearch;
 
         const res = await api.get('/pelatihan/monitoring', {
           params,
@@ -269,13 +261,10 @@ function SuperAdminMonitoringPelatihanPage() {
     statusFilter,
     tipeFilter,
     pengajarFilter,
-    debouncedSearch,
     reloadKey,
   ]);
 
   const handleResetFilter = () => {
-    setSearchInput('');
-    setDebouncedSearch('');
     setTanggalMulai('');
     setTanggalSelesai('');
     setJenisFilter('');
@@ -298,16 +287,6 @@ function SuperAdminMonitoringPelatihanPage() {
   // Daftar chip filter aktif agar pengguna tahu filter apa saja yang sedang diterapkan
   const activeFilterChips = useMemo(() => {
     const chips = [];
-    if (debouncedSearch) {
-      chips.push({
-        key: 'q',
-        label: `Cari: "${debouncedSearch}"`,
-        onRemove: () => {
-          setSearchInput('');
-          setDebouncedSearch('');
-        },
-      });
-    }
     if (tanggalMulai) {
       chips.push({
         key: 'tanggal_mulai',
@@ -353,7 +332,6 @@ function SuperAdminMonitoringPelatihanPage() {
     }
     return chips;
   }, [
-    debouncedSearch,
     tanggalMulai,
     tanggalSelesai,
     jenisFilter,
@@ -462,16 +440,78 @@ function SuperAdminMonitoringPelatihanPage() {
     peringatan?.ews?.aktif || peringatan?.jadwal?.aktif || peringatan?.angsuran?.aktif,
   );
 
+  // Filter pencarian instan khusus tabel (tanpa reload KPI & grafik)
+  const filteredKelasList = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) return kelasList;
+    return kelasList.filter((row) => [
+      row.nama_kelas,
+      JENIS_PELATIHAN[row.jenis_pelatihan] || row.jenis_pelatihan,
+      TIPE_KELAS[row.tipe_kelas] || row.tipe_kelas,
+      ...(Array.isArray(row.pengajar) ? row.pengajar : []),
+    ].some((val) => String(val || '').toLowerCase().includes(q)));
+  }, [kelasList, tableSearch]);
+
   // Pagination tabel kelas monitoring
-  const totalPages = Math.max(1, Math.ceil(kelasList.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredKelasList.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedKelas = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return kelasList.slice(start, start + PAGE_SIZE);
-  }, [kelasList, safePage]);
+    const start = (safePage - 1) * pageSize;
+    return filteredKelasList.slice(start, start + pageSize);
+  }, [filteredKelasList, safePage, pageSize]);
 
-  const startItemIndex = kelasList.length > 0 ? (safePage - 1) * PAGE_SIZE + 1 : 0;
-  const endItemIndex = Math.min(safePage * PAGE_SIZE, kelasList.length);
+  const handleDownloadPdf = async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const periodeLabel = tanggalMulai || tanggalSelesai
+      ? `${tanggalMulai ? formatTanggalLengkap(tanggalMulai) : 'Awal'} s.d. ${tanggalSelesai ? formatTanggalLengkap(tanggalSelesai) : 'Sekarang'}`
+      : 'Semua periode';
+
+    await unduhPdf({
+      filename: `laporan-monitoring-pelatihan-${today}.pdf`,
+      title: 'Laporan Monitoring Pelatihan — UPT Bahasa UNIDHA',
+      landscape: true,
+      metaLeft: [
+        ['Periode', periodeLabel],
+        ['Kelas / Pendaftar', `${ringkasan.total_kelas} kelas · ${ringkasan.total_pendaftar} pendaftar (${ringkasan.total_terverifikasi} terverifikasi)`],
+        ['Okupansi', `${ringkasan.total_terisi}/${ringkasan.total_kapasitas} kursi (${formatPersen(ringkasan.okupansi_persen)})`],
+      ],
+      metaRight: [
+        ['Kehadiran / EWS', `${ringkasan.rerata_kehadiran !== null ? formatPersen(ringkasan.rerata_kehadiran) : '—'} · ${ringkasan.peserta_berisiko_ews} berisiko (ambang ${ringkasan.ambang_ews}%)`],
+        ['Nilai / Kuesioner', `${formatPersen(ringkasan.persen_dinilai)} dinilai · Kuesioner ${ringkasan.rerata_kuesioner !== null ? `${formatAngka(ringkasan.rerata_kuesioner, 2)}/5` : '—'}`],
+        ['Diunduh', `${formatTanggalLengkap(today)}${lastUpdated ? ` · ${formatWaktuPembaruan(lastUpdated)} WIB` : ''}`],
+      ],
+      headers: ['No', 'Nama Kelas', 'Jenis / Tipe', 'Pengajar', 'Status', 'Jadwal', 'Peserta / Bayar', 'Kehadiran / EWS', 'Nilai / Kuesioner'],
+      columnStyles: {
+        0: { cellWidth: 9, halign: 'center' },
+        4: { cellWidth: 22 },
+        5: { cellWidth: 24 },
+      },
+      rows: filteredKelasList.map((row, idx) => {
+        const statusMeta = STATUS_KELAS[row.status] || { label: row.status };
+        const bayar = row.pembayaran || {};
+        const evalInfo = row.evaluasi || {};
+        const kuesInfo = row.kuesioner || {};
+        const ewsText = row.status === 'dibatalkan'
+          ? '—'
+          : row.peserta_berisiko_ews > 0
+            ? `${row.peserta_berisiko_ews} EWS`
+            : row.sesi_presensi_valid > 0 && row.peserta_terverifikasi > 0
+              ? 'Aman'
+              : 'Belum data';
+        return [
+          idx + 1,
+          `${row.nama_kelas}\nMulai ${formatTanggalLengkap(row.tanggal_mulai)}`,
+          `${JENIS_PELATIHAN[row.jenis_pelatihan] || row.jenis_pelatihan}\n${TIPE_KELAS[row.tipe_kelas] || row.tipe_kelas}`,
+          row.belum_dijadwalkan || !row.pengajar?.length ? 'Belum dijadwalkan' : row.pengajar.join(', '),
+          statusMeta.label,
+          `${row.pertemuan_terjadwal}/${row.jumlah_pertemuan_target} sesi\n${row.pertemuan_terlaksana} terlaksana`,
+          `${row.total_pendaftar}/${row.kuota_maks} (${formatPersen(row.okupansi_persen)})\nLunas ${bayar.lunas ?? 0} · Cicil ${bayar.sebagian ?? 0}`,
+          `${row.rerata_kehadiran !== null ? formatPersen(row.rerata_kehadiran) : '—'}\n${ewsText}`,
+          `${evalInfo.sudah_dinilai ?? 0}/${evalInfo.total_peserta ?? 0} dinilai\nKuesioner ${kuesInfo.rerata_skor != null ? `${formatAngka(kuesInfo.rerata_skor, 2)}/5` : '—'}`,
+        ];
+      }),
+    });
+  };
 
   // Defense-in-depth authorization check
   if (!isSuperAdmin) {
@@ -487,54 +527,34 @@ function SuperAdminMonitoringPelatihanPage() {
   const deltaStr = formatDeltaNilai(ringkasan.rerata_selisih_nilai);
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
-        eyebrow="Dashboard / Super Admin / Monitoring Pelatihan"
+        eyebrow="Dashboard / Kepala UPT Bahasa / Monitoring Pelatihan"
         title="Monitoring Pelatihan"
         subtitle="Pantau status kelas, pendaftaran, pembayaran, kapasitas, kehadiran, EWS, jadwal, evaluasi, dan kuesioner secara terpusat."
-        action={
-          <div className="monitoring-header-actions">
-            {lastUpdated && !loading && (
-              <span className="monitoring-plt-updated" title="Waktu terakhir data berhasil dimuat">
-                <Icon name="clock" size={13} />
-                Diperbarui {formatWaktuPembaruan(lastUpdated)}
-              </span>
-            )}
-            <span className="badge badge-muted" title="Halaman pemantauan hanya-baca tanpa aksi perubahan data">
-              <Icon name="eye" size={13} />
-              Read-only
-            </span>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={handleReload}
-              disabled={loading || Boolean(dateRangeError)}
-            >
-              <Icon name="refresh" size={16} />
-              {loading ? 'Memuat...' : 'Muat ulang'}
-            </button>
-          </div>
-        }
+        action={(
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={handleDownloadPdf}
+            disabled={loading || Boolean(dateRangeError) || filteredKelasList.length === 0}
+            title="Unduh laporan monitoring pelatihan dalam format PDF"
+          >
+            <Icon name="download" size={15} /> Unduh PDF
+          </button>
+        )}
       />
 
       {/* Filter Global — memengaruhi KPI, peringatan, seluruh grafik, dan tabel monitoring */}
       <section className="panel monitoring-filter-panel" aria-label="Filter monitoring pelatihan">
-        <div className="monitoring-plt-filter-grid">
-          <div className="monitoring-filter-field monitoring-plt-search">
-            <label htmlFor="mon-plt-q" className="field-label">Pencarian kelas / pengajar</label>
-            <div className="input-wrap">
-              <Icon name="search" size={18} className="input-icon" />
-              <input
-                id="mon-plt-q"
-                type="text"
-                className="input"
-                placeholder="Cari nama kelas atau nama pengajar..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-              />
-            </div>
-          </div>
-
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+            gap: 12,
+            alignItems: 'end',
+          }}
+        >
           <div className="monitoring-filter-field">
             <label htmlFor="mon-plt-mulai" className="field-label">Tanggal mulai kelas</label>
             <input
@@ -822,7 +842,7 @@ function SuperAdminMonitoringPelatihanPage() {
           </section>
 
           {/* Baris Visualisasi 1: Tren Pendaftaran & Distribusi Status Kelas */}
-          <div className="dash-grid cols-2-1">
+          <div className="dash-grid cols-2-1" style={{ alignItems: 'stretch' }}>
             <ChartCard
               title="Tren Pendaftaran Pelatihan"
               subtitle="Jumlah pendaftar aktif per tanggal pendaftaran (WIB) pada kelas non-dibatalkan · arahkan kursor untuk rincian"
@@ -911,7 +931,7 @@ function SuperAdminMonitoringPelatihanPage() {
           </div>
 
           {/* Baris Visualisasi 2: Distribusi Status Pembayaran & Perbandingan Jenis Pelatihan */}
-          <div className="dash-grid cols-2">
+          <div className="dash-grid cols-2" style={{ alignItems: 'stretch' }}>
             <ChartCard
               title="Distribusi Status Pembayaran"
               subtitle="Rekap tagihan pendaftaran aktif (kelas non-dibatalkan) · klik Tabel untuk rincian 7 status tagihan"
@@ -1047,267 +1067,254 @@ function SuperAdminMonitoringPelatihanPage() {
 
           {/* Tabel Monitoring Detail Kelas (Read-Only, Tanpa PII & Tanpa Tombol Aksi Write) */}
           <section className="panel">
-            <header className="panel-head">
+            <header className="panel-head" style={{ gap: 12, flexWrap: 'wrap' }}>
               <div className="panel-title-wrap">
                 <span className="icon-tile"><Icon name="book" /></span>
                 <div>
                   <h2 className="panel-title">Daftar Kelas Pelatihan</h2>
                   <p className="panel-sub">
-                    Ringkasan operasional kelas, jadwal, peserta, pembayaran, kehadiran, EWS, evaluasi, dan kuesioner (read-only).
+                    Ringkasan operasional kelas, jadwal, peserta, pembayaran, kehadiran, EWS, evaluasi, dan kuesioner.
                   </p>
                 </div>
               </div>
-              <span className="badge badge-muted">{kelasList.length} kelas</span>
+              <span className="badge badge-muted">{filteredKelasList.length} kelas</span>
             </header>
 
-            <div className="panel-body">
-              {kelasList.length === 0 ? (
-                <div className="monitoring-empty-wrap">
-                  <EmptyState
-                    icon="book"
-                    title={hasActiveFilter ? 'Tidak ada kelas yang cocok dengan filter' : 'Belum ada kelas pelatihan'}
-                    text={
-                      hasActiveFilter
-                        ? 'Coba ubah kata kunci pencarian, rentang tanggal, jenis, status, tipe kelas, atau pengajar.'
-                        : 'Data kelas pelatihan yang terdaftar di sistem akan ditampilkan di sini.'
-                    }
+            {kelasList.length > 0 && (
+              <div className="presensi-filter-bar" style={{ marginBottom: 16 }}>
+                <div className="input-wrap" style={{ flex: '1 1 260px', maxWidth: 420 }}>
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari nama kelas, jenis, atau pengajar di tabel..."
+                    value={tableSearch}
+                    onChange={(e) => {
+                      setTableSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Cari kelas di tabel monitoring pelatihan"
                   />
-                  {hasActiveFilter && (
-                    <button type="button" className="btn btn-soft btn-sm" onClick={handleResetFilter}>
-                      <Icon name="x" size={15} />
-                      Reset filter
-                    </button>
-                  )}
                 </div>
-              ) : (
-                <>
-                  <div className="table-wrap">
-                    <table className="table monitoring-plt-table">
-                      <thead>
-                        <tr>
-                          <th>Kelas</th>
-                          <th>Jenis</th>
-                          <th>Pengajar</th>
-                          <th>Jadwal &amp; Progres</th>
-                          <th>Status</th>
-                          <th>Peserta &amp; Okupansi</th>
-                          <th>Pembayaran</th>
-                          <th>Kehadiran</th>
-                          <th>EWS</th>
-                          <th>Evaluasi &amp; Kuesioner</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {paginatedKelas.map((row) => {
-                          const statusMeta = STATUS_KELAS[row.status] || { label: row.status, badge: 'badge-muted' };
-                          const isKelasAktif = row.status === 'dibuka' || row.status === 'berjalan';
-                          const jadwalKurang = isKelasAktif && !row.jadwal_lengkap;
-                          const kehadiranRendah = row.rerata_kehadiran !== null
-                            && row.rerata_kehadiran < ringkasan.ambang_ews;
-                          const bayar = row.pembayaran || {};
-                          const evalInfo = row.evaluasi || {};
-                          const kuesInfo = row.kuesioner || {};
+                {tableSearch.trim() && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => {
+                      setTableSearch('');
+                      setCurrentPage(1);
+                    }}
+                  >
+                    Reset pencarian
+                  </button>
+                )}
+              </div>
+            )}
 
-                          return (
-                            <tr key={row.id_kelas}>
-                              {/* 1. Informasi kelas */}
-                              <td className="monitoring-plt-cell-kelas">
-                                <p className="cell-title">{row.nama_kelas}</p>
-                                <div className="monitoring-plt-inline-meta">
-                                  <span className="badge badge-muted">
-                                    {TIPE_KELAS[row.tipe_kelas] || row.tipe_kelas}
-                                  </span>
-                                  <span className="cell-sub">{row.jumlah_materi ?? 0} materi</span>
-                                </div>
-                                <p className="cell-sub">Mulai: {formatTanggalLengkap(row.tanggal_mulai)}</p>
-                              </td>
+            {filteredKelasList.length === 0 ? (
+              <div className="monitoring-empty-wrap">
+                <EmptyState
+                  icon={tableSearch.trim() || hasActiveFilter ? 'search' : 'book'}
+                  title={tableSearch.trim()
+                    ? 'Kelas tidak ditemukan'
+                    : hasActiveFilter
+                      ? 'Tidak ada kelas yang cocok dengan filter'
+                      : 'Belum ada kelas pelatihan'}
+                  text={tableSearch.trim()
+                    ? 'Coba ubah kata kunci pencarian di tabel.'
+                    : hasActiveFilter
+                      ? 'Coba ubah rentang tanggal, jenis, status, tipe kelas, atau pengajar.'
+                      : 'Data kelas pelatihan yang terdaftar di sistem akan ditampilkan di sini.'}
+                />
+                {(tableSearch.trim() || hasActiveFilter) && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => {
+                      setTableSearch('');
+                      if (hasActiveFilter) handleResetFilter();
+                    }}
+                  >
+                    <Icon name="x" size={15} />
+                    Reset filter
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="table-wrap table-wrap-flush-x">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '24%' }}>Kelas &amp; Pengajar</th>
+                        <th style={{ width: '19%' }}>Status &amp; Jadwal</th>
+                        <th style={{ width: '20%' }}>Peserta &amp; Pembayaran</th>
+                        <th style={{ width: '18%' }}>Kehadiran &amp; EWS</th>
+                        <th style={{ width: '19%' }}>Evaluasi &amp; Kuesioner</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedKelas.map((row) => {
+                        const statusMeta = STATUS_KELAS[row.status] || { label: row.status, badge: 'badge-muted' };
+                        const isKelasAktif = row.status === 'dibuka' || row.status === 'berjalan';
+                        const jadwalKurang = isKelasAktif && !row.jadwal_lengkap;
+                        const kehadiranRendah = row.rerata_kehadiran !== null
+                          && row.rerata_kehadiran < ringkasan.ambang_ews;
+                        const bayar = row.pembayaran || {};
+                        const evalInfo = row.evaluasi || {};
+                        const kuesInfo = row.kuesioner || {};
 
-                              {/* 2. Jenis pelatihan */}
-                              <td className="nowrap">
-                                {JENIS_PELATIHAN[row.jenis_pelatihan] || row.jenis_pelatihan}
-                              </td>
+                        return (
+                          <tr key={row.id_kelas}>
+                            {/* 1. Kelas, Jenis, Tipe & Pengajar */}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p className="cell-title">{row.nama_kelas}</p>
+                              <div className="monitoring-plt-inline-meta">
+                                <span className="badge badge-muted">
+                                  {JENIS_PELATIHAN[row.jenis_pelatihan] || row.jenis_pelatihan}
+                                </span>
+                                <span className="badge badge-muted">
+                                  {TIPE_KELAS[row.tipe_kelas] || row.tipe_kelas}
+                                </span>
+                              </div>
+                              <p className="cell-sub">
+                                Mulai {formatTanggalLengkap(row.tanggal_mulai)} · {row.jumlah_materi ?? 0} materi
+                              </p>
+                              <p className="cell-sub" style={{ marginTop: 2 }}>
+                                {row.belum_dijadwalkan || !row.pengajar?.length
+                                  ? 'Pengajar: Belum dijadwalkan'
+                                  : `Pengajar: ${row.pengajar.join(', ')}`}
+                              </p>
+                            </td>
 
-                              {/* 3. Pengajar */}
-                              <td className="monitoring-plt-cell-pengajar">
-                                {row.belum_dijadwalkan || !row.pengajar?.length ? (
-                                  <span className="badge badge-muted">Belum dijadwalkan</span>
-                                ) : (
-                                  <p>{row.pengajar.join(', ')}</p>
-                                )}
-                              </td>
-
-                              {/* 4. Jadwal & Progres */}
-                              <td className="monitoring-plt-cell-meter">
-                                <div className="monitoring-okupansi-top">
-                                  <strong>
-                                    {row.pertemuan_terjadwal}/{row.jumlah_pertemuan_target} sesi
-                                  </strong>
-                                  {jadwalKurang ? (
-                                    <span className="badge badge-warning">Belum lengkap</span>
-                                  ) : row.jadwal_lengkap ? (
-                                    <span className="badge badge-success">Lengkap</span>
-                                  ) : null}
-                                </div>
-                                <MeterBar
-                                  value={row.progres_plotting_persen ?? 0}
-                                  max={100}
-                                  tone={jadwalKurang ? 'accent' : 'series'}
-                                  label={`Progres plotting jadwal ${row.nama_kelas}`}
-                                />
-                                <p className="cell-sub">
-                                  {row.pertemuan_terlaksana} terlaksana ({formatPersen(row.progres_plotting_persen)})
-                                </p>
-                              </td>
-
-                              {/* 5. Status kelas */}
-                              <td className="nowrap">
+                            {/* 2. Status & Jadwal */}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                                 <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
-                              </td>
+                                {jadwalKurang && <span className="badge badge-warning">Jadwal kurang</span>}
+                              </div>
+                              <div className="monitoring-okupansi-top">
+                                <strong>{row.pertemuan_terjadwal}/{row.jumlah_pertemuan_target} sesi</strong>
+                                <span className="cell-sub">{formatPersen(row.progres_plotting_persen)}</span>
+                              </div>
+                              <MeterBar
+                                value={row.progres_plotting_persen ?? 0}
+                                max={100}
+                                tone={jadwalKurang ? 'accent' : 'series'}
+                                label={`Progres plotting jadwal ${row.nama_kelas}`}
+                              />
+                              <p className="cell-sub" style={{ marginTop: 3 }}>
+                                {row.pertemuan_terlaksana} terlaksana
+                              </p>
+                            </td>
 
-                              {/* 6. Peserta & Okupansi */}
-                              <td className="monitoring-plt-cell-meter">
-                                <div className="monitoring-okupansi-top">
-                                  <strong>{row.total_pendaftar}/{row.kuota_maks}</strong>
-                                  <span className="cell-sub">{formatPersen(row.okupansi_persen)}</span>
-                                </div>
-                                <MeterBar
-                                  value={row.okupansi_persen ?? 0}
-                                  max={100}
-                                  tone="series"
-                                  label={`Okupansi ${row.nama_kelas}`}
-                                />
-                                <p className="cell-sub">
-                                  {row.peserta_terverifikasi} verif · {row.peserta_menunggu_pembayaran} tunggu
-                                </p>
-                              </td>
+                            {/* 3. Peserta & Pembayaran */}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <div className="monitoring-okupansi-top">
+                                <strong>{row.total_pendaftar}/{row.kuota_maks} peserta</strong>
+                                <span className="cell-sub">{formatPersen(row.okupansi_persen)}</span>
+                              </div>
+                              <MeterBar
+                                value={row.okupansi_persen ?? 0}
+                                max={100}
+                                tone="series"
+                                label={`Okupansi ${row.nama_kelas}`}
+                              />
+                              <p className="cell-sub" style={{ marginTop: 4 }}>
+                                Lunas <strong>{bayar.lunas ?? 0}</strong> · Cicil <strong>{bayar.sebagian ?? 0}</strong> · Tunggu {bayar.menunggu ?? 0}
+                              </p>
+                              {(bayar.menunggu_persetujuan_angsuran ?? 0) > 0 && (
+                                <span className="badge badge-warning monitoring-plt-subbadge">
+                                  {bayar.menunggu_persetujuan_angsuran} cicilan pending
+                                </span>
+                              )}
+                            </td>
 
-                              {/* 7. Pembayaran */}
-                              <td className="monitoring-plt-cell-bayar">
-                                <p className="nowrap">
-                                  Lunas: <strong>{bayar.lunas ?? 0}</strong> · Cicil: <strong>{bayar.sebagian ?? 0}</strong>
-                                </p>
-                                <p className="cell-sub nowrap">
-                                  Menunggu: {bayar.menunggu ?? 0}
-                                  {(bayar.kedaluwarsa_atau_batal ?? 0) > 0
-                                    ? ` · Batal/Exp: ${bayar.kedaluwarsa_atau_batal}`
-                                    : ''}
-                                </p>
-                                {(bayar.menunggu_persetujuan_angsuran ?? 0) > 0 && (
-                                  <span className="badge badge-warning monitoring-plt-subbadge">
-                                    {bayar.menunggu_persetujuan_angsuran} cicilan pending
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* 8. Kehadiran */}
-                              <td className="monitoring-plt-cell-meter">
-                                <div className="monitoring-okupansi-top">
-                                  <strong className={kehadiranRendah ? 'text-warning' : ''}>
-                                    {row.rerata_kehadiran !== null ? formatPersen(row.rerata_kehadiran) : '—'}
-                                  </strong>
-                                </div>
-                                {row.rerata_kehadiran !== null && (
-                                  <MeterBar
-                                    value={row.rerata_kehadiran}
-                                    max={100}
-                                    tone={kehadiranRendah ? 'accent' : 'series'}
-                                    label={`Kehadiran ${row.nama_kelas}`}
-                                  />
-                                )}
-                                <p className="cell-sub">
-                                  {row.sesi_presensi_valid > 0
-                                    ? `${row.sesi_presensi_valid} sesi presensi`
-                                    : 'Belum ada sesi'}
-                                </p>
-                              </td>
-
-                              {/* 9. EWS */}
-                              <td className="nowrap">
+                            {/* 4. Kehadiran & EWS */}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <div className="monitoring-okupansi-top">
+                                <strong className={kehadiranRendah ? 'text-warning' : ''}>
+                                  {row.rerata_kehadiran !== null ? formatPersen(row.rerata_kehadiran) : '—'}
+                                </strong>
                                 {row.status === 'dibatalkan' ? (
                                   <span className="badge badge-muted">—</span>
                                 ) : row.peserta_berisiko_ews > 0 ? (
                                   <span className="badge badge-danger">
-                                    <Icon name="alert" size={12} />
-                                    {row.peserta_berisiko_ews} berisiko
+                                    <Icon name="alert" size={11} /> {row.peserta_berisiko_ews} EWS
                                   </span>
                                 ) : row.sesi_presensi_valid > 0 && row.peserta_terverifikasi > 0 ? (
                                   <span className="badge badge-success">Aman</span>
                                 ) : (
-                                  <span className="badge badge-muted">Belum ada data</span>
+                                  <span className="badge badge-muted">Belum data</span>
                                 )}
-                              </td>
-
-                              {/* 10. Evaluasi & Kuesioner */}
-                              <td className="monitoring-plt-cell-eval">
-                                <div className="monitoring-okupansi-top">
-                                  <span className="cell-sub">Nilai:</span>
-                                  <strong>
-                                    {evalInfo.sudah_dinilai ?? 0}/{evalInfo.total_peserta ?? 0} ({formatPersen(evalInfo.persen_dinilai)})
-                                  </strong>
-                                </div>
+                              </div>
+                              {row.rerata_kehadiran !== null && (
                                 <MeterBar
-                                  value={evalInfo.persen_dinilai ?? 0}
+                                  value={row.rerata_kehadiran}
                                   max={100}
-                                  tone="series"
-                                  label={`Progres penilaian ${row.nama_kelas}`}
+                                  tone={kehadiranRendah ? 'accent' : 'series'}
+                                  label={`Kehadiran ${row.nama_kelas}`}
                                 />
-                                <p className="cell-sub">
-                                  Pre {formatAngka(evalInfo.rerata_pretest)} → Akhir {formatAngka(evalInfo.rerata_akhir)}
-                                </p>
-                                <p className="cell-sub">
-                                  Kuesioner:{' '}
-                                  <strong>
-                                    {kuesInfo.rerata_skor !== null && kuesInfo.rerata_skor !== undefined
-                                      ? `${formatAngka(kuesInfo.rerata_skor, 2)}/5`
-                                      : '—'}
-                                  </strong>{' '}
-                                  ({kuesInfo.total_respons ?? 0})
-                                </p>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                              )}
+                              <p className="cell-sub" style={{ marginTop: 3 }}>
+                                {row.sesi_presensi_valid > 0
+                                  ? `${row.sesi_presensi_valid} sesi presensi`
+                                  : 'Belum ada sesi'}
+                              </p>
+                            </td>
 
-                  {kelasList.length > PAGE_SIZE && (
-                    <div className="monitoring-plt-pagination" role="navigation" aria-label="Navigasi halaman tabel kelas">
-                      <span className="cell-sub">
-                        Menampilkan {startItemIndex}–{endItemIndex} dari {kelasList.length} kelas
-                      </span>
-                      <div className="monitoring-plt-pagination-actions">
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                          disabled={safePage <= 1}
-                        >
-                          <Icon name="arrowLeft" size={14} />
-                          Sebelumnya
-                        </button>
-                        <span className="monitoring-plt-page-info">
-                          Halaman {safePage} / {totalPages}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                          disabled={safePage >= totalPages}
-                        >
-                          Berikutnya
-                          <Icon name="arrowRight" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+                            {/* 5. Evaluasi & Kuesioner */}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <div className="monitoring-okupansi-top">
+                                <span className="cell-sub">Nilai</span>
+                                <strong>
+                                  {evalInfo.sudah_dinilai ?? 0}/{evalInfo.total_peserta ?? 0} ({formatPersen(evalInfo.persen_dinilai)})
+                                </strong>
+                              </div>
+                              <MeterBar
+                                value={evalInfo.persen_dinilai ?? 0}
+                                max={100}
+                                tone="series"
+                                label={`Progres penilaian ${row.nama_kelas}`}
+                              />
+                              <p className="cell-sub" style={{ marginTop: 3 }}>
+                                Pre {formatAngka(evalInfo.rerata_pretest)} → Akhir {formatAngka(evalInfo.rerata_akhir)}
+                              </p>
+                              <p className="cell-sub">
+                                Kuesioner:{' '}
+                                <strong>
+                                  {kuesInfo.rerata_skor !== null && kuesInfo.rerata_skor !== undefined
+                                    ? `${formatAngka(kuesInfo.rerata_skor, 2)}/5`
+                                    : '—'}
+                                </strong>{' '}
+                                ({kuesInfo.total_respons ?? 0})
+                              </p>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style={{ margin: '0 -22px -22px' }}>
+                  <Pagination
+                    total={filteredKelasList.length}
+                    page={safePage}
+                    pageSize={pageSize}
+                    onPageChange={setCurrentPage}
+                    onPageSizeChange={(nextSize) => {
+                      setPageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </div>
+              </>
+            )}
           </section>
         </>
       )}
-    </>
+    </div>
   );
 }
 

@@ -19,7 +19,7 @@ const formatTanggalTerbit = (value) => {
   if (Number.isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
     timeZone: 'Asia/Jakarta',
   }).format(d);
@@ -31,7 +31,7 @@ const formatTanggalDate = (value, emptyFallback = '—') => {
   if (Number.isNaN(d.getTime())) return String(value);
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(d);
@@ -334,12 +334,10 @@ export default function MahasiswaSertifikatPage() {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Nomor Sertifikat</th>
-                      <th>Sesi TOEFL</th>
-                      <th>Skor TOEFL</th>
-                      <th className="nowrap">Tanggal Terbit</th>
+                      <th>Sertifikat &amp; Sesi TOEFL</th>
+                      <th className="nowrap">Skor</th>
                       <th className="nowrap">Masa Berlaku</th>
-                      <th>Status</th>
+                      <th className="nowrap">Status</th>
                       <th className="actions nowrap" style={{ textAlign: 'right' }}>Aksi</th>
                     </tr>
                   </thead>
@@ -355,13 +353,11 @@ export default function MahasiswaSertifikatPage() {
 
                       return (
                         <tr key={item.id_sertifikat} className={isRevoked ? 'is-muted' : ''}>
-                          <td className="nowrap" style={{ verticalAlign: 'middle' }}>
-                            <p className="cell-title" style={{ fontFamily: 'monospace', fontSize: '0.86rem' }}>
-                              {item.no_sertifikat}
-                            </p>
-                          </td>
                           <td style={{ verticalAlign: 'middle' }}>
                             <p className="cell-title">{item.program || 'Tes TOEFL'}</p>
+                            <p className="cell-sub" style={{ fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all' }}>
+                              {item.no_sertifikat}
+                            </p>
                             {item.tanggal_kegiatan && (
                               <p className="cell-sub">
                                 Pelaksanaan: {formatTanggalDate(item.tanggal_kegiatan)}
@@ -369,15 +365,13 @@ export default function MahasiswaSertifikatPage() {
                             )}
                           </td>
                           <td className="nowrap" style={{ verticalAlign: 'middle' }}>
-                            <p className="cell-title">{item.hasil_ringkas || '—'}</p>
-                          </td>
-                          <td className="nowrap cell-sub" style={{ verticalAlign: 'middle' }}>
-                            {formatTanggalTerbit(item.tanggal_terbit)}
+                            <strong style={{ color: 'var(--brand-800)' }}>{item.hasil_ringkas || '—'}</strong>
                           </td>
                           <td className="nowrap" style={{ verticalAlign: 'middle' }}>
-                            <span className="cell-sub" style={isExpired ? { color: '#b45309', fontWeight: 600 } : undefined}>
-                              {formatTanggalDate(item.berlaku_sampai, 'Berlaku selamanya')}
-                            </span>
+                            <p className="cell-sub" style={isExpired ? { color: '#b45309', fontWeight: 600 } : { color: 'var(--ink)' }}>
+                              s.d. {formatTanggalDate(item.berlaku_sampai, 'Berlaku selamanya')}
+                            </p>
+                            <p className="cell-sub">Terbit: {formatTanggalTerbit(item.tanggal_terbit)}</p>
                           </td>
                           <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                             <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
@@ -409,7 +403,7 @@ export default function MahasiswaSertifikatPage() {
                                   title="Unduh file PDF sertifikat resmi"
                                 >
                                   <Icon name="download" size={14} />
-                                  {isDownloading ? 'Mengunduh...' : 'Unduh PDF'}
+                                  {isDownloading ? '...' : 'Unduh'}
                                 </button>
                               </div>
                             )}

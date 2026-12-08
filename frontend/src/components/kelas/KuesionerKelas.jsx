@@ -164,7 +164,7 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
         )}
       </section>
 
-      {/* Formulir Pertanyaan Skala 1-5 (atau konfirmasi selesai jika sudah diisi) */}
+      {/* Formulir Pertanyaan Skala 1-5 (atau terkunci / konfirmasi selesai) */}
       {dosenAktif && (
         sudahTerkirim ? (
           <section className="panel">
@@ -172,6 +172,14 @@ function FormKuesionerPeserta({ idKelas, data, adaNilaiTerkunci, adaNilaiAkhir, 
               icon="checkCircle"
               title={`Evaluasi untuk ${dosenAktif.nama_lengkap} sudah terkirim`}
               text={`Terima kasih telah mengisi kuesioner pada ${formatTanggal(dosenAktif.tanggal_isi)}. Untuk menjaga kerahasiaan, jawaban yang sudah dikirim tidak ditampilkan kembali dan tidak dapat diubah.`}
+            />
+          </section>
+        ) : !periode.bisa_isi ? (
+          <section className="panel">
+            <EmptyState
+              icon="clock"
+              title={periode.status === 'ditutup' ? 'Kuesioner ditutup' : 'Kuesioner belum dibuka'}
+              text={periode.keterangan || 'Kuesioner akan dibuka otomatis setelah nilai post-test Anda diinput oleh dosen.'}
             />
           </section>
         ) : (

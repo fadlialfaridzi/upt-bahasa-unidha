@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../components/dashboard/Widgets.jsx';
 import { ChartCard, ColumnChart, MeterBar, SegmentedBar } from '../../components/dashboard/Charts.jsx';
 import Icon from '../../components/ui/Icon.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
+import { unduhPdf } from '../../utils/exportLaporan.js';
 
 const STATUS_SESI_LIST = [
   { key: 'terbuka', label: 'Pendaftaran dibuka', badge: 'badge-success', color: '#008570', ink: '#ffffff' },
@@ -87,26 +89,19 @@ function SuperAdminMonitoringToeflPage() {
   const isSuperAdmin = user?.role === 'super_admin';
 
   // Filter states
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [tableSearch, setTableSearch] = useState('');
   const [tanggalMulai, setTanggalMulai] = useState('');
   const [tanggalSelesai, setTanggalSelesai] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Data & UI states
   const [monitoring, setMonitoring] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [showAllOccupancy, setShowAllOccupancy] = useState(false);
-
-  // Debounce pencarian nama sesi (~300ms)
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
 
   // Validasi rentang tanggal di frontend
   const dateRangeError = useMemo(() => {
@@ -116,9 +111,7 @@ function SuperAdminMonitoringToeflPage() {
     return '';
   }, [tanggalMulai, tanggalSelesai]);
 
-  const hasActiveFilter = Boolean(
-    searchInput.trim() || tanggalMulai || tanggalSelesai || statusFilter,
-  );
+  const hasActiveFilter = Boolean(tanggalMulai || tanggalSelesai || statusFilter);
 
   // Fetch monitoring data dari backend dengan AbortController
   useEffect(() => {
@@ -141,7 +134,6 @@ function SuperAdminMonitoringToeflPage() {
             tanggal_mulai: tanggalMulai || undefined,
             tanggal_selesai: tanggalSelesai || undefined,
             status: statusFilter || undefined,
-            q: debouncedSearch || undefined,
           },
           signal: controller.signal,
         });
@@ -153,6 +145,7 @@ function SuperAdminMonitoringToeflPage() {
           data: Array.isArray(res.data?.data) ? res.data.data : [],
         });
         setShowAllOccupancy(false);
+        setPage(1);
       } catch (err) {
         if (!active) return;
         if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return;
@@ -168,11 +161,9 @@ function SuperAdminMonitoringToeflPage() {
       active = false;
       controller.abort();
     };
-  }, [isSuperAdmin, dateRangeError, tanggalMulai, tanggalSelesai, statusFilter, debouncedSearch, reloadKey]);
+  }, [isSuperAdmin, dateRangeError, tanggalMulai, tanggalSelesai, statusFilter, reloadKey]);
 
   const handleResetFilter = () => {
-    setSearchInput('');
-    setDebouncedSearch('');
     setTanggalMulai('');
     setTanggalSelesai('');
     setStatusFilter('');
@@ -242,6 +233,64 @@ function SuperAdminMonitoringToeflPage() {
     ? Math.min(100, Math.round((ringkasan.total_terverifikasi / ringkasan.total_kapasitas) * 1000) / 10)
     : null;
 
+  const filteredSesiList = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) return sesiList;
+    return sesiList.filter((s) => [
+      s.nama_sesi,
+      s.ruang,
+      (STATUS_SESI_MAP[s.status] || { label: s.status }).label,
+    ].some((v) => String(v || '').toLowerCase().includes(q)));
+  }, [sesiList, tableSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSesiList.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedSesiList = useMemo(
+    () => filteredSesiList.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredSesiList, safePage, pageSize],
+  );
+
+  const handleDownloadPdf = async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const periodeLabel = tanggalMulai || tanggalSelesai
+      ? `${tanggalMulai ? formatTanggalLengkap(tanggalMulai) : 'Awal'} s.d. ${tanggalSelesai ? formatTanggalLengkap(tanggalSelesai) : 'Sekarang'}`
+      : 'Semua periode';
+
+    await unduhPdf({
+      filename: `laporan-monitoring-toefl-${today}.pdf`,
+      title: 'Laporan Monitoring TOEFL — UPT Bahasa UNIDHA',
+      landscape: true,
+      metaLeft: [
+        ['Periode', periodeLabel],
+        ['Total Sesi', `${ringkasan.total_sesi} sesi (${ringkasan.sesi_aktif} aktif · ${ringkasan.sesi_penuh} penuh)`],
+        ['Okupansi Global', okupansiPersenGlobal !== null ? formatPersen(okupansiPersenGlobal) : '—'],
+      ],
+      metaRight: [
+        ['Total Pendaftar', `${ringkasan.total_pendaftar} pendaftar (${ringkasan.total_terverifikasi} terverifikasi)`],
+        ['Menunggu Bayar', `${ringkasan.total_menunggu_pembayaran} pendaftar`],
+        ['Diunduh', formatTanggalLengkap(today)],
+      ],
+      headers: ['No', 'Nama Sesi', 'Jadwal & Ruang', 'Status', 'Pendaftar', 'Terverifikasi', 'Kuota', 'Okupansi'],
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        4: { cellWidth: 20, halign: 'center' },
+        5: { cellWidth: 24, halign: 'center' },
+        6: { cellWidth: 22, halign: 'center' },
+        7: { cellWidth: 22, halign: 'center' },
+      },
+      rows: filteredSesiList.map((s, idx) => [
+        idx + 1,
+        s.nama_sesi || '-',
+        `${formatTanggalLengkap(s.tanggal)}\n${formatJadwalJam(s.jam_mulai, s.jam_selesai)} · ${s.ruang || 'Belum ditentukan'}`,
+        (STATUS_SESI_MAP[s.status] || { label: s.status }).label,
+        s.jumlah_pendaftar ?? 0,
+        s.jumlah_terverifikasi ?? 0,
+        `${s.kuota_min ?? 0}–${s.kuota_maks ?? 0}`,
+        formatPersen(s.progress_kuota ?? 0),
+      ]),
+    });
+  };
+
   // Defense-in-depth authorization check
   if (!isSuperAdmin) {
     return (
@@ -254,48 +303,34 @@ function SuperAdminMonitoringToeflPage() {
   }
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
-        eyebrow="Dashboard / Super Admin / Monitoring TOEFL"
+        eyebrow="Dashboard / Kepala UPT Bahasa / Monitoring TOEFL"
         title="Monitoring TOEFL"
         subtitle="Pantau statistik pendaftaran, okupansi kuota, status sesi, dan tren pendaftaran TOEFL secara menyeluruh."
-        action={
-          <div className="monitoring-header-actions">
-            <span className="badge badge-muted" title="Halaman pemantauan hanya-baca tanpa aksi perubahan data">
-              <Icon name="eye" size={13} />
-              Read-only
-            </span>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={handleReload}
-              disabled={loading || Boolean(dateRangeError)}
-            >
-              <Icon name="refresh" size={16} />
-              {loading ? 'Memuat...' : 'Muat ulang'}
-            </button>
-          </div>
-        }
+        action={(
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={handleDownloadPdf}
+            disabled={loading || Boolean(dateRangeError) || filteredSesiList.length === 0}
+            title="Unduh laporan monitoring TOEFL dalam format PDF"
+          >
+            <Icon name="download" size={15} /> Unduh PDF
+          </button>
+        )}
       />
 
       {/* Filter Global — memengaruhi KPI, seluruh grafik, dan tabel monitoring */}
       <section className="panel monitoring-filter-panel" aria-label="Filter monitoring TOEFL">
-        <div className="monitoring-filter-grid">
-          <div className="monitoring-filter-field monitoring-filter-search">
-            <label htmlFor="monitoring-search" className="field-label">Pencarian sesi</label>
-            <div className="input-wrap">
-              <Icon name="search" size={18} className="input-icon" />
-              <input
-                id="monitoring-search"
-                type="text"
-                className="input"
-                placeholder="Cari nama sesi TOEFL..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-              />
-            </div>
-          </div>
-
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+            gap: 12,
+            alignItems: 'end',
+          }}
+        >
           <div className="monitoring-filter-field">
             <label htmlFor="monitoring-tanggal-mulai" className="field-label">Tanggal mulai</label>
             <input
@@ -428,7 +463,7 @@ function SuperAdminMonitoringToeflPage() {
           />
 
           {/* Baris Visualisasi 1: Tren Pendaftaran & Distribusi Status Sesi */}
-          <div className="dash-grid cols-2-1">
+          <div className="dash-grid cols-2-1" style={{ alignItems: 'stretch' }}>
             <ChartCard
               title="Tren Pendaftaran TOEFL"
               subtitle="Jumlah pendaftar aktif per tanggal pendaftaran (WIB) · arahkan kursor untuk rincian"
@@ -669,47 +704,78 @@ function SuperAdminMonitoringToeflPage() {
                 <div>
                   <h2 className="panel-title">Daftar Sesi TOEFL</h2>
                   <p className="panel-sub">
-                    Ringkasan kapasitas, pendaftar aktif, dan status kelayakan kuota per sesi (read-only).
+                    Ringkasan kapasitas, pendaftar aktif, dan status kelayakan kuota per sesi.
                   </p>
                 </div>
               </div>
-              <span className="badge badge-muted">{sesiList.length} sesi</span>
+              <span className="badge badge-muted">{filteredSesiList.length} sesi</span>
             </header>
 
-            <div className="panel-body">
-              {sesiList.length === 0 ? (
-                <div className="monitoring-empty-wrap">
-                  <EmptyState
-                    icon="graduation"
-                    title={hasActiveFilter ? 'Tidak ada sesi yang cocok dengan filter' : 'Belum ada sesi TOEFL'}
-                    text={
-                      hasActiveFilter
-                        ? 'Coba ubah kata kunci pencarian, rentang tanggal pelaksanaan, atau status sesi.'
-                        : 'Data sesi TOEFL yang terdaftar di sistem akan muncul di sini.'
-                    }
+            {sesiList.length > 0 && (
+              <div className="presensi-filter-bar" style={{ marginBottom: 16 }}>
+                <div className="input-wrap" style={{ flex: '1 1 260px', maxWidth: 420 }}>
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari nama sesi atau ruangan di tabel..."
+                    value={tableSearch}
+                    onChange={(e) => { setTableSearch(e.target.value); setPage(1); }}
+                    aria-label="Cari sesi di tabel monitoring TOEFL"
                   />
-                  {hasActiveFilter && (
-                    <button type="button" className="btn btn-soft btn-sm" onClick={handleResetFilter}>
-                      <Icon name="x" size={15} />
-                      Reset filter
-                    </button>
-                  )}
                 </div>
-              ) : (
-                <div className="table-wrap">
+                {tableSearch.trim() && (
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => { setTableSearch(''); setPage(1); }}>
+                    Reset pencarian
+                  </button>
+                )}
+              </div>
+            )}
+
+            {filteredSesiList.length === 0 ? (
+              <div className="monitoring-empty-wrap">
+                <EmptyState
+                  icon={tableSearch.trim() || hasActiveFilter ? 'search' : 'graduation'}
+                  title={tableSearch.trim()
+                    ? 'Sesi tidak ditemukan'
+                    : hasActiveFilter
+                      ? 'Tidak ada sesi yang cocok dengan filter'
+                      : 'Belum ada sesi TOEFL'}
+                  text={tableSearch.trim()
+                    ? 'Coba ubah kata kunci pencarian di tabel.'
+                    : hasActiveFilter
+                      ? 'Coba ubah rentang tanggal pelaksanaan atau status sesi.'
+                      : 'Data sesi TOEFL yang terdaftar di sistem akan muncul di sini.'}
+                />
+                {(tableSearch.trim() || hasActiveFilter) && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => {
+                      setTableSearch('');
+                      if (hasActiveFilter) handleResetFilter();
+                    }}
+                  >
+                    <Icon name="x" size={15} />
+                    Reset filter
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="table-wrap table-wrap-flush-x">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Sesi TOEFL</th>
-                        <th>Jadwal Pelaksanaan</th>
-                        <th>Status</th>
-                        <th>Pendaftar</th>
-                        <th>Kuota</th>
-                        <th>Okupansi</th>
+                        <th style={{ width: '24%' }}>Sesi TOEFL</th>
+                        <th style={{ width: '20%' }}>Jadwal</th>
+                        <th style={{ width: '13%' }}>Status</th>
+                        <th style={{ width: '19%' }}>Pendaftar</th>
+                        <th style={{ width: '24%' }}>Kuota &amp; Okupansi</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {sesiList.map((sesi) => {
+                      {pagedSesiList.map((sesi) => {
                         const statusMeta = STATUS_SESI_MAP[sesi.status] || { label: sesi.status, badge: 'badge-muted' };
                         const isCancelled = sesi.status === 'dibatalkan';
                         const isBelowMin = !isCancelled && !sesi.memenuhi_minimum;
@@ -717,36 +783,26 @@ function SuperAdminMonitoringToeflPage() {
 
                         return (
                           <tr key={sesi.id_sesi}>
-                            <td>
+                            <td style={{ verticalAlign: 'middle' }}>
                               <p className="cell-title">{sesi.nama_sesi}</p>
                               <p className="cell-sub">{sesi.ruang || 'Ruang belum ditentukan'}</p>
                             </td>
-                            <td className="nowrap">
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                               <p>{formatTanggalLengkap(sesi.tanggal)}</p>
                               <p className="cell-sub">{formatJadwalJam(sesi.jam_mulai, sesi.jam_selesai)}</p>
                             </td>
-                            <td className="nowrap">
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                               <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
                             </td>
-                            <td className="nowrap">
+                            <td style={{ verticalAlign: 'middle' }}>
                               <p><strong>{sesi.jumlah_pendaftar}</strong> pendaftar aktif</p>
                               <p className="cell-sub">
-                                {sesi.jumlah_terverifikasi} terverifikasi · {sesi.jumlah_menunggu_pembayaran} menunggu bayar
+                                {sesi.jumlah_terverifikasi} verif · {sesi.jumlah_menunggu_pembayaran} tunggu
                               </p>
                             </td>
-                            <td className="nowrap">
-                              <p>Min {sesi.kuota_min} / Maks {sesi.kuota_maks}</p>
-                              <p className={`cell-sub ${isBelowMin ? 'text-warning' : ''}`}>
-                                {isCancelled
-                                  ? 'Sesi dibatalkan'
-                                  : sesi.memenuhi_minimum
-                                    ? 'Memenuhi minimum'
-                                    : 'Belum memenuhi minimum'}
-                              </p>
-                            </td>
-                            <td className="monitoring-okupansi-cell">
+                            <td style={{ verticalAlign: 'middle' }}>
                               <div className="monitoring-okupansi-top">
-                                <strong>{formatPersen(progressPct)}</strong>
+                                <strong>{sesi.jumlah_terverifikasi}/{sesi.kuota_maks} ({formatPersen(progressPct)})</strong>
                                 {sesi.kuota_penuh && <span className="badge badge-accent">Penuh</span>}
                               </div>
                               <MeterBar
@@ -755,7 +811,10 @@ function SuperAdminMonitoringToeflPage() {
                                 tone={isBelowMin ? 'accent' : 'series'}
                                 label={`Okupansi ${sesi.nama_sesi}`}
                               />
-                              <p className="cell-sub">Sisa {sesi.sisa_kuota} kursi</p>
+                              <p className={`cell-sub ${isBelowMin ? 'text-warning' : ''}`} style={{ marginTop: 3 }}>
+                                Min {sesi.kuota_min} · Sisa {sesi.sisa_kuota} kursi
+                                {!isCancelled && !sesi.memenuhi_minimum ? ' · Belum min.' : ''}
+                              </p>
                             </td>
                           </tr>
                         );
@@ -763,12 +822,21 @@ function SuperAdminMonitoringToeflPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+                <div style={{ margin: '0 -22px -22px' }}>
+                  <Pagination
+                    total={filteredSesiList.length}
+                    page={safePage}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
+                  />
+                </div>
+              </>
+            )}
           </section>
         </>
       )}
-    </>
+    </div>
   );
 }
 

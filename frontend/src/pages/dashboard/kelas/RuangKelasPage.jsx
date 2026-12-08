@@ -16,10 +16,34 @@ import ModalEvaluasiPeserta from '../../../components/kelas/ModalEvaluasiPeserta
 import {
   JENIS_PELATIHAN, STATUS_KELAS, STATUS_KEHADIRAN, STATUS_WAKTU, TIPE_KELAS, formatTanggal, statusEvaluasi,
 } from '../../../config/pelatihan.js';
+import { getFotoProfilUrl } from '../../../utils/profil.js';
 
 const MAKS_ISI = 2000;
 
 const inisial = (nama = '') => nama.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('');
+
+function AvatarProfil({ nama = '', foto = null, className = 'avatar', style }) {
+  const [gagal, setGagal] = useState(false);
+  const src = foto ? getFotoProfilUrl(foto) : '';
+
+  useEffect(() => {
+    setGagal(false);
+  }, [src]);
+
+  if (src && !gagal) {
+    return (
+      <span className={className} style={{ padding: 0, overflow: 'hidden', ...style }}>
+        <img
+          src={src}
+          alt={nama || 'Foto profil'}
+          onError={() => setGagal(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      </span>
+    );
+  }
+  return <span className={className} style={style}>{inisial(nama)}</span>;
+}
 const waktuLengkap = (iso) =>
   new Date(iso).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
 function waktuRelatif(iso) {
@@ -48,7 +72,7 @@ function useTerakhirDilihat(kunci, siap) {
   return batas;
 }
 
-function Komposer({ idKelas, nama, onTerkirim }) {
+function Komposer({ idKelas, nama, foto, onTerkirim }) {
   const [buka, setBuka] = useState(false);
   const [isi, setIsi] = useState('');
   const [sibuk, setSibuk] = useState(false);
@@ -73,7 +97,7 @@ function Komposer({ idKelas, nama, onTerkirim }) {
   if (!buka) {
     return (
       <button type="button" className="panel komposer-tutup" onClick={() => setBuka(true)}>
-        <span className="avatar">{inisial(nama)}</span>
+        <AvatarProfil nama={nama} foto={foto} />
         <span>Umumkan sesuatu kepada kelas Anda…</span>
         <Icon name="megaphone" size={18} />
       </button>
@@ -106,7 +130,7 @@ function Komposer({ idKelas, nama, onTerkirim }) {
   );
 }
 
-function KartuPengumuman({ item, baru, namaSaya, bisaKomentar, onUbah, onHapus, onKomentarBerubah }) {
+function KartuPengumuman({ item, baru, namaSaya, fotoSaya, bisaKomentar, onUbah, onHapus, onKomentarBerubah }) {
   const [edit, setEdit] = useState(false);
   const [isi, setIsi] = useState(item.isi);
   const [sibuk, setSibuk] = useState(false);
@@ -158,7 +182,7 @@ function KartuPengumuman({ item, baru, namaSaya, bisaKomentar, onUbah, onHapus, 
   return (
     <article className={`panel stream-item${baru ? ' is-baru' : ''}`}>
       <header className="stream-head">
-        <span className="avatar">{inisial(item.penulis.nama)}</span>
+        <AvatarProfil nama={item.penulis.nama} foto={item.penulis.foto_profil} />
         <div>
           <strong>{item.penulis.nama}</strong>
           <span title={waktuLengkap(item.waktu)}>
@@ -208,7 +232,7 @@ function KartuPengumuman({ item, baru, namaSaya, bisaKomentar, onUbah, onHapus, 
                 <ul className="forum-komentar-list">
                   {komentarList.map((k) => (
                     <li key={k.id} className="forum-komentar-item">
-                      <span className="avatar forum-komentar-avatar">{inisial(k.penulis.nama)}</span>
+                      <AvatarProfil nama={k.penulis.nama} foto={k.penulis.foto_profil} className="avatar forum-komentar-avatar" />
                       <div className="forum-komentar-body">
                         <div className="forum-komentar-meta">
                           <strong>{k.penulis.nama}</strong>
@@ -236,7 +260,7 @@ function KartuPengumuman({ item, baru, namaSaya, bisaKomentar, onUbah, onHapus, 
 
               {bisaKomentar && (
                 <form className="forum-komentar-form" onSubmit={tambahKomentar}>
-                  <span className="avatar forum-komentar-avatar">{inisial(namaSaya)}</span>
+                  <AvatarProfil nama={namaSaya} foto={fotoSaya} className="avatar forum-komentar-avatar" />
                   <input
                     type="text"
                     className="input input-plain"
@@ -802,7 +826,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
 
           <div className="forum-stream">
             {kelola && !kelasDibatalkan && (
-              <Komposer idKelas={kelas.id_kelas} nama={user?.nama_lengkap} onTerkirim={load} />
+              <Komposer idKelas={kelas.id_kelas} nama={user?.nama_lengkap} foto={user?.foto_profil} onTerkirim={load} />
             )}
 
             {(data.stream.length > 0 || bisaKelolaMateri) && (
@@ -906,6 +930,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                       item={item}
                       baru={isBaru(item)}
                       namaSaya={user?.nama_lengkap}
+                      fotoSaya={user?.foto_profil}
                       bisaKomentar={!kelasDibatalkan}
                       onUbah={ubahPengumuman}
                       onHapus={(it) => setHapus({ tipe: 'pengumuman', item: it })}
@@ -1058,7 +1083,7 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
                 {data.pengajar.map((p) => (
                   <div key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <span className="avatar" style={{ width: 28, height: 28, fontSize: '0.72rem' }}>{inisial(p.nama)}</span>
+                    <AvatarProfil nama={p.nama} foto={p.foto_profil} style={{ width: 28, height: 28, fontSize: '0.72rem' }} />
                     <strong style={{ fontSize: '0.88rem' }}>{p.nama}</strong>
                   </div>
                 ))}
@@ -1155,13 +1180,18 @@ function RuangKelasPage({ tabAwal = 'forum' }) {
                           return (
                             <tr key={p.id_pendaftaran}>
                               <td>
-                                <p className="cell-title">{p.nama_lengkap}</p>
-                                <p className="cell-sub">
-                                  {[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
-                                </p>
-                                {isAdminView && (p.email || p.no_hp) && (
-                                  <p className="cell-sub">{[p.email, p.no_hp].filter(Boolean).join(' · ')}</p>
-                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  <AvatarProfil nama={p.nama_lengkap} foto={p.foto_profil} style={{ width: 32, height: 32, fontSize: '0.75rem', flexShrink: 0 }} />
+                                  <div style={{ minWidth: 0 }}>
+                                    <p className="cell-title">{p.nama_lengkap}</p>
+                                    <p className="cell-sub">
+                                      {[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
+                                    </p>
+                                    {isAdminView && (p.email || p.no_hp) && (
+                                      <p className="cell-sub">{[p.email, p.no_hp].filter(Boolean).join(' · ')}</p>
+                                    )}
+                                  </div>
+                                </div>
                               </td>
                               {isAdminView && (
                                 <td className="nowrap">

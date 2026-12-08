@@ -38,7 +38,10 @@ const includePembayaran = {
         },
       },
       pesanan_terjemahan: {
-        include: { pemohon: { select: { id_pengguna: true, nama_lengkap: true, email: true, nim: true, no_hp: true } } },
+        include: {
+          pemohon: { select: { id_pengguna: true, nama_lengkap: true, email: true, nim: true, no_hp: true } },
+          tarif_penerjemahan: { select: { jenis_dokumen: true } },
+        },
       },
     },
   },
@@ -50,7 +53,12 @@ const sumberTagihan = (t) => {
     return { pengguna: t.pendaftaran_pelatihan.pengguna, nama_layanan: t.pendaftaran_pelatihan.kelas_pelatihan.nama_kelas, id_kelas: t.pendaftaran_pelatihan.kelas_pelatihan.id_kelas };
   }
   if (t.pendaftaran_toefl) return { pengguna: t.pendaftaran_toefl.pengguna, nama_layanan: t.pendaftaran_toefl.sesi_toefl.nama_sesi };
-  if (t.pesanan_terjemahan) return { pengguna: t.pesanan_terjemahan.pemohon, nama_layanan: `Penerjemahan #${t.pesanan_terjemahan.id_pesanan}` };
+  if (t.pesanan_terjemahan) {
+    return {
+      pengguna: t.pesanan_terjemahan.pemohon,
+      nama_layanan: t.pesanan_terjemahan.tarif_penerjemahan?.jenis_dokumen || 'Penerjemahan dokumen',
+    };
+  }
   return { pengguna: null, nama_layanan: '—' };
 };
 
@@ -356,5 +364,184 @@ export const verifikasiPembayaran = async (req, res) => {
     });
   } catch (error) {
     res.status(error.status ?? 500).json({ message: error.status ? error.message : 'Gagal memverifikasi pembayaran', error: error.message });
+  }
+};
+
+const LABEL_LAYANAN_KEUANGAN = {
+  toefl: 'Tes TOEFL',
+  pelatihan: 'Pelatihan Bahasa',
+  penerjemahan: 'Penerjemahan Dokumen',
+};
+
+const parseTanggalFilter = (raw, endOfDay = false) => {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const iso = endOfDay ? `${trimmed}T23:59:59.999+07:00` : `${trimmed}T00:00:00.000+07:00`;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * Laporan Keuangan UPT Bahasa (Read-only) — dapat diakses Kepala UPT (Super Admin) & Admin UPT.
+ * GET /api/pembayaran/laporan-keuangan?tanggal_mulai=YYYY-MM-DD&tanggal_selesai=YYYY-MM-DD&jenis_layanan=...&status=...
+ */
+export const getLaporanKeuangan = async (req, res) => {
+  try {
+    const { tanggal_mulai, tanggal_selesai, jenis_layanan, status } = req.query;
+    const where = {};
+
+    if (jenis_layanan && ['toefl', 'pelatihan', 'penerjemahan'].includes(String(jenis_layanan))) {
+      where.jenis_layanan = String(jenis_layanan);
+    }
+
+    if (status && [
+      'menunggu_pembayaran',
+      'menunggu_persetujuan_angsuran',
+      'menunggu_verifikasi',
+      'sebagian',
+      'lunas',
+      'kedaluwarsa',
+      'dibatalkan',
+    ].includes(String(status))) {
+      where.status = String(status);
+    }
+
+    const startDate = parseTanggalFilter(tanggal_mulai, false);
+    const endDate = parseTanggalFilter(tanggal_selesai, true);
+    if (startDate || endDate) {
+      where.tanggal_terbit = {
+        ...(startDate ? { gte: startDate } : {}),
+        ...(endDate ? { lte: endDate } : {}),
+      };
+    }
+
+    const tagihanList = await prisma.tagihan.findMany({
+      where,
+      orderBy: { tanggal_terbit: 'desc' },
+      include: {
+        pembayaran: {
+          select: {
+            nominal: true,
+            status: true,
+            tanggal_verifikasi: true,
+            tanggal_unggah: true,
+          },
+        },
+        pendaftaran_toefl: {
+          include: {
+            pengguna: { select: { nama_lengkap: true, nim: true, email: true } },
+            sesi_toefl: { select: { nama_sesi: true } },
+          },
+        },
+        pendaftaran_pelatihan: {
+          include: {
+            pengguna: { select: { nama_lengkap: true, nim: true, email: true } },
+            kelas_pelatihan: { select: { nama_kelas: true } },
+          },
+        },
+        pesanan_terjemahan: {
+          include: {
+            pemohon: { select: { nama_lengkap: true, nim: true, email: true } },
+            tarif_penerjemahan: { select: { jenis_dokumen: true, bahasa_asal: true, bahasa_tujuan: true } },
+          },
+        },
+      },
+    });
+
+    const perLayananMap = {
+      toefl: { jenis_layanan: 'toefl', label: LABEL_LAYANAN_KEUANGAN.toefl, jumlah_tagihan: 0, jumlah_lunas: 0, pendapatan_masuk: 0, piutang: 0 },
+      pelatihan: { jenis_layanan: 'pelatihan', label: LABEL_LAYANAN_KEUANGAN.pelatihan, jumlah_tagihan: 0, jumlah_lunas: 0, pendapatan_masuk: 0, piutang: 0 },
+      penerjemahan: { jenis_layanan: 'penerjemahan', label: LABEL_LAYANAN_KEUANGAN.penerjemahan, jumlah_tagihan: 0, jumlah_lunas: 0, pendapatan_masuk: 0, piutang: 0 },
+    };
+
+    const ringkasan = {
+      total_semua_tagihan: tagihanList.length,
+      total_tagihan_aktif: 0,
+      total_pendapatan_masuk: 0,
+      total_piutang: 0,
+      total_nominal_tagihan: 0,
+      jumlah_lunas: 0,
+      jumlah_sebagian: 0,
+      jumlah_menunggu: 0,
+      jumlah_batal_kedaluwarsa: 0,
+    };
+
+    const data = tagihanList.map((t) => {
+      const totalTagihan = Number(t.total_tagihan) || 0;
+      const verifiedPayments = (t.pembayaran || []).filter((p) => p.status === 'terverifikasi');
+      let terbayar = verifiedPayments.reduce((sum, p) => sum + (Number(p.nominal) || 0), 0);
+      if (t.status === 'lunas' && terbayar <= 0) {
+        terbayar = totalTagihan;
+      }
+      terbayar = Math.min(terbayar, totalTagihan);
+
+      const isNonAktif = t.status === 'dibatalkan' || t.status === 'kedaluwarsa';
+      const sisaTagihan = isNonAktif ? 0 : Math.max(0, totalTagihan - terbayar);
+
+      const tglVerifTerakhir = verifiedPayments
+        .map((p) => p.tanggal_verifikasi || p.tanggal_unggah)
+        .filter(Boolean)
+        .sort((a, b) => new Date(b) - new Date(a))[0] || null;
+
+      let pengguna = null;
+      let deskripsi = LABEL_LAYANAN_KEUANGAN[t.jenis_layanan] || t.jenis_layanan;
+      if (t.pendaftaran_toefl) {
+        pengguna = t.pendaftaran_toefl.pengguna;
+        deskripsi = t.pendaftaran_toefl.sesi_toefl?.nama_sesi || 'Tes TOEFL';
+      } else if (t.pendaftaran_pelatihan) {
+        pengguna = t.pendaftaran_pelatihan.pengguna;
+        deskripsi = t.pendaftaran_pelatihan.kelas_pelatihan?.nama_kelas || 'Pelatihan Bahasa';
+      } else if (t.pesanan_terjemahan) {
+        pengguna = t.pesanan_terjemahan.pemohon;
+        const tr = t.pesanan_terjemahan.tarif_penerjemahan;
+        deskripsi = tr?.jenis_dokumen || 'Penerjemahan Dokumen';
+      }
+
+      if (isNonAktif) {
+        ringkasan.jumlah_batal_kedaluwarsa += 1;
+      } else {
+        ringkasan.total_tagihan_aktif += 1;
+        ringkasan.total_nominal_tagihan += totalTagihan;
+        ringkasan.total_pendapatan_masuk += terbayar;
+        ringkasan.total_piutang += sisaTagihan;
+        if (t.status === 'lunas') ringkasan.jumlah_lunas += 1;
+        else if (t.status === 'sebagian') ringkasan.jumlah_sebagian += 1;
+        else ringkasan.jumlah_menunggu += 1;
+
+        const bucket = perLayananMap[t.jenis_layanan];
+        if (bucket) {
+          bucket.jumlah_tagihan += 1;
+          if (t.status === 'lunas') bucket.jumlah_lunas += 1;
+          bucket.pendapatan_masuk += terbayar;
+          bucket.piutang += sisaTagihan;
+        }
+      }
+
+      return {
+        id_tagihan: t.id_tagihan,
+        kode_tagihan: t.kode_tagihan,
+        jenis_layanan: t.jenis_layanan,
+        label_layanan: LABEL_LAYANAN_KEUANGAN[t.jenis_layanan] || t.jenis_layanan,
+        deskripsi,
+        nama_peserta: pengguna?.nama_lengkap || '—',
+        identitas_peserta: pengguna?.nim || pengguna?.email || '—',
+        total_tagihan: totalTagihan,
+        terbayar,
+        sisa_tagihan: sisaTagihan,
+        status: t.status,
+        tanggal_terbit: t.tanggal_terbit,
+        tanggal_verifikasi: tglVerifTerakhir,
+      };
+    });
+
+    res.json({
+      ringkasan,
+      per_layanan: Object.values(perLayananMap),
+      data,
+    });
+  } catch (error) {
+    console.error('Gagal memuat laporan keuangan:', error);
+    res.status(500).json({ message: 'Gagal memuat laporan keuangan', error: error.message });
   }
 };

@@ -245,7 +245,10 @@ function KelasSayaPage() {
             </section>
           ) : (
             <>
-              <div className="kelas-tile-grid">
+              <div
+                className="kelas-tile-grid"
+                style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(285px, 340px))' }}
+              >
                 {paged.map((k) => <KelasTile key={k.id_kelas} k={k} />)}
               </div>
 

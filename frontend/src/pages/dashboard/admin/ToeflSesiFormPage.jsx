@@ -89,12 +89,30 @@ function ToeflSesiFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [statusDiubah, setStatusDiubah] = useState(false);
   const [pengawasList, setPengawasList] = useState([]);
+  const [cekJadwalAktif, setCekJadwalAktif] = useState(false);
 
   useEffect(() => {
-    api.get('/toefl/pengawas')
-      .then((res) => setPengawasList(res.data?.data || []))
-      .catch(() => setPengawasList([]));
-  }, []);
+    const params = {};
+    if (form.tanggal && form.jam_mulai && form.jam_selesai && form.jam_mulai < form.jam_selesai) {
+      params.tanggal = form.tanggal;
+      params.jam_mulai = form.jam_mulai;
+      params.jam_selesai = form.jam_selesai;
+      if (isEdit && id) params.exclude_sesi_id = id;
+    }
+    let aktif = true;
+    api.get('/toefl/pengawas', { params })
+      .then((res) => {
+        if (!aktif) return;
+        setPengawasList(res.data?.data || []);
+        setCekJadwalAktif(Boolean(res.data?.dicek_jadwal));
+      })
+      .catch(() => {
+        if (!aktif) return;
+        setPengawasList([]);
+        setCekJadwalAktif(false);
+      });
+    return () => { aktif = false; };
+  }, [form.tanggal, form.jam_mulai, form.jam_selesai, isEdit, id]);
 
   useEffect(() => {
     if (isEdit) {
@@ -135,6 +153,9 @@ function ToeflSesiFormPage() {
     setErrors((value) => ({ ...value, [name]: undefined }));
   };
 
+  const selectedPengawas = pengawasList.find((d) => String(d.id_pengguna) === form.id_pengawas) || null;
+  const pengawasBentrok = Boolean(selectedPengawas && selectedPengawas.tersedia === false);
+
   const validate = () => {
     const found = {};
     if (form.nama_sesi.trim().length < 3 || form.nama_sesi.trim().length > 100) found.nama_sesi = 'Nama sesi 3-100 karakter';
@@ -144,6 +165,9 @@ function ToeflSesiFormPage() {
       if (batasDate >= form.tanggal) {
         found.batas_pendaftaran = 'Batas pendaftaran paling lambat H-1 sebelum tanggal ujian';
       }
+    }
+    if (pengawasBentrok) {
+      found.id_pengawas = `Jadwal dosen bentrok (${selectedPengawas.alasan?.[0] || 'memiliki agenda lain'}). Pilih dosen lain atau gunakan Admin UPT.`;
     }
     return found;
   };
@@ -263,15 +287,27 @@ function ToeflSesiFormPage() {
                 </Field>
                 <Field
                   label="Pengawas ujian (Dosen)"
-                  hint="Opsional · Dosen yang ditugaskan dapat membuka QR & mencatat absensi sesi ini."
+                  error={errors.id_pengawas || (pengawasBentrok ? `Bentrok: ${selectedPengawas.alasan?.[0] || 'memiliki jadwal lain pada jam ini'}. Pilih dosen lain atau Admin UPT.` : undefined)}
+                  hint={cekJadwalAktif
+                    ? 'Dicek otomatis terhadap jadwal mengajar pelatihan, kegiatan dosen, & sesi TOEFL lain.'
+                    : 'Opsional · Isi tanggal & jam ujian untuk cek ketersediaan jadwal dosen secara otomatis.'}
                 >
                   <select className="input input-plain select" value={form.id_pengawas} onChange={set('id_pengawas')}>
                     <option value="">— Dikelola Admin UPT —</option>
-                    {pengawasList.map((d) => (
-                      <option key={d.id_pengguna} value={String(d.id_pengguna)}>
-                        {d.nama_lengkap} ({d.email})
-                      </option>
-                    ))}
+                    {pengawasList.map((d) => {
+                      const bentrok = d.tersedia === false;
+                      return (
+                        <option
+                          key={d.id_pengguna}
+                          value={String(d.id_pengguna)}
+                          disabled={bentrok && String(d.id_pengguna) !== form.id_pengawas}
+                        >
+                          {bentrok
+                            ? `${d.nama_lengkap} — Bentrok (${d.alasan?.[0] || 'jadwal terisi'})`
+                            : `${d.nama_lengkap}${cekJadwalAktif ? ' · Tersedia' : ` (${d.email})`}`}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
               </div>
