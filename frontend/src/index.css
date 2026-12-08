@@ -6553,9 +6553,8 @@ input {
   align-items: flex-start;
 }
 
-.student-translation-list {
-  display: grid;
-  gap: 14px;
+.student-translation-table {
+  min-width: 920px;
 }
 
 .student-translation-card {
@@ -6565,18 +6564,6 @@ input {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-.student-translation-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.student-translation-card-head h3 {
-  color: var(--brand-900);
-  font-size: 1rem;
 }
 
 .student-translation-meta {
@@ -6777,9 +6764,12 @@ input {
 
 @media (max-width: 600px) {
 
-  .student-translation-panel-head,
-  .student-translation-card-head {
+  .student-translation-panel-head {
     flex-direction: column;
+  }
+
+  .student-translation-panel-head select {
+    width: 100%;
   }
 
   .student-translation-meta {
@@ -8340,6 +8330,46 @@ input {
 
   .tagihan-foot,
   .tagihan-foot .action-group {
+    width: 100%;
+  }
+
+  .tagihan-filter {
+    align-items: stretch;
+  }
+
+  .tagihan-filter .tabs {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .tagihan-filter .tabs .tab {
+    flex: 0 0 auto;
+  }
+
+  .tagihan-filter select {
+    width: 100%;
+  }
+
+  .tagihan-cicilan-row td {
+    padding: 10px 12px !important;
+  }
+
+  .tagihan-cicilan-dropdown {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .tagihan-cicilan-row .termin-list {
+    width: min(320px, 100%);
+  }
+
+  .termin-list li > div {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+
+  .termin-aksi .action-group {
     width: 100%;
   }
 }
@@ -11025,5 +11055,106 @@ input {
 
   .translation-tarif-body {
     padding: 0 10px 10px;
+  }
+}
+
+.site-footer .container {
+  align-items: center;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.standalone-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.standalone-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.standalone-main > .auth-page {
+  flex: 1;
+  min-height: 0;
+}
+
+.chatbot-widget {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.chatbot-panel {
+  width: min(380px, calc(100vw - 32px));
+  height: min(520px, calc(100vh - 104px));
+}
+
+@media (max-width: 600px) {
+  .site-header-inner {
+    height: 68px;
+    gap: 12px;
+  }
+
+  .site-nav {
+    top: 68px;
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .site-actions {
+    gap: 8px;
+  }
+
+  .site-footer {
+    padding: 18px 0;
+  }
+
+  .site-footer .container {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chatbot-widget {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .chatbot-panel {
+    width: calc(100vw - 24px);
+    height: min(520px, calc(100dvh - 88px));
+  }
+
+  .chatbot-launcher {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 480px) {
+  .brand-text strong {
+    font-size: 0.92rem;
+  }
+
+  .brand-text small {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 600px) {
+  .chatbot-panel {
+    height: calc(100dvh - 76px);
   }
 }

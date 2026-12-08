@@ -120,6 +120,96 @@ export const getPesananTerjemahanSaya = async (req, res) => {
   }
 };
 
+export const batalkanPesananTerjemahan = async (req, res) => {
+  const idPesanan = parseId(req.params.id);
+  if (!idPesanan) {
+    return res.status(400).json({ message: 'ID pesanan tidak valid' });
+  }
+
+  try {
+    const data = await prisma.$transaction(async (tx) => {
+      const pesanan = await tx.pesanan_terjemahan.findFirst({
+        where: { id_pesanan: idPesanan, id_pemohon: req.user.id },
+        include: {
+          tagihan: {
+            include: {
+              pembayaran: {
+                where: { id_cicilan: null },
+                select: { id_pembayaran: true },
+              },
+            },
+          },
+        },
+      });
+
+      if (!pesanan) throw httpError(404, 'Pesanan penerjemahan tidak ditemukan');
+      if (!['menunggu_pengecekan', 'menunggu_pembayaran'].includes(pesanan.status)) {
+        throw httpError(409, 'Pesanan tidak dapat dibatalkan pada tahap ini');
+      }
+
+      if (pesanan.tagihan) {
+        if (!['menunggu_pembayaran', 'kedaluwarsa'].includes(pesanan.tagihan.status)) {
+          throw httpError(409, 'Tagihan pesanan ini tidak dapat dibatalkan');
+        }
+        if (pesanan.tagihan.pembayaran.length > 0) {
+          throw httpError(409, 'Pesanan tidak dapat dibatalkan setelah bukti pembayaran diunggah');
+        }
+      }
+
+      const updated = await tx.pesanan_terjemahan.updateMany({
+        where: {
+          id_pesanan: idPesanan,
+          id_pemohon: req.user.id,
+          status: pesanan.status,
+          id_tagihan: pesanan.id_tagihan,
+        },
+        data: { status: 'dibatalkan' },
+      });
+      if (!updated.count) {
+        throw httpError(409, 'Status pesanan sudah berubah. Muat ulang halaman.');
+      }
+
+      if (pesanan.tagihan) {
+        const updatedTagihan = await tx.tagihan.updateMany({
+          where: {
+            id_tagihan: pesanan.tagihan.id_tagihan,
+            status: pesanan.tagihan.status,
+          },
+          data: { status: 'dibatalkan' },
+        });
+        if (!updatedTagihan.count) {
+          throw httpError(409, 'Status tagihan sudah berubah. Muat ulang halaman.');
+        }
+      }
+
+      await tx.riwayat_status_terjemahan.create({
+        data: {
+          id_pesanan: idPesanan,
+          status: 'dibatalkan',
+          keterangan: 'Pesanan dibatalkan oleh pemohon.',
+        },
+      });
+
+      await catatAudit(tx, req, {
+        aksi: 'batalkan_pesanan_terjemahan',
+        entitas: 'pesanan_terjemahan',
+        idEntitas: idPesanan,
+        detail: { status_sebelumnya: pesanan.status },
+      });
+
+      return { id_pesanan: idPesanan, status: 'dibatalkan' };
+    });
+
+    return res.json({ message: 'Pesanan penerjemahan berhasil dibatalkan', data });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Gagal membatalkan pesanan penerjemahan:', error);
+    return res.status(500).json({ message: 'Gagal membatalkan pesanan penerjemahan' });
+  }
+};
+
 export const unduhHasilPesananSaya = async (req, res) => {
   const idPesanan = parseId(req.params.id);
   if (!idPesanan) {

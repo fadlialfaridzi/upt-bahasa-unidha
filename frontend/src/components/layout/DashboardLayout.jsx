@@ -8,6 +8,7 @@ import { resolveNotificationIcon, resolveNotificationTarget } from '../../utils/
 import Icon from '../ui/Icon.jsx';
 import BrandLogo from '../ui/BrandLogo.jsx';
 import ChatbotWidget from '../dashboard/ChatbotWidget.jsx';
+import Footer from './Footer.jsx';
 import api from '../../services/api.js';
 
 const initialsOf = (name = '') =>
@@ -381,6 +382,7 @@ function DashboardLayout() {
         <main className="dash-content">
           <Outlet />
         </main>
+        <Footer />
       </div>
       <ChatbotWidget user={user} />
     </div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../../services/api.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import Icon from '../../../components/ui/Icon.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 
 const STATUS_SESI = {
@@ -47,6 +48,8 @@ function ToeflNilaiListPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [filter, setFilter] = useState({ q: '', status: '' });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,6 +79,12 @@ function ToeflNilaiListPage() {
     ));
   }, [sesiList, filter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage, pageSize],
+  );
   const hasFilter = Boolean(filter.q.trim() || filter.status);
 
   return (
@@ -120,7 +129,10 @@ function ToeflNilaiListPage() {
                 className="input"
                 placeholder="Cari nama sesi atau ruangan..."
                 value={filter.q}
-                onChange={(e) => setFilter((prev) => ({ ...prev, q: e.target.value }))}
+                onChange={(e) => {
+                  setFilter((prev) => ({ ...prev, q: e.target.value }));
+                  setPage(1);
+                }}
                 aria-label="Cari sesi nilai TOEFL"
               />
             </div>
@@ -128,7 +140,10 @@ function ToeflNilaiListPage() {
             <select
               className="input input-plain select"
               value={filter.status}
-              onChange={(e) => setFilter((prev) => ({ ...prev, status: e.target.value }))}
+              onChange={(e) => {
+                setFilter((prev) => ({ ...prev, status: e.target.value }));
+                setPage(1);
+              }}
               aria-label="Filter status sesi"
             >
               <option value="">Semua status</option>
@@ -140,7 +155,10 @@ function ToeflNilaiListPage() {
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                onClick={() => setFilter({ q: '', status: '' })}
+                onClick={() => {
+                  setFilter({ q: '', status: '' });
+                  setPage(1);
+                }}
               >
                 <Icon name="x" size={14} /> Reset
               </button>
@@ -167,78 +185,89 @@ function ToeflNilaiListPage() {
               }
             />
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Sesi TOEFL</th>
-                    <th>Jadwal &amp; Ruangan</th>
-                    <th>Status Sesi</th>
-                    <th className="nowrap">Peserta Hadir</th>
-                    <th>Progres Penilaian</th>
-                    <th className="nowrap">Rata-rata Final Score</th>
-                    <th className="nowrap">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((item) => {
-                    const statusMeta = STATUS_SESI[item.status] || { label: item.status, badge: 'badge-muted' };
-                    const persen = item.total_hadir > 0
-                      ? Math.min(100, Math.round((item.sudah_dinilai / item.total_hadir) * 100))
-                      : 0;
+            <>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Sesi TOEFL</th>
+                      <th>Jadwal &amp; Ruangan</th>
+                      <th>Status Sesi</th>
+                      <th className="nowrap">Peserta Hadir</th>
+                      <th>Progres Penilaian</th>
+                      <th className="nowrap">Rata-rata Final Score</th>
+                      <th className="nowrap">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paged.map((item) => {
+                      const statusMeta = STATUS_SESI[item.status] || { label: item.status, badge: 'badge-muted' };
+                      const persen = item.total_hadir > 0
+                        ? Math.min(100, Math.round((item.sudah_dinilai / item.total_hadir) * 100))
+                        : 0;
 
-                    return (
-                      <tr key={item.id_sesi}>
-                        <td>
-                          <p className="cell-title">{item.nama_sesi}</p>
-                          <p className="cell-sub">{item.total_peserta} peserta terverifikasi</p>
-                        </td>
-                        <td className="nowrap">
-                          <p>{formatTanggal(item.tanggal)}</p>
-                          <p className="cell-sub">
-                            {formatJam(item.jam_mulai)}–{formatJam(item.jam_selesai)} WIB · {item.ruang || 'Ruang belum ditentukan'}
-                          </p>
-                        </td>
-                        <td className="nowrap">
-                          <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
-                        </td>
-                        <td className="nowrap">
-                          <strong>{item.total_hadir}</strong>
-                          <span className="cell-sub"> / {item.total_peserta}</span>
-                        </td>
-                        <td style={{ minWidth: 160 }}>
-                          <p className="nowrap" style={{ marginBottom: 4 }}>
-                            <strong>{item.sudah_dinilai}</strong> / {item.total_hadir} dinilai
-                          </p>
-                          <div className="progress" aria-hidden="true">
-                            <span style={{ width: `${persen}%` }} />
-                          </div>
-                          <p className="cell-sub" style={{ marginTop: 2 }}>
-                            {item.total_hadir === 0
-                              ? 'Belum ada peserta hadir'
-                              : item.belum_dinilai === 0
-                                ? 'Semua peserta hadir telah dinilai'
-                                : `${item.belum_dinilai} peserta belum dinilai`}
-                          </p>
-                        </td>
-                        <td className="nowrap">
-                          <strong>{formatAngka(item.rerata_total)}</strong>
-                        </td>
-                        <td className="nowrap">
-                          <Link
-                            to={`${basePath}/sesi/${item.id_sesi}/nilai`}
-                            className="btn btn-primary btn-sm"
-                            style={{ textDecoration: 'none' }}
-                          >
-                            <Icon name="clipboard" size={14} /> Kelola Nilai
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      return (
+                        <tr key={item.id_sesi}>
+                          <td>
+                            <p className="cell-title">{item.nama_sesi}</p>
+                            <p className="cell-sub">{item.total_peserta} peserta terverifikasi</p>
+                          </td>
+                          <td className="nowrap">
+                            <p>{formatTanggal(item.tanggal)}</p>
+                            <p className="cell-sub">
+                              {formatJam(item.jam_mulai)}–{formatJam(item.jam_selesai)} WIB · {item.ruang || 'Ruang belum ditentukan'}
+                            </p>
+                          </td>
+                          <td className="nowrap">
+                            <span className={`badge ${statusMeta.badge}`}>{statusMeta.label}</span>
+                          </td>
+                          <td className="nowrap">
+                            <strong>{item.total_hadir}</strong>
+                            <span className="cell-sub"> / {item.total_peserta}</span>
+                          </td>
+                          <td style={{ minWidth: 160 }}>
+                            <p className="nowrap" style={{ marginBottom: 4 }}>
+                              <strong>{item.sudah_dinilai}</strong> / {item.total_hadir} dinilai
+                            </p>
+                            <div className="progress" aria-hidden="true">
+                              <span style={{ width: `${persen}%` }} />
+                            </div>
+                            <p className="cell-sub" style={{ marginTop: 2 }}>
+                              {item.total_hadir === 0
+                                ? 'Belum ada peserta hadir'
+                                : item.belum_dinilai === 0
+                                  ? 'Semua peserta hadir telah dinilai'
+                                  : `${item.belum_dinilai} peserta belum dinilai`}
+                            </p>
+                          </td>
+                          <td className="nowrap">
+                            <strong>{formatAngka(item.rerata_total)}</strong>
+                          </td>
+                          <td className="nowrap">
+                            <Link
+                              to={`${basePath}/sesi/${item.id_sesi}/nilai`}
+                              className="btn btn-primary btn-sm"
+                              style={{ textDecoration: 'none' }}
+                            >
+                              <Icon name="clipboard" size={14} /> Kelola Nilai
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ margin: '0 -22px -22px' }}>
+                <Pagination
+                  total={filtered.length}
+                  page={safePage}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </div>
+            </>
           )}
         </div>
       </section>

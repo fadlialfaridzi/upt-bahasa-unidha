@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import {
   EmptyState, PageHeader, Panel, StatGrid,
 } from '../../../components/dashboard/Widgets.jsx';
@@ -130,14 +131,22 @@ function TabBar({ tabs, active, onChange }) {
    Staf unduh dokumen mentah → input Total Biaya Final → terbitkan tagihan
    ═══════════════════════════════════════════════════════════════════════════*/
 function TabPesananBaru({ pesanan, onRefresh }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState(null);
   const [biaya, setBiaya] = useState('');
   const [batasBayar, setBatasBayar] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
 
   const list = pesanan.filter((p) => p.status === 'menunggu_pengecekan');
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageList = list.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const buka = (p) => {
     setSelected(p);
@@ -195,6 +204,24 @@ function TabPesananBaru({ pesanan, onRefresh }) {
     }
   };
 
+  const handleTolak = async () => {
+    if (!rejectTarget) return;
+    setRejecting(true);
+    try {
+      const response = await api.post(`/terjemahan/admin/pesanan/${rejectTarget.id_pesanan}/tolak`, {
+        alasan: rejectReason.trim() || undefined,
+      });
+      toast.success(response.data?.message || 'Dokumen pesanan berhasil ditolak.');
+      setRejectTarget(null);
+      setRejectReason('');
+      await onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Gagal menolak dokumen pesanan.');
+    } finally {
+      setRejecting(false);
+    }
+  };
+
   if (list.length === 0) {
     return (
       <EmptyState
@@ -206,47 +233,77 @@ function TabPesananBaru({ pesanan, onRefresh }) {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      {list.map((p) => (
-        <div key={p.id_pesanan} style={{
-          background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 'var(--radius)',
-          padding: '14px 16px', display: 'flex', justifyContent: 'space-between',
-          alignItems: 'flex-start', flexWrap: 'wrap', gap: 12,
-        }}>
-          <div style={{ display: 'grid', gap: 5, flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ color: 'var(--brand-900)' }}>
-                Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
-              </strong>
-              <Badge status={p.status} />
-            </div>
-            <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
-            <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
-            <RowKV
-              label="Halaman & Durasi"
-              value={`${p.jumlah_halaman ?? '—'} lbr · ${formatDurasiTerjemahan(p.estimasi_hari)}`}
-            />
-            <RowKV label="Tanggal Ajuan" value={tgl(p.tanggal_ajuan)} />
-            <RowKV label="Estimasi Awal" value={rupiah(p.estimasi_biaya)} />
-            {p.catatan_awal && <RowKV label="Keterangan" value={p.catatan_awal} />}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 170 }}>
-            <button
-              type="button"
-              className="btn btn-soft"
-              style={{ fontSize: '0.8rem' }}
-              disabled={!p.ada_dokumen_asli || downloadingId === p.id_pesanan}
-              onClick={() => handleUnduh(p)}
-            >
-              <Icon name="download" size={14} />
-              {downloadingId === p.id_pesanan ? 'Mengunduh...' : 'Unduh Dokumen'}
-            </button>
-            <button type="button" className="btn btn-primary" style={{ fontSize: '0.8rem' }} onClick={() => buka(p)}>
-              <Icon name="wallet" size={14} /> Terbitkan Tagihan
-            </button>
-          </div>
-        </div>
-      ))}
+    <div>
+      <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pesanan baru penerjemahan" tabIndex={0}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Pesanan / Dokumen</th>
+              <th>Pemohon</th>
+              <th>Bahasa</th>
+              <th>Diajukan / Durasi</th>
+              <th>Estimasi Awal</th>
+              <th>Status</th>
+              <th className="actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageList.map((p) => (
+              <tr key={p.id_pesanan}>
+                <td>
+                  <p className="cell-title">Pesanan #{p.id_pesanan}</p>
+                  <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                </td>
+                <td>
+                  <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                  <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
+                </td>
+                <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
+                <td>
+                  <p>{tgl(p.tanggal_ajuan)}</p>
+                  <p className="cell-sub">{p.jumlah_halaman ?? '—'} lbr · {formatDurasiTerjemahan(p.estimasi_hari)}</p>
+                </td>
+                <td>{rupiah(p.estimasi_biaya)}</td>
+                <td><Badge status={p.status} /></td>
+                <td className="actions">
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      disabled={!p.ada_dokumen_asli || downloadingId === p.id_pesanan}
+                      onClick={() => handleUnduh(p)}
+                    >
+                      <Icon name="download" size={14} />
+                      {downloadingId === p.id_pesanan ? 'Mengunduh...' : 'Dokumen'}
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => buka(p)}>
+                      <Icon name="wallet" size={14} /> Terbitkan Tagihan
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => { setRejectTarget(p); setRejectReason(''); }}
+                      aria-haspopup="dialog"
+                      aria-label={`Tolak dokumen pesanan #${p.id_pesanan}`}
+                    >
+                      Tolak
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ margin: '14px -22px -22px' }}>
+        <Pagination
+          total={list.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
 
       {selected && (
         <Modal
@@ -319,6 +376,52 @@ function TabPesananBaru({ pesanan, onRefresh }) {
           )}
         </Modal>
       )}
+
+      {rejectTarget && (
+        <Modal
+          title="Tolak dokumen pesanan?"
+          subtitle={`Pesanan #${rejectTarget.id_pesanan} · ${rejectTarget.pemohon?.nama_lengkap || 'Pemohon'}`}
+          onClose={() => {
+            if (!rejecting) {
+              setRejectTarget(null);
+              setRejectReason('');
+            }
+          }}
+          busy={rejecting}
+          size="md"
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => { setRejectTarget(null); setRejectReason(''); }}
+                disabled={rejecting}
+              >
+                Batal
+              </button>
+              <button type="button" className="btn btn-danger" onClick={handleTolak} disabled={rejecting}>
+                {rejecting ? 'Memproses...' : 'Tolak Dokumen'}
+              </button>
+            </>
+          )}
+        >
+          <p>Pesanan akan dibatalkan dan pemohon akan menerima notifikasi. Alasan penolakan bersifat opsional.</p>
+          <div className="field">
+            <label htmlFor="alasan-tolak-dokumen-terjemahan" className="field-label">Alasan penolakan (opsional)</label>
+            <textarea
+              id="alasan-tolak-dokumen-terjemahan"
+              className="input input-plain"
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              maxLength={150}
+              rows={3}
+              placeholder="Contoh: Dokumen buram atau halaman belum lengkap."
+              disabled={rejecting}
+            />
+            <p className="field-hint">{rejectReason.length} / 150 karakter</p>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -328,11 +431,16 @@ function TabPesananBaru({ pesanan, onRefresh }) {
    Tinjau bukti & putuskan via /api/pembayaran/:id/verifikasi
    ═══════════════════════════════════════════════════════════════════════════*/
 function TabVerifikasiBayar({ pesanan, onRefresh }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loadingId, setLoadingId] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
   const list = pesanan.filter((p) => p.status === 'menunggu_verifikasi');
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageList = list.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const lihatBukti = async (idPembayaran) => {
     try {
@@ -405,64 +513,83 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      {list.map((p) => {
-        const bayar = p.pembayaran_terakhir;
-        const busy = loadingId === `terima-${p.id_pesanan}` || loadingId === `tolak-${p.id_pesanan}`;
-        return (
-          <div key={p.id_pesanan} style={{
-            background: 'var(--bg)', border: '1px solid #fcd34d', borderRadius: 'var(--radius)',
-            padding: '14px 16px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
-          }}>
-            <div style={{ display: 'grid', gap: 5, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ color: 'var(--brand-900)' }}>
-                  Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
-                </strong>
-                <Badge status={p.status} />
-                {p.tagihan?.kode_tagihan && (
-                  <span className="badge badge-muted" style={{ fontSize: '0.68rem' }}>
-                    {p.tagihan.kode_tagihan}
-                  </span>
-                )}
-              </div>
-              <RowKV label="Pemohon" value={`${p.pemohon?.nama_lengkap || '—'} (${p.pemohon?.nim ?? p.pemohon?.email ?? '—'})`} />
-              <RowKV label="Bahasa" value={`${p.tarif_penerjemahan?.bahasa_asal} → ${p.tarif_penerjemahan?.bahasa_tujuan}`} />
-              <RowKV label="Total Tagihan" value={rupiah(p.tagihan?.total_tagihan)} />
-              <RowKV label="Tanggal Unggah" value={tgl(bayar?.tanggal_unggah)} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
-              <button
-                type="button"
-                className="btn btn-soft"
-                style={{ fontSize: '0.8rem' }}
-                disabled={!bayar?.id_pembayaran || busy}
-                onClick={() => lihatBukti(bayar.id_pembayaran)}
-              >
-                <Icon name="eye" size={14} /> Lihat Bukti Bayar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ fontSize: '0.8rem' }}
-                disabled={!bayar?.id_pembayaran || busy}
-                onClick={() => setujui(p)}
-              >
-                {loadingId === `terima-${p.id_pesanan}` ? 'Memproses...' : 'Verifikasi & Setujui'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-soft"
-                style={{ fontSize: '0.8rem', color: '#dc2626' }}
-                disabled={!bayar?.id_pembayaran || busy}
-                onClick={() => { setRejectTarget(p); setRejectReason(''); }}
-              >
-                Tolak Bukti
-              </button>
-            </div>
-          </div>
-        );
-      })}
+    <div>
+      <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar verifikasi pembayaran penerjemahan" tabIndex={0}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Pesanan / Dokumen</th>
+              <th>Pemohon</th>
+              <th>Bahasa</th>
+              <th>Total Tagihan</th>
+              <th>Tanggal Unggah</th>
+              <th>Status</th>
+              <th className="actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageList.map((p) => {
+              const bayar = p.pembayaran_terakhir;
+              const busy = loadingId === `terima-${p.id_pesanan}` || loadingId === `tolak-${p.id_pesanan}`;
+              return (
+                <tr key={p.id_pesanan}>
+                  <td>
+                    <p className="cell-title">Pesanan #{p.id_pesanan}</p>
+                    <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                    <p className="cell-sub">{p.tagihan?.kode_tagihan || 'Tagihan'}</p>
+                  </td>
+                  <td>
+                    <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                    <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
+                  </td>
+                  <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
+                  <td>{rupiah(p.tagihan?.total_tagihan)}</td>
+                  <td>{tgl(bayar?.tanggal_unggah)}</td>
+                  <td><Badge status={p.status} /></td>
+                  <td className="actions">
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        disabled={!bayar?.id_pembayaran || busy}
+                        onClick={() => lihatBukti(bayar.id_pembayaran)}
+                      >
+                        <Icon name="eye" size={14} /> Bukti
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={!bayar?.id_pembayaran || busy}
+                        onClick={() => setujui(p)}
+                      >
+                        {loadingId === `terima-${p.id_pesanan}` ? 'Memproses...' : 'Setujui'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        style={{ color: '#dc2626' }}
+                        disabled={!bayar?.id_pembayaran || busy}
+                        onClick={() => { setRejectTarget(p); setRejectReason(''); }}
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ margin: '14px -22px -22px' }}>
+        <Pagination
+          total={list.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
 
       {rejectTarget && (
         <Modal
@@ -522,6 +649,9 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
    TAB 3 — ALOKASI DOSEN (#35, relasi 1:1 + jadwal gabungan + rekomendasi)
    ═══════════════════════════════════════════════════════════════════════════*/
 function TabAlokasi({ pesanan, onRefresh }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [detailTargetId, setDetailTargetId] = useState(null);
   const [pilihan, setPilihan] = useState({});
   const [tenggatMap, setTenggatMap] = useState({});
   const [loadingId, setLoadingId] = useState(null);
@@ -542,6 +672,9 @@ function TabAlokasi({ pesanan, onRefresh }) {
     () => pesanan.filter((p) => p.status === 'terverifikasi'),
     [pesanan],
   );
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageList = list.slice((safePage - 1) * pageSize, safePage * pageSize);
   const startIso = todayIso();
 
   const isManualDeadline = useCallback((p) => (
@@ -647,7 +780,68 @@ function TabAlokasi({ pesanan, onRefresh }) {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      {list.map((p) => {
+      <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pesanan siap dialokasikan" tabIndex={0}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Pesanan / Dokumen</th>
+              <th>Pemohon</th>
+              <th>Bahasa</th>
+              <th>Halaman / Durasi</th>
+              <th>Tenggat</th>
+              <th>Status</th>
+              <th className="actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageList.map((p) => {
+              const perluManual = isManualDeadline(p);
+              return (
+                <tr key={p.id_pesanan}>
+                  <td>
+                    <p className="cell-title">Pesanan #{p.id_pesanan}</p>
+                    <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                  </td>
+                  <td>
+                    <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                    <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
+                  </td>
+                  <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
+                  <td>{p.jumlah_halaman ?? '—'} lbr · {formatDurasiTerjemahan(p.aturan_waktu?.durasi)}</td>
+                  <td>
+                    {perluManual
+                      ? tenggatMap[p.id_pesanan] ? tgl(tenggatMap[p.id_pesanan]) : 'Perlu ditentukan'
+                      : tgl(p.aturan_waktu?.tenggat_otomatis)}
+                  </td>
+                  <td><Badge status={p.status} /></td>
+                  <td className="actions">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setDetailTargetId(p.id_pesanan)}
+                      aria-haspopup="dialog"
+                      aria-label={`Detail dan alokasi pesanan #${p.id_pesanan}`}
+                    >
+                      Detail / Alokasi
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ margin: '0 -22px -22px' }}>
+        <Pagination
+          total={list.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
+
+      {list.filter((p) => p.id_pesanan === detailTargetId).map((p) => {
         const endIso = getEndIsoFor(p);
         const rangeKey = `${startIso}..${endIso}`;
         const rangeEntry = jadwalCache[rangeKey] || { loading: true, data: [], rentang: { tanggal_mulai: startIso, tanggal_selesai: endIso } };
@@ -684,7 +878,19 @@ function TabAlokasi({ pesanan, onRefresh }) {
         const melebihiKapasitas = selectedDosen && totalBebanTerpilih > 10;
 
         return (
-          <div key={p.id_pesanan} style={{
+          <Modal
+            key={p.id_pesanan}
+            title={`Detail dan alokasi pesanan #${p.id_pesanan}`}
+            subtitle={`${p.tarif_penerjemahan?.jenis_dokumen} · ${p.pemohon?.nama_lengkap || 'Pemohon'}`}
+            onClose={() => setDetailTargetId(null)}
+            size="xl"
+            footer={(
+              <button type="button" className="btn btn-outline" onClick={() => setDetailTargetId(null)}>
+                Tutup
+              </button>
+            )}
+          >
+          <div style={{
             background: 'var(--bg)', border: '1px solid #bbf7d0', borderRadius: 'var(--radius)',
             padding: '16px', display: 'grid', gap: 14,
           }}>
@@ -884,6 +1090,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
               </button>
             </div>
           </div>
+          </Modal>
         );
       })}
 
@@ -966,6 +1173,8 @@ function TabAlokasi({ pesanan, onRefresh }) {
 function ManajemenTerjemahanPage() {
   const [pesanan, setPesanan] = useState([]);
   const [activeTab, setActiveTab] = useState('baru');
+  const [pageProses, setPageProses] = useState(1);
+  const [pageSizeProses, setPageSizeProses] = useState(10);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -988,6 +1197,9 @@ function ManajemenTerjemahanPage() {
   const cVerif = pesanan.filter((p) => p.status === 'menunggu_verifikasi').length;
   const cAlokasi = pesanan.filter((p) => p.status === 'terverifikasi').length;
   const dalamProses = pesanan.filter((p) => ['dialokasikan', 'dikerjakan', 'revisi'].includes(p.status));
+  const totalPagesProses = Math.max(1, Math.ceil(dalamProses.length / pageSizeProses));
+  const safePageProses = Math.min(pageProses, totalPagesProses);
+  const pageProsesList = dalamProses.slice((safePageProses - 1) * pageSizeProses, safePageProses * pageSizeProses);
 
   const TABS = [
     { id: 'baru',    label: 'Pesanan Baru',     icon: 'file',   count: cBaru },
@@ -1040,31 +1252,49 @@ function ManajemenTerjemahanPage() {
 
       {dalamProses.length > 0 && (
         <Panel title="Sedang Diproses" icon="languages" subtitle="Job order yang sudah diteruskan ke dosen">
-          <div style={{ display: 'grid', gap: 10 }}>
-            {dalamProses.map((p) => (
-              <div key={p.id_pesanan} style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10,
-                padding: '10px 14px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--line)',
-              }}>
-                <div>
-                  <strong style={{ fontSize: '0.88rem', color: 'var(--brand-900)' }}>
-                    Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
-                  </strong>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                    {p.pemohon?.nama_lengkap} · {p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan} · {p.jumlah_halaman ?? '—'} hal.
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  {p.job_order?.penerjemah && (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                      Dosen: <strong>{p.job_order.penerjemah.nama_lengkap}</strong>
-                      {p.job_order.tenggat ? ` · Tenggat ${tgl(p.job_order.tenggat)}` : ''}
-                    </span>
-                  )}
-                  <Badge status={p.status} />
-                </div>
-              </div>
-            ))}
+          <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pesanan penerjemahan yang sedang diproses" tabIndex={0}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Pesanan / Dokumen</th>
+                  <th>Pemohon</th>
+                  <th>Bahasa</th>
+                  <th>Halaman</th>
+                  <th>Dosen / Tenggat</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageProsesList.map((p) => (
+                  <tr key={p.id_pesanan}>
+                    <td>
+                      <p className="cell-title">Pesanan #{p.id_pesanan}</p>
+                      <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                    </td>
+                    <td>
+                      <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                      <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
+                    </td>
+                    <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
+                    <td>{p.jumlah_halaman ?? '—'} lbr</td>
+                    <td>
+                      <p>{p.job_order?.penerjemah?.nama_lengkap || 'Belum ditentukan'}</p>
+                      <p className="cell-sub">{p.job_order?.tenggat ? `Tenggat ${tgl(p.job_order.tenggat)}` : 'Tenggat belum ditentukan'}</p>
+                    </td>
+                    <td><Badge status={p.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ margin: '14px -22px -22px' }}>
+            <Pagination
+              total={dalamProses.length}
+              page={safePageProses}
+              pageSize={pageSizeProses}
+              onPageChange={setPageProses}
+              onPageSizeChange={setPageSizeProses}
+            />
           </div>
         </Panel>
       )}

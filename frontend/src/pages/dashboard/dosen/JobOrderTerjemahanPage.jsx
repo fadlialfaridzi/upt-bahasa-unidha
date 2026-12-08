@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/AuthContext.jsx';
 import { ROLE_LABELS } from '../../../config/roles.js';
 import Icon from '../../../components/ui/Icon.jsx';
 import Modal from '../../../components/ui/Modal.jsx';
+import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../../components/dashboard/Widgets.jsx';
 
 const STATUS = {
@@ -66,6 +67,8 @@ function JobOrderTerjemahanPage() {
   const [tab, setTab] = useState('aktif');
   const [statusFilter, setStatusFilter] = useState('semua');
   const [urutan, setUrutan] = useState('tenggat');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [gagal, setGagal] = useState(false);
   const [aksiBerjalan, setAksiBerjalan] = useState(false);
@@ -115,6 +118,13 @@ function JobOrderTerjemahanPage() {
         ? new Date(b.tanggal_alokasi) - new Date(a.tanggal_alokasi)
         : new Date(a.waktu.tenggat) - new Date(b.waktu.tenggat)));
   }, [jobs, query, statusFilter, tab, urutan]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleJobs.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedJobs = useMemo(
+    () => visibleJobs.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [visibleJobs, safePage, pageSize],
+  );
 
   useEffect(() => {
     if (selectedId !== null && !visibleJobs.some((job) => job.id_job === selectedId)) {
@@ -311,10 +321,10 @@ function JobOrderTerjemahanPage() {
         </header>
 
         <div className="tabs" role="tablist" aria-label="Filter job order">
-          <button type="button" role="tab" aria-selected={tab === 'aktif'} className={`tab ${tab === 'aktif' ? 'active' : ''}`} onClick={() => { setTab('aktif'); setStatusFilter('semua'); }}>
+          <button type="button" role="tab" aria-selected={tab === 'aktif'} className={`tab ${tab === 'aktif' ? 'active' : ''}`} onClick={() => { setTab('aktif'); setStatusFilter('semua'); setPage(1); }}>
             Aktif <span className="tab-count">{(jobs || []).filter((job) => job.kategori !== 'selesai').length}</span>
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'selesai'} className={`tab ${tab === 'selesai' ? 'active' : ''}`} onClick={() => { setTab('selesai'); setStatusFilter('semua'); }}>
+          <button type="button" role="tab" aria-selected={tab === 'selesai'} className={`tab ${tab === 'selesai' ? 'active' : ''}`} onClick={() => { setTab('selesai'); setStatusFilter('semua'); setPage(1); }}>
             Selesai <span className="tab-count">{ringkasan.selesai}</span>
           </button>
         </div>
@@ -325,12 +335,12 @@ function JobOrderTerjemahanPage() {
             <input
               className="input"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
               placeholder="Cari nomor job order, dokumen, atau pemohon..."
               aria-label="Cari job order"
             />
           </label>
-          <select className="input select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter status">
+          <select className="input select" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} aria-label="Filter status">
             <option value="semua">Semua status</option>
             {tab === 'aktif' ? (
               <>
@@ -340,7 +350,7 @@ function JobOrderTerjemahanPage() {
               </>
             ) : <option value="selesai">Selesai</option>}
           </select>
-          <select className="input select" value={urutan} onChange={(event) => setUrutan(event.target.value)} aria-label="Urutkan job order">
+          <select className="input select" value={urutan} onChange={(event) => { setUrutan(event.target.value); setPage(1); }} aria-label="Urutkan job order">
             <option value="tenggat">Tenggat terdekat</option>
             <option value="terbaru">Penugasan terbaru</option>
           </select>
@@ -379,7 +389,7 @@ function JobOrderTerjemahanPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibleJobs.map((job) => {
+                {pagedJobs.map((job) => {
                   const status = STATUS[job.kategori];
                   const overdue = job.kategori !== 'selesai' && job.waktu.tingkat === 'terlambat';
                   return (
@@ -408,6 +418,17 @@ function JobOrderTerjemahanPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {!loading && !gagal && visibleJobs.length > 0 && (
+          <div style={{ margin: '22px -22px -22px' }}>
+            <Pagination
+              total={visibleJobs.length}
+              page={safePage}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </div>
         )}
       </section>

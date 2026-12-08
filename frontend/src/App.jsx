@@ -2,6 +2,7 @@ import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import Layout from './components/layout/Layout.jsx';
 import DashboardLayout from './components/layout/DashboardLayout.jsx';
+import StandaloneLayout from './components/layout/StandaloneLayout.jsx';
 import PrivateRoute from './components/common/PrivateRoute.jsx';
 import RoleRoute, { DashboardRedirect } from './components/common/RoleRoute.jsx';
 
@@ -79,11 +80,13 @@ function App() {
     <AuthProvider>
       <Routes>
         {/* Halaman auth berdiri sendiri (tanpa navbar publik) */}
-        <Route path="/login"           element={<LoginPage />} />
-        <Route path="/register"        element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/verify-otp"      element={<VerifyOtpPage />} />
-        <Route path="/reset-password"  element={<ResetPasswordPage />} />
+        <Route element={<StandaloneLayout />}>
+          <Route path="/login"           element={<LoginPage />} />
+          <Route path="/register"        element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/verify-otp"      element={<VerifyOtpPage />} />
+          <Route path="/reset-password"  element={<ResetPasswordPage />} />
+        </Route>
 
         {/* Dashboard per role - butuh login */}
         <Route element={<PrivateRoute />}>

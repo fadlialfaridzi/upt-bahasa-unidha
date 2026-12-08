@@ -79,4 +79,28 @@ describe('JobOrderTerjemahanPage', () => {
     expect(screen.getByText('TR-2026-0003 · Dokumen Legal')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Detail' })).toBeInTheDocument();
   });
+
+  it('membatasi jumlah job order per halaman dan menyediakan navigasi halaman', async () => {
+    const jobs = Array.from({ length: 11 }, (_, index) => ({
+      ...job,
+      id_job: job.id_job + index,
+      kode_job: `TR-2026-${String(index + 1).padStart(4, '0')}`,
+    }));
+    api.get.mockResolvedValue({
+      data: {
+        data: jobs,
+        ringkasan: { baru: 0, dikerjakan: 11, revisi: 0, selesai: 0 },
+      },
+    });
+
+    render(<JobOrderTerjemahanPage />);
+
+    expect(await screen.findByText('TR-2026-0001 · Dokumen Legal')).toBeInTheDocument();
+    expect(screen.queryByText('TR-2026-0011 · Dokumen Legal')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' }));
+
+    expect(await screen.findByText('TR-2026-0011 · Dokumen Legal')).toBeInTheDocument();
+    expect(screen.queryByText('TR-2026-0001 · Dokumen Legal')).not.toBeInTheDocument();
+  });
 });

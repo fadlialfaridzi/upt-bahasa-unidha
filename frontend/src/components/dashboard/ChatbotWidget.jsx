@@ -126,24 +126,12 @@ export default function ChatbotWidget({ user }) {
   const baruMulai = messages.length <= 1;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        right: 20,
-        bottom: 20,
-        zIndex: 60,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-end',
-        gap: 12,
-      }}
-    >
+    <div className="chatbot-widget">
       {open && (
         <section
+          className="chatbot-panel"
           aria-label="Asisten AI UPT Bahasa"
           style={{
-            width: 'min(380px, calc(100vw - 32px))',
-            height: 'min(520px, calc(100vh - 104px))',
             background: '#ffffff',
             borderRadius: 16,
             border: '1px solid var(--line, #e2e8f0)',
@@ -365,6 +353,7 @@ export default function ChatbotWidget({ user }) {
 
       <button
         type="button"
+        className="chatbot-launcher"
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Tutup Asisten AI' : 'Buka Asisten AI'}
         style={{

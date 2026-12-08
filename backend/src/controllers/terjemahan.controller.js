@@ -576,6 +576,84 @@ export const getAdminPesananTerjemahan = async (req, res) => {
   }
 };
 
+export const tolakDokumenPesananTerjemahan = async (req, res) => {
+  const idPesanan = parseId(req.params.id);
+  if (!idPesanan) {
+    return res.status(400).json({ message: 'ID pesanan tidak valid' });
+  }
+
+  const alasanRaw = req.body?.alasan;
+  if (alasanRaw != null && typeof alasanRaw !== 'string') {
+    return res.status(400).json({ message: 'Alasan penolakan tidak valid' });
+  }
+  const alasan = typeof alasanRaw === 'string' ? alasanRaw.trim() : '';
+  if (alasan.length > 150) {
+    return res.status(400).json({ message: 'Alasan penolakan maksimal 150 karakter' });
+  }
+
+  try {
+    const data = await prisma.$transaction(async (tx) => {
+      const pesanan = await tx.pesanan_terjemahan.findUnique({
+        where: { id_pesanan: idPesanan },
+        select: { id_pesanan: true, id_pemohon: true, id_tagihan: true, status: true },
+      });
+      if (!pesanan) throw httpError(404, 'Pesanan penerjemahan tidak ditemukan');
+      if (pesanan.status !== 'menunggu_pengecekan' || pesanan.id_tagihan) {
+        throw httpError(409, 'Dokumen hanya dapat ditolak saat pesanan menunggu pengecekan');
+      }
+
+      const updated = await tx.pesanan_terjemahan.updateMany({
+        where: {
+          id_pesanan: idPesanan,
+          status: 'menunggu_pengecekan',
+          id_tagihan: null,
+        },
+        data: { status: 'dibatalkan' },
+      });
+      if (!updated.count) {
+        throw httpError(409, 'Status pesanan sudah berubah. Muat ulang halaman.');
+      }
+
+      const keterangan = alasan
+        ? `Dokumen ditolak oleh Admin: ${alasan}`
+        : 'Dokumen ditolak oleh Admin.';
+      await tx.riwayat_status_terjemahan.create({
+        data: {
+          id_pesanan: idPesanan,
+          status: 'dibatalkan',
+          keterangan: keterangan.slice(0, 150),
+        },
+      });
+
+      await tx.notifikasi.create({
+        data: {
+          id_pengguna: pesanan.id_pemohon,
+          jenis: 'terjemahan_status',
+          judul: 'Dokumen penerjemahan ditolak',
+          pesan: `Pesanan penerjemahan #${idPesanan} ditolak oleh Admin. ${alasan || 'Dokumen tidak memenuhi persyaratan.'}`.slice(0, 255),
+        },
+      });
+
+      await catatAudit(tx, req, {
+        aksi: 'tolak_dokumen_terjemahan',
+        entitas: 'pesanan_terjemahan',
+        idEntitas: idPesanan,
+        detail: { alasan: alasan || null },
+      });
+
+      return { id_pesanan: idPesanan, status: 'dibatalkan', alasan: alasan || null };
+    });
+
+    return res.json({ message: 'Dokumen pesanan penerjemahan berhasil ditolak', data });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Gagal menolak dokumen pesanan penerjemahan:', error);
+    return res.status(500).json({ message: 'Gagal menolak dokumen pesanan penerjemahan' });
+  }
+};
+
 // GET /api/terjemahan/admin/pesanan/:id/dokumen — Unduh dokumen asli peserta oleh Staf UPT
 export const unduhDokumenAsliAdmin = async (req, res) => {
   const idPesanan = parseId(req.params.id);

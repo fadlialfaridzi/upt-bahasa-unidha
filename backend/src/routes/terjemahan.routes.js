@@ -6,6 +6,7 @@ import {
   getDaftarPenerjemahAdmin,
   getDaftarTarifTerjemahan,
   terbitkanTagihanTerjemahan,
+  tolakDokumenPesananTerjemahan,
   unduhDokumenAsliAdmin,
   uploadBuktiTerjemahan,
 } from '../controllers/terjemahan.controller.js';
@@ -21,6 +22,7 @@ import {
 } from '../controllers/job-order.controller.js';
 import {
   ajukanRevisiTerjemahan,
+  batalkanPesananTerjemahan,
   getPesananTerjemahanSaya,
   unduhHasilPesananSaya,
 } from '../controllers/pesanan-terjemahan.controller.js';
@@ -38,12 +40,14 @@ router.get('/tarif', authenticate, getDaftarTarifTerjemahan);
 // Peserta: pengajuan, pelacakan, unggah bukti bayar, unduh hasil, & revisi
 router.post('/ajukan', authenticate, authorizeRole('peserta'), upload.single('dokumen'), ajukanTerjemahan);
 router.get('/my-orders', authenticate, authorizeRole('peserta'), getPesananTerjemahanSaya);
+router.post('/my-orders/:id/cancel', authenticate, authorizeRole('peserta'), batalkanPesananTerjemahan);
 router.post('/my-orders/:id/pembayaran', authenticate, authorizeRole('peserta'), uploadBukti.single('bukti'), uploadBuktiTerjemahan);
 router.get('/my-orders/:id/hasil', authenticate, authorizeRole('peserta'), unduhHasilPesananSaya);
 router.post('/my-orders/:id/revisi', authenticate, authorizeRole('peserta'), ajukanRevisiTerjemahan);
 
 // Admin / Staf UPT: manajemen pesanan, tagihan, alokasi penerjemah, & unduh hasil
 router.get('/admin/pesanan', authenticate, authorizeAdmin, getAdminPesananTerjemahan);
+router.post('/admin/pesanan/:id/tolak', authenticate, authorizeAdmin, tolakDokumenPesananTerjemahan);
 router.get('/admin/pesanan/:id/dokumen', authenticate, authorizeAdmin, unduhDokumenAsliAdmin);
 router.post('/admin/pesanan/:id/tagihan', authenticate, authorizeAdmin, terbitkanTagihanTerjemahan);
 router.post('/admin/pesanan/:id/alokasi', authenticate, authorizeAdmin, alokasiPenerjemah);

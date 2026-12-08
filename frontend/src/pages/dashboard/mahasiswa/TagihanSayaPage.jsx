@@ -488,7 +488,7 @@ function TagihanSayaPage() {
                     const lay = LAYANAN[t.jenis_layanan] || { label: t.jenis_layanan, icon: 'wallet' };
                     const telat = lewatBatas(t);
                     const isSorot = sorot === t.kode_tagihan;
-                    const isExpanded = Boolean(expandedCicilan[t.id_tagihan]) || (Boolean(t.cicilan) && t.harus_dibayar > 0);
+                    const isExpanded = Boolean(expandedCicilan[t.id_tagihan]);
                     const detailHref = t.layanan.id_kelas && t.layanan.status_pendaftaran === 'terverifikasi'
                       ? { to: `/dashboard/mahasiswa/kelas/${t.layanan.id_kelas}`, label: 'Buka kelas' }
                       : t.jenis_layanan === 'toefl'
@@ -572,10 +572,18 @@ function TagihanSayaPage() {
                               {t.cicilan && (
                                 <button
                                   type="button"
-                                  className="btn btn-soft btn-sm"
+                                  className="btn btn-soft btn-sm tagihan-cicilan-toggle"
                                   onClick={() => toggleCicilan(t.id_tagihan)}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={isExpanded ? `cicilan-tagihan-${t.id_tagihan}` : undefined}
+                                  aria-label={`${isExpanded ? 'Tutup' : 'Tampilkan'} cicilan ${t.kode_tagihan}`}
                                 >
-                                  {isExpanded ? 'Tutup cicilan' : `Cicilan (${t.cicilan.length})`}
+                                  Cicilan ({t.cicilan.length})
+                                  <Icon
+                                    name="chevronDown"
+                                    size={14}
+                                    style={{ transform: isExpanded ? 'rotate(180deg)' : undefined }}
+                                  />
                                 </button>
                               )}
                             </div>
@@ -583,42 +591,44 @@ function TagihanSayaPage() {
                         </tr>
 
                         {t.cicilan && isExpanded && (
-                          <tr style={{ background: '#f8fbfa' }}>
+                          <tr id={`cicilan-tagihan-${t.id_tagihan}`} className="tagihan-cicilan-row" style={{ background: '#f8fbfa' }}>
                             <td colSpan={4} style={{ padding: '12px 22px' }}>
-                              <ul className="termin-list" style={{ margin: 0 }}>
-                                {t.cicilan.map((c) => {
-                                  const cs = STATUS_CICILAN[c.status] ?? { label: c.status, badge: 'badge-muted' };
-                                  return (
-                                    <li key={c.id_cicilan} className={`is-${c.status}`}>
-                                      <div>
-                                        <strong>Cicilan ke-{c.cicilan_ke}</strong>{' '}
-                                        <span className={`badge ${cs.badge}`}>{cs.label}</span>
-                                        <p className="cell-sub">{c.kode_termin} · jatuh tempo {formatTanggal(c.jatuh_tempo)}</p>
-                                        <CatatanBayar p={c.pembayaran} />
-                                      </div>
-                                      <div className="termin-aksi">
-                                        <strong>{formatRupiah(c.nominal)}</strong>
-                                        <div className="action-group">
-                                          {c.pembayaran && (
-                                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setLihat({ tagihan: t, cicilan: c })}>
-                                              <Icon name="eye" size={14} /> Bukti
-                                            </button>
-                                          )}
-                                          {c.bisa_unggah && (
-                                            <button
-                                              type="button"
-                                              className={`btn btn-sm ${c.status === 'menunggu_pembayaran' ? 'btn-primary' : 'btn-outline'}`}
-                                              onClick={() => setUnggah({ tagihan: t, cicilan: c })}
-                                            >
-                                              <Icon name="upload" size={14} /> {c.label_unggah}
-                                            </button>
-                                          )}
+                              <div className="tagihan-cicilan-dropdown">
+                                <ul className="termin-list" style={{ margin: 0 }}>
+                                  {t.cicilan.map((c) => {
+                                    const cs = STATUS_CICILAN[c.status] ?? { label: c.status, badge: 'badge-muted' };
+                                    return (
+                                      <li key={c.id_cicilan} className={`is-${c.status}`}>
+                                        <div>
+                                          <strong>Cicilan ke-{c.cicilan_ke}</strong>{' '}
+                                          <span className={`badge ${cs.badge}`}>{cs.label}</span>
+                                          <p className="cell-sub">{c.kode_termin} · jatuh tempo {formatTanggal(c.jatuh_tempo)}</p>
+                                          <CatatanBayar p={c.pembayaran} />
                                         </div>
-                                      </div>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
+                                        <div className="termin-aksi">
+                                          <strong>{formatRupiah(c.nominal)}</strong>
+                                          <div className="action-group">
+                                            {c.pembayaran && (
+                                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setLihat({ tagihan: t, cicilan: c })}>
+                                                <Icon name="eye" size={14} /> Bukti
+                                              </button>
+                                            )}
+                                            {c.bisa_unggah && (
+                                              <button
+                                                type="button"
+                                                className={`btn btn-sm ${c.status === 'menunggu_pembayaran' ? 'btn-primary' : 'btn-outline'}`}
+                                                onClick={() => setUnggah({ tagihan: t, cicilan: c })}
+                                              >
+                                                <Icon name="upload" size={14} /> {c.label_unggah}
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              </div>
                             </td>
                           </tr>
                         )}
