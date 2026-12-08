@@ -184,8 +184,10 @@ export const uploadHasilJobOrder = async (req, res) => {
       if (!job || job.pesanan_terjemahan.status === 'dibatalkan') {
         throw Object.assign(new Error('Job order tidak ditemukan'), { status: 404 });
       }
-      const siapUnggah = (job.status === 'dikerjakan' && job.pesanan_terjemahan.status === 'dikerjakan')
-        || (job.status === 'selesai' && job.pesanan_terjemahan.status === 'revisi');
+      if (job.status === 'selesai' && job.pesanan_terjemahan.status === 'revisi') {
+        throw Object.assign(new Error('Klik Mulai revisi terlebih dahulu sebelum mengunggah hasil revisi'), { status: 409 });
+      }
+      const siapUnggah = job.status === 'dikerjakan' && job.pesanan_terjemahan.status === 'dikerjakan';
       if (!siapUnggah) {
         throw Object.assign(new Error('Mulai pengerjaan job order sebelum mengunggah hasil'), { status: 409 });
       }
@@ -228,7 +230,7 @@ export const uploadHasilJobOrder = async (req, res) => {
           id_pengguna: job.pesanan_terjemahan.id_pemohon,
           jenis: 'terjemahan_hasil',
           judul: unggahRevisi ? 'Hasil revisi tersedia' : 'Hasil terjemahan tersedia',
-          pesan: `Dosen penerjemah telah mengunggah hasil versi ${versiBerikutnya} untuk pesanan #${job.id_pesanan}. Buka Penerjemahan Saya untuk mengunduhnya.`,
+          pesan: `Dosen penerjemah telah mengunggah hasil versi ${versiBerikutnya} untuk pesanan penerjemahan Anda. Buka Penerjemahan Saya untuk mengunduhnya.`,
         },
       });
       await catatAudit(tx, req, {
@@ -347,7 +349,7 @@ export const ubahStatusJobOrder = async (req, res) => {
               id_pengguna,
               jenis: 'terjemahan_ditolak',
               judul: 'Penugasan terjemahan ditolak dosen',
-              pesan: `${namaDosen} menolak pesanan #${job.id_pesanan} (${job.pesanan_terjemahan.tarif_penerjemahan.jenis_dokumen}). Alasan: ${alasanTolak}`.slice(0, 255),
+              pesan: `${namaDosen} menolak penugasan penerjemahan (${job.pesanan_terjemahan.tarif_penerjemahan.jenis_dokumen}). Alasan: ${alasanTolak}`.slice(0, 255),
             })),
           });
         }
@@ -384,7 +386,7 @@ export const ubahStatusJobOrder = async (req, res) => {
             id_pengguna: job.pesanan_terjemahan.id_pemohon,
             jenis: 'terjemahan_proses',
             judul: 'Penugasan penerjemah diterima',
-            pesan: `Penerjemah telah menerima penugasan pesanan #${job.id_pesanan}.`,
+            pesan: 'Penerjemah telah menerima penugasan pesanan penerjemahan Anda.',
           },
         });
         await catatAudit(tx, req, {
@@ -429,7 +431,7 @@ export const ubahStatusJobOrder = async (req, res) => {
             id_pengguna: job.pesanan_terjemahan.id_pemohon,
             jenis: 'terjemahan_proses',
             judul: mulaiRevisi ? 'Revisi mulai dikerjakan' : 'Pesanan terjemahan mulai dikerjakan',
-            pesan: `Penerjemah telah mulai ${mulaiRevisi ? 'memperbaiki' : 'menerjemahkan'} pesanan #${job.id_pesanan}.`,
+            pesan: `Penerjemah telah mulai ${mulaiRevisi ? 'memperbaiki' : 'menerjemahkan'} dokumen Anda.`,
           },
         });
         await catatAudit(tx, req, {

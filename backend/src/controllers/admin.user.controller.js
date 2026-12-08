@@ -21,6 +21,14 @@ async function logAudit(idPengguna, aksi, entitas, idEntitas, detail, ip) {
   }
 }
 
+// Matriks role tambahan (switch role) yang diizinkan berdasarkan role utama
+const ALLOWED_EXTRA_ROLES = {
+  peserta: [],
+  pengajar: ['staf_upt'],
+  staf_upt: ['pengajar'],
+  super_admin: ['pengajar', 'staf_upt'],
+};
+
 /**
  * Validasi role untuk buat/ubah akun.
  * Super Admin tidak bisa ditambahkan lewat kelola akun, dan role akun Super Admin yang ada tidak bisa diubah.
@@ -35,7 +43,11 @@ async function validasiRole({ idRole, idRoleEkstra, existing = null }) {
 
   if (!byId.has(roleBaru)) return 'Role utama tidak valid';
   if (ekstraBaru !== null && !byId.has(ekstraBaru)) return 'Role tambahan tidak valid';
-  if (byId.get(roleBaru) === 'penerjemah' || byId.get(ekstraBaru) === 'penerjemah') {
+
+  const namaRoleBaru = byId.get(roleBaru);
+  const namaEkstraBaru = ekstraBaru !== null ? byId.get(ekstraBaru) : null;
+
+  if (namaRoleBaru === 'penerjemah' || namaEkstraBaru === 'penerjemah') {
     return 'Role penerjemah sudah dihapus. Gunakan role Dosen (pengajar).';
   }
 
@@ -46,6 +58,19 @@ async function validasiRole({ idRole, idRoleEkstra, existing = null }) {
   }
   if (ekstraBaru === superAdminId) return 'Super Admin tidak dapat dijadikan role tambahan';
   if (ekstraBaru !== null && ekstraBaru === roleBaru) return 'Role tambahan tidak boleh sama dengan role utama';
+
+  if (namaEkstraBaru !== null) {
+    if (namaRoleBaru === 'peserta') {
+      return 'Akun Mahasiswa tidak dapat diberikan switch role.';
+    }
+    if (namaEkstraBaru === 'peserta') {
+      return 'Role Mahasiswa tidak dapat dijadikan switch role.';
+    }
+    const allowed = ALLOWED_EXTRA_ROLES[namaRoleBaru] || [];
+    if (!allowed.includes(namaEkstraBaru)) {
+      return 'Kombinasi role utama dan role tambahan (switch role) tidak diizinkan.';
+    }
+  }
   return null;
 }
 

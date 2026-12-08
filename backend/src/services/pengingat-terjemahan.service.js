@@ -8,7 +8,7 @@ const JENIS = 'terjemahan_pengingat';
 const isiPengingat = (job) => {
   const waktu = infoWaktuJob(job);
   const jenisKerja = waktu.revisi ? 'revisi' : 'pengerjaan';
-  const pesanan = `pesanan #${job.id_pesanan}`;
+  const pesanan = 'pesanan penerjemahan';
   if (waktu.tingkat === 'terlambat') {
     return {
       judul: `Tenggat ${jenisKerja} terlewat`,

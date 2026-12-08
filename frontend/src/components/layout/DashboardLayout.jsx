@@ -10,6 +10,7 @@ import BrandLogo from '../ui/BrandLogo.jsx';
 import ChatbotWidget from '../dashboard/ChatbotWidget.jsx';
 import Footer from './Footer.jsx';
 import api from '../../services/api.js';
+import './DashboardLayout.css';
 
 const initialsOf = (name = '') =>
   name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -148,9 +149,9 @@ function DashboardLayout() {
     navigate('/login', { replace: true });
   };
 
-  // Tampilkan tombol switch hanya jika punya role_ekstra
-  const canSwitch = !!user.role_ekstra;
-  const switchLabel = SWITCH_LABEL[user.role] || `Beralih ke ${ROLE_LABELS[user.role_ekstra] ?? user.role_ekstra}`;
+  // Tampilkan tombol switch hanya jika punya role_ekstra dan bukan peserta (mahasiswa)
+  const canSwitch = Boolean(user.role_ekstra && user.role !== 'peserta' && user.role_ekstra !== 'peserta');
+  const switchLabel = `Beralih ke ${ROLE_LABELS[user.role_ekstra] ?? user.role_ekstra}`;
 
   const handleSwitchRole = async () => {
     if (!user.role_ekstra) return;

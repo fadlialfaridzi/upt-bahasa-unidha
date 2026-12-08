@@ -252,7 +252,7 @@ export const ajukanTerjemahan = async (req, res) => {
             id_pengguna,
             jenis: 'terjemahan_baru',
             judul: 'Pengajuan penerjemahan baru',
-            pesan: `${pesanan.pemohon.nama_lengkap} mengajukan penerjemahan #${pesanan.id_pesanan} (${tarif.jenis_dokumen}, ${jumlahHalamanRaw} hal.).`.slice(0, 255),
+            pesan: `${pesanan.pemohon.nama_lengkap} mengajukan penerjemahan (${tarif.jenis_dokumen}, ${jumlahHalamanRaw} hal.).`.slice(0, 255),
           })),
         });
       }
@@ -389,7 +389,7 @@ export const uploadBuktiTerjemahan = async (req, res) => {
           id_pengguna: req.user.id,
           jenis: 'pembayaran',
           judul: 'Bukti pembayaran sedang diverifikasi',
-          pesan: `Bukti pembayaran ${pesanan.tagihan.kode_tagihan} untuk pesanan #${idPesanan} telah dikirim dan menunggu verifikasi Staf UPT.`.slice(0, 255),
+          pesan: `Bukti pembayaran ${pesanan.tagihan.kode_tagihan} telah dikirim dan menunggu verifikasi Staf UPT.`.slice(0, 255),
         },
       });
 
@@ -409,7 +409,7 @@ export const uploadBuktiTerjemahan = async (req, res) => {
             id_pengguna,
             jenis: 'terjemahan_pembayaran',
             judul: 'Bukti pembayaran terjemahan perlu divalidasi',
-            pesan: `${pesanan.pemohon.nama_lengkap} mengunggah bukti bayar tagihan ${pesanan.tagihan.kode_tagihan} (pesanan #${idPesanan}).`.slice(0, 255),
+            pesan: `${pesanan.pemohon.nama_lengkap} mengunggah bukti bayar tagihan ${pesanan.tagihan.kode_tagihan}.`.slice(0, 255),
           })),
         });
       }
@@ -630,7 +630,7 @@ export const tolakDokumenPesananTerjemahan = async (req, res) => {
           id_pengguna: pesanan.id_pemohon,
           jenis: 'terjemahan_status',
           judul: 'Dokumen penerjemahan ditolak',
-          pesan: `Pesanan penerjemahan #${idPesanan} ditolak oleh Admin. ${alasan || 'Dokumen tidak memenuhi persyaratan.'}`.slice(0, 255),
+          pesan: `Pengajuan penerjemahan Anda ditolak oleh Admin. ${alasan || 'Dokumen tidak memenuhi persyaratan.'}`.slice(0, 255),
         },
       });
 
@@ -778,7 +778,7 @@ export const terbitkanTagihanTerjemahan = async (req, res) => {
           id_pengguna: pesanan.id_pemohon,
           jenis: 'pembayaran',
           judul: 'Tagihan penerjemahan diterbitkan',
-          pesan: `Tagihan ${kodeTagihan} sebesar Rp${formattedNominal} untuk pesanan #${idPesanan} telah diterbitkan. Silakan lakukan pembayaran dan unggah bukti setor.`.slice(0, 255),
+          pesan: `Tagihan ${kodeTagihan} sebesar Rp${formattedNominal} untuk penerjemahan Anda telah diterbitkan. Silakan lakukan pembayaran dan unggah bukti setor.`.slice(0, 255),
         },
       });
 
@@ -1012,7 +1012,7 @@ export const getDaftarPenerjemahAdmin = async (req, res) => {
             jam_mulai: null,
             jam_selesai: null,
             durasi_jam: null,
-            judul: `Pesanan #${j.pesanan_terjemahan?.id_pesanan} · ${tarif?.jenis_dokumen || 'Terjemahan'}`,
+            judul: `${tarif?.jenis_dokumen || 'Terjemahan'}`,
             keterangan: `${hal} hal. · ${statusTampil} · tenggat ${tenggatIso}`,
           });
         }
@@ -1191,7 +1191,7 @@ export const alokasiPenerjemah = async (req, res) => {
           id_pengguna: idPenerjemah,
           jenis: 'terjemahan_tugas',
           judul: 'Penugasan penerjemahan baru',
-          pesan: `Anda ditugaskan menerjemahkan pesanan #${idPesanan} (${pesanan.tarif_penerjemahan.jenis_dokumen}, ${pesanan.jumlah_halaman ?? '-'} lbr). Waktu pengerjaan: ${durasiTeks}tenggat ${tenggatIso}.`.slice(0, 255),
+          pesan: `Anda ditugaskan menerjemahkan dokumen (${pesanan.tarif_penerjemahan.jenis_dokumen}, ${pesanan.jumlah_halaman ?? '-'} lbr). Waktu pengerjaan: ${durasiTeks}tenggat ${tenggatIso}.`.slice(0, 255),
         },
       });
 
@@ -1200,7 +1200,7 @@ export const alokasiPenerjemah = async (req, res) => {
           id_pengguna: pesanan.id_pemohon,
           jenis: 'terjemahan_alokasi',
           judul: 'Penerjemah telah ditugaskan',
-          pesan: `Pesanan penerjemahan #${idPesanan} telah dialokasikan kepada penerjemah dengan target selesai ${tenggatIso}.`.slice(0, 255),
+          pesan: `Pesanan penerjemahan Anda telah dialokasikan kepada penerjemah dengan target selesai ${tenggatIso}.`.slice(0, 255),
         },
       });
 

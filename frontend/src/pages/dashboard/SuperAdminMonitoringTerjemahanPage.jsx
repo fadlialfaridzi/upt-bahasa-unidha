@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { EmptyState, PageHeader, StatGrid } from '../../components/dashboard/Widgets.jsx';
 import { ChartCard, ColumnChart, SegmentedBar } from '../../components/dashboard/Charts.jsx';
 import Icon from '../../components/ui/Icon.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
+import { unduhPdf } from '../../utils/exportLaporan.js';
 
 const STATUS_PESANAN_OPTIONS = [
   { key: 'menunggu_pengecekan', label: 'Menunggu Pengecekan', badge: 'badge-warning' },
@@ -367,6 +369,68 @@ function SuperAdminMonitoringTerjemahanPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'id-ID'));
   }, [opsiJenisDokumen, draftFilter.jenis_dokumen]);
 
+  const [tableSearch, setTableSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const filteredPesananList = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) return pesananList;
+    return pesananList.filter((row) => [
+      row.kode_pesanan,
+      row.kode_tagihan,
+      formatJenisDokumen(row.jenis_dokumen),
+      row.pasangan_bahasa,
+      (STATUS_PESANAN_MAP[row.status_pesanan] || { label: row.status_pesanan }).label,
+      (STATUS_TAGIHAN_MAP[row.status_tagihan] || { label: row.status_tagihan }).label,
+    ].some((v) => String(v || '').toLowerCase().includes(q)));
+  }, [pesananList, tableSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPesananList.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedPesananList = useMemo(
+    () => filteredPesananList.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredPesananList, safePage, pageSize],
+  );
+
+  const handleDownloadPdf = async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const periodeLabel = appliedFilter.tanggal_mulai || appliedFilter.tanggal_selesai
+      ? `${appliedFilter.tanggal_mulai ? formatTanggalLengkap(appliedFilter.tanggal_mulai) : 'Awal'} s.d. ${appliedFilter.tanggal_selesai ? formatTanggalLengkap(appliedFilter.tanggal_selesai) : 'Sekarang'}`
+      : 'Semua periode';
+
+    await unduhPdf({
+      filename: `laporan-monitoring-penerjemahan-${today}.pdf`,
+      title: 'Laporan Monitoring Penerjemahan — UPT Bahasa UNIDHA',
+      landscape: true,
+      metaLeft: [
+        ['Periode', periodeLabel],
+        ['Total Permintaan', `${ringkasan.total_permintaan} permintaan (${ringkasan.permintaan_aktif} aktif · ${ringkasan.permintaan_selesai} selesai)`],
+        ['Tingkat Penyelesaian', `${ringkasan.tingkat_penyelesaian ?? 0}%`],
+      ],
+      metaRight: [
+        ['Revisi / Terlambat', `${ringkasan.permintaan_revisi} revisi aktif · ${ringkasan.job_terlambat_aktif} terlambat`],
+        ['Dibatalkan', `${ringkasan.permintaan_dibatalkan} permintaan`],
+        ['Diunduh', formatTanggalLengkap(today)],
+      ],
+      headers: ['No', 'Dokumen & Bahasa', 'Kode', 'Halaman', 'Status Pesanan', 'Status Tagihan', 'Status Job', 'Tgl Ajuan / Tenggat'],
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        3: { cellWidth: 16, halign: 'center' },
+      },
+      rows: filteredPesananList.map((row, idx) => [
+        idx + 1,
+        `${formatJenisDokumen(row.jenis_dokumen)}\n${row.pasangan_bahasa || '-'}`,
+        `${row.kode_pesanan || '-'}\n${row.kode_tagihan || 'Belum terbit'}`,
+        row.jumlah_halaman != null ? `${row.jumlah_halaman} hal.` : '—',
+        (STATUS_PESANAN_MAP[row.status_pesanan] || { label: row.status_pesanan || '—' }).label,
+        (STATUS_TAGIHAN_MAP[row.status_tagihan] || { label: row.status_tagihan || '—' }).label,
+        (STATUS_JOB_MAP[row.kategori_job] || { label: row.kategori_job || '—' }).label,
+        `Ajuan ${formatTanggalLengkap(row.tanggal_ajuan)}\nTenggat ${formatTanggalLengkap(row.tenggat)}`,
+      ]),
+    });
+  };
+
   // Defense-in-depth authorization check
   if (!isSuperAdmin) {
     return (
@@ -379,49 +443,35 @@ function SuperAdminMonitoringTerjemahanPage() {
   }
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
-        eyebrow="Dashboard / Super Admin / Monitoring Penerjemahan"
+        eyebrow="Dashboard / Kepala UPT Bahasa / Monitoring Penerjemahan"
         title="Monitoring Penerjemahan"
         subtitle="Pantau statistik permintaan, progres tahap layanan, keterlambatan tenggat, dan distribusi dokumen penerjemahan secara menyeluruh."
-        action={
-          <div className="monitoring-header-actions">
-            <span className="badge badge-muted" title="Halaman pemantauan hanya-baca tanpa aksi perubahan data">
-              <Icon name="eye" size={13} />
-              Read-only
-            </span>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={handleReload}
-              disabled={loading}
-            >
-              <Icon name="refresh" size={16} />
-              {loading ? 'Memuat...' : 'Muat ulang'}
-            </button>
-          </div>
-        }
+        action={(
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={handleDownloadPdf}
+            disabled={loading || filteredPesananList.length === 0}
+            title="Unduh laporan monitoring penerjemahan dalam format PDF"
+          >
+            <Icon name="download" size={15} /> Unduh PDF
+          </button>
+        )}
       />
 
       {/* Panel Filter Global */}
       <section className="panel monitoring-filter-panel" aria-label="Filter monitoring penerjemahan">
         <form onSubmit={handleApplyFilter} noValidate>
-          <div className="monitoring-trj-filter-grid">
-            <div className="monitoring-filter-field monitoring-trj-search">
-              <label htmlFor="mon-trj-q" className="field-label">Pencarian</label>
-              <div className="input-wrap">
-                <Icon name="search" size={18} className="input-icon" />
-                <input
-                  id="mon-trj-q"
-                  type="text"
-                  className="input"
-                  placeholder="Kode pesanan, jenis dokumen, bahasa, atau kode tagihan..."
-                  value={draftFilter.q}
-                  onChange={handleFieldChange('q')}
-                />
-              </div>
-            </div>
-
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+              gap: 12,
+              alignItems: 'end',
+            }}
+          >
             <div className="monitoring-filter-field">
               <label htmlFor="mon-trj-mulai" className="field-label">Tanggal mulai</label>
               <input
@@ -617,7 +667,7 @@ function SuperAdminMonitoringTerjemahanPage() {
           />
 
           {/* Baris Visualisasi 1: Tren Permintaan & Distribusi Tahap Layanan */}
-          <div className="dash-grid cols-2-1">
+          <div className="dash-grid cols-2-1" style={{ alignItems: 'stretch' }}>
             <ChartCard
               title="Tren Permintaan Penerjemahan"
               subtitle="Jumlah permintaan berdasarkan tanggal pengajuan (WIB) · arahkan kursor untuk rincian"
@@ -836,55 +886,78 @@ function SuperAdminMonitoringTerjemahanPage() {
                 <div>
                   <h2 className="panel-title">Daftar Permintaan Penerjemahan</h2>
                   <p className="panel-sub">
-                    Ringkasan status layanan, tagihan, job order, dan ketepatan tenggat per pesanan (read-only).
+                    Ringkasan status layanan, tagihan, job order, dan ketepatan tenggat per pesanan.
                   </p>
                 </div>
               </div>
-              <span className="badge badge-muted">{pesananList.length} pesanan</span>
+              <span className="badge badge-muted">{filteredPesananList.length} pesanan</span>
             </header>
 
-            <div className="panel-body">
-              {pesananList.length === 0 ? (
-                <div className="monitoring-empty-wrap">
-                  <EmptyState
-                    icon="languages"
-                    title={
-                      hasAppliedFilter
-                        ? 'Tidak ada permintaan yang cocok dengan filter'
-                        : 'Belum ada permintaan penerjemahan'
-                    }
-                    text={
-                      hasAppliedFilter
-                        ? 'Coba ubah kata kunci pencarian, rentang tanggal, jenis dokumen, atau filter status.'
-                        : 'Data permintaan penerjemahan yang masuk ke sistem akan ditampilkan di sini.'
-                    }
+            {pesananList.length > 0 && (
+              <div className="presensi-filter-bar" style={{ marginBottom: 16 }}>
+                <div className="input-wrap" style={{ flex: '1 1 260px', maxWidth: 420 }}>
+                  <Icon name="search" size={16} className="input-icon" />
+                  <input
+                    type="search"
+                    className="input"
+                    placeholder="Cari jenis dokumen, bahasa, kode pesanan, atau tagihan..."
+                    value={tableSearch}
+                    onChange={(e) => { setTableSearch(e.target.value); setPage(1); }}
+                    aria-label="Cari pesanan di tabel monitoring penerjemahan"
                   />
-                  {hasAppliedFilter && (
-                    <button type="button" className="btn btn-soft btn-sm" onClick={handleResetFilter}>
-                      <Icon name="x" size={15} />
-                      Reset filter
-                    </button>
-                  )}
                 </div>
-              ) : (
-                <div className="table-wrap">
-                  <table className="table monitoring-trj-table">
+                {tableSearch.trim() && (
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => { setTableSearch(''); setPage(1); }}>
+                    Reset pencarian
+                  </button>
+                )}
+              </div>
+            )}
+
+            {filteredPesananList.length === 0 ? (
+              <div className="monitoring-empty-wrap">
+                <EmptyState
+                  icon={tableSearch.trim() || hasAppliedFilter ? 'search' : 'languages'}
+                  title={tableSearch.trim()
+                    ? 'Permintaan tidak ditemukan'
+                    : hasAppliedFilter
+                      ? 'Tidak ada permintaan yang cocok dengan filter'
+                      : 'Belum ada permintaan penerjemahan'}
+                  text={tableSearch.trim()
+                    ? 'Coba ubah kata kunci pencarian di tabel.'
+                    : hasAppliedFilter
+                      ? 'Coba ubah rentang tanggal, jenis dokumen, atau filter status.'
+                      : 'Data permintaan penerjemahan yang masuk ke sistem akan ditampilkan di sini.'}
+                />
+                {(tableSearch.trim() || hasAppliedFilter) && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => {
+                      setTableSearch('');
+                      if (hasAppliedFilter) handleResetFilter();
+                    }}
+                  >
+                    <Icon name="x" size={15} />
+                    Reset filter
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="table-wrap table-wrap-flush-x">
+                  <table className="table">
                     <thead>
                       <tr>
-                        <th>Kode Pesanan</th>
-                        <th>Tanggal Pengajuan</th>
-                        <th>Jenis Dokumen</th>
-                        <th>Pasangan Bahasa</th>
-                        <th className="num">Halaman</th>
-                        <th>Status Pesanan</th>
-                        <th>Status Tagihan</th>
-                        <th>Status Job Order</th>
-                        <th>Tenggat</th>
-                        <th>Status Tenggat</th>
+                        <th style={{ width: '26%' }}>Dokumen &amp; Bahasa</th>
+                        <th style={{ width: '22%' }}>Pengajuan &amp; Tenggat</th>
+                        <th style={{ width: '17%' }}>Status Pesanan</th>
+                        <th style={{ width: '17%' }}>Status Tagihan</th>
+                        <th style={{ width: '18%' }}>Job Order</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pesananList.map((row) => {
+                      {pagedPesananList.map((row) => {
                         const statusPesananMeta = STATUS_PESANAN_MAP[row.status_pesanan]
                           || { label: row.status_pesanan, badge: 'badge-muted' };
                         const statusTagihanMeta = STATUS_TAGIHAN_MAP[row.status_tagihan]
@@ -895,51 +968,47 @@ function SuperAdminMonitoringTerjemahanPage() {
 
                         return (
                           <tr key={row.id_pesanan}>
-                            <td className="nowrap">
-                              <p className="cell-title">{row.kode_pesanan}</p>
-                              {row.kode_tagihan && <p className="cell-sub">{row.kode_tagihan}</p>}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p className="cell-title">{formatJenisDokumen(row.jenis_dokumen)}</p>
+                              <p className="cell-sub">
+                                {row.pasangan_bahasa}
+                                {row.jumlah_halaman != null ? ` · ${row.jumlah_halaman} hal.` : ''}
+                              </p>
+                              <p className="cell-sub">
+                                {row.kode_pesanan}{row.kode_tagihan ? ` · ${row.kode_tagihan}` : ''}
+                              </p>
                             </td>
-                            <td className="nowrap">
-                              <p>{formatTanggalLengkap(row.tanggal_ajuan)}</p>
-                              {row.estimasi_hari != null && (
-                                <p className="cell-sub">Est. {row.estimasi_hari} hari</p>
-                              )}
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p>Ajuan {formatTanggalLengkap(row.tanggal_ajuan)}</p>
+                              <p className="cell-sub">
+                                Tenggat {formatTanggalLengkap(row.tenggat)}
+                                {row.estimasi_hari != null ? ` (${row.estimasi_hari} hr)` : ''}
+                              </p>
+                              <div style={{ marginTop: 4 }}>
+                                <span className={`badge ${statusTenggatMeta.badge}`} style={{ fontSize: '0.7rem' }}>
+                                  {statusTenggatMeta.label}
+                                </span>
+                              </div>
                             </td>
-                            <td className="nowrap">{formatJenisDokumen(row.jenis_dokumen)}</td>
-                            <td className="nowrap">{row.pasangan_bahasa}</td>
-                            <td className="num nowrap">
-                              {row.jumlah_halaman != null ? `${row.jumlah_halaman} hal.` : '—'}
-                            </td>
-                            <td className="nowrap">
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                               <span className={`badge ${statusPesananMeta.badge}`}>
                                 {statusPesananMeta.label}
                               </span>
                             </td>
-                            <td className="nowrap">
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
                               <span className={`badge ${statusTagihanMeta.badge}`}>
                                 {statusTagihanMeta.label}
                               </span>
                             </td>
-                            <td className="nowrap">
+                            <td style={{ verticalAlign: 'middle' }}>
                               <span className={`badge ${statusJobMeta.badge}`}>
                                 {statusJobMeta.label}
                               </span>
                               {row.versi_hasil > 0 && (
-                                <p className="cell-sub">
+                                <p className="cell-sub" style={{ marginTop: 4 }}>
                                   Hasil v{row.versi_hasil}{row.pernah_revisi ? ' · revisi' : ''}
                                 </p>
                               )}
-                            </td>
-                            <td className="nowrap">
-                              <p>{formatTanggalLengkap(row.tenggat)}</p>
-                              {row.tanggal_unggah_hasil && (
-                                <p className="cell-sub">Unggah {formatTanggalLengkap(row.tanggal_unggah_hasil)}</p>
-                              )}
-                            </td>
-                            <td className="nowrap">
-                              <span className={`badge ${statusTenggatMeta.badge}`}>
-                                {statusTenggatMeta.label}
-                              </span>
                             </td>
                           </tr>
                         );
@@ -947,12 +1016,21 @@ function SuperAdminMonitoringTerjemahanPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+                <div style={{ margin: '0 -22px -22px' }}>
+                  <Pagination
+                    total={filteredPesananList.length}
+                    page={safePage}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
+                  />
+                </div>
+              </>
+            )}
           </section>
         </>
       )}
-    </>
+    </div>
   );
 }
 

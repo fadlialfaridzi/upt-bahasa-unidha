@@ -8,6 +8,38 @@ import { fmtTanggal, sekarangWIB } from '../utils/waktu.js';
 
 const MIN_ALASAN_REVISI = 10;
 const MAX_ALASAN_REVISI = 1000;
+const MAKS_REVISI = 3;
+const BATAS_HARI_REVISI = 7;
+const KETERANGAN_KONFIRMASI_SELESAI = 'Hasil terjemahan telah dikonfirmasi diterima oleh pemohon.';
+
+const hitungInfoRevisi = (item, job) => {
+  const riwayat = Array.isArray(item.riwayat_status_terjemahan) ? item.riwayat_status_terjemahan : [];
+  const konfirmasiEntry = [...riwayat]
+    .reverse()
+    .find((entry) => entry.status === 'selesai' && entry.keterangan === KETERANGAN_KONFIRMASI_SELESAI) || null;
+  const revisiDigunakan = job?.versi_hasil ? Math.max(0, job.versi_hasil - 1) : 0;
+  const sisaRevisi = Math.max(0, MAKS_REVISI - revisiDigunakan);
+  const batasPengajuan = job?.tanggal_unggah_hasil
+    ? new Date(new Date(job.tanggal_unggah_hasil).getTime() + BATAS_HARI_REVISI * 24 * 60 * 60 * 1000)
+    : null;
+  const batasWaktuTerlewat = Boolean(batasPengajuan && Date.now() > batasPengajuan.getTime());
+  const isSelesaiDanAdaHasil = item.status === 'selesai'
+    && job?.status === 'selesai'
+    && Boolean(job?.file_hasil_path)
+    && (job?.versi_hasil ?? 0) >= 1;
+
+  return {
+    maks_revisi: MAKS_REVISI,
+    revisi_digunakan: revisiDigunakan,
+    sisa_revisi: sisaRevisi,
+    dikonfirmasi_selesai: Boolean(konfirmasiEntry),
+    tanggal_konfirmasi: konfirmasiEntry?.waktu ?? null,
+    batas_pengajuan_revisi: batasPengajuan ? batasPengajuan.toISOString() : null,
+    batas_waktu_terlewat: batasWaktuTerlewat,
+    bisa_revisi: isSelesaiDanAdaHasil && !konfirmasiEntry && sisaRevisi > 0 && !batasWaktuTerlewat,
+    bisa_konfirmasi: isSelesaiDanAdaHasil && !konfirmasiEntry,
+  };
+};
 
 const parseId = (value) => {
   if (!/^\d+$/.test(String(value))) return null;
@@ -88,6 +120,7 @@ export const getPesananTerjemahanSaya = async (req, res) => {
 
     const data = pesanan.map(({ job_order: job, tagihan, ...item }) => ({
       ...item,
+      info_revisi: hitungInfoRevisi(item, job),
       tagihan: tagihan
         ? {
             id_tagihan: tagihan.id_tagihan,
@@ -276,7 +309,13 @@ export const ajukanRevisiTerjemahan = async (req, res) => {
     const data = await prisma.$transaction(async (tx) => {
       const pesanan = await tx.pesanan_terjemahan.findFirst({
         where: { id_pesanan: idPesanan, id_pemohon: req.user.id },
-        include: { job_order: true },
+        include: {
+          job_order: true,
+          riwayat_status_terjemahan: {
+            orderBy: { waktu: 'asc' },
+            select: { status: true, keterangan: true, waktu: true },
+          },
+        },
       });
 
       if (!pesanan) throw httpError(404, 'Pesanan terjemahan tidak ditemukan');
@@ -290,6 +329,17 @@ export const ajukanRevisiTerjemahan = async (req, res) => {
         || job.versi_hasil < 1
       ) {
         throw httpError(409, 'Revisi hanya dapat diajukan setelah hasil terjemahan selesai diunggah');
+      }
+
+      const infoRevisi = hitungInfoRevisi(pesanan, job);
+      if (infoRevisi.dikonfirmasi_selesai) {
+        throw httpError(409, 'Hasil terjemahan sudah Anda konfirmasi selesai dan tidak dapat direvisi lagi.');
+      }
+      if (infoRevisi.sisa_revisi <= 0) {
+        throw httpError(409, `Kuota revisi telah habis (maksimal ${MAKS_REVISI} kali revisi per pesanan).`);
+      }
+      if (infoRevisi.batas_waktu_terlewat) {
+        throw httpError(409, `Masa pengajuan revisi telah berakhir (maksimal ${BATAS_HARI_REVISI} hari setelah hasil diunggah).`);
       }
 
       const updatedJob = await tx.job_order.updateMany({
@@ -330,7 +380,7 @@ export const ajukanRevisiTerjemahan = async (req, res) => {
           id_pengguna: job.id_penerjemah,
           jenis: 'terjemahan_revisi',
           judul: 'Peserta mengajukan revisi',
-          pesan: `Revisi pesanan #${idPesanan}, ${HARI_PENGERJAAN_REVISI} hari kerja (sampai ${batasRevisi}): ${alasan}`.slice(0, 255),
+          pesan: `Revisi penerjemahan, ${HARI_PENGERJAAN_REVISI} hari kerja (sampai ${batasRevisi}): ${alasan}`.slice(0, 255),
         },
       });
       await catatAudit(tx, req, {
@@ -354,5 +404,82 @@ export const ajukanRevisiTerjemahan = async (req, res) => {
     }
     console.error('Gagal mengajukan revisi terjemahan:', error);
     return res.status(500).json({ message: 'Gagal mengajukan revisi. Silakan coba kembali.' });
+  }
+};
+
+export const konfirmasiSelesaiTerjemahan = async (req, res) => {
+  const idPesanan = parseId(req.params.id);
+  if (!idPesanan) {
+    return res.status(400).json({ message: 'ID pesanan tidak valid' });
+  }
+
+  try {
+    const data = await prisma.$transaction(async (tx) => {
+      const pesanan = await tx.pesanan_terjemahan.findFirst({
+        where: { id_pesanan: idPesanan, id_pemohon: req.user.id },
+        include: {
+          job_order: true,
+          riwayat_status_terjemahan: {
+            orderBy: { waktu: 'asc' },
+            select: { status: true, keterangan: true, waktu: true },
+          },
+        },
+      });
+
+      if (!pesanan) throw httpError(404, 'Pesanan terjemahan tidak ditemukan');
+
+      const job = pesanan.job_order;
+      if (
+        pesanan.status !== 'selesai'
+        || !job
+        || job.status !== 'selesai'
+        || !job.file_hasil_path
+      ) {
+        throw httpError(409, 'Konfirmasi selesai hanya dapat dilakukan setelah hasil terjemahan tersedia.');
+      }
+
+      const infoRevisi = hitungInfoRevisi(pesanan, job);
+      if (infoRevisi.dikonfirmasi_selesai) {
+        throw httpError(409, 'Hasil terjemahan sudah Anda konfirmasi selesai sebelumnya.');
+      }
+
+      const riwayat = await tx.riwayat_status_terjemahan.create({
+        data: {
+          id_pesanan: idPesanan,
+          status: 'selesai',
+          keterangan: KETERANGAN_KONFIRMASI_SELESAI,
+        },
+      });
+
+      await tx.notifikasi.create({
+        data: {
+          id_pengguna: job.id_penerjemah,
+          jenis: 'terjemahan_selesai',
+          judul: 'Hasil terjemahan diterima peserta',
+          pesan: 'Pemohon telah mengonfirmasi penerimaan hasil terjemahan. Pesanan telah final.',
+        },
+      });
+
+      await catatAudit(tx, req, {
+        aksi: 'konfirmasi_selesai_terjemahan',
+        entitas: 'pesanan_terjemahan',
+        idEntitas: idPesanan,
+        detail: { id_job: job.id_job, versi_hasil: job.versi_hasil },
+      });
+
+      return {
+        id_pesanan: idPesanan,
+        dikonfirmasi_selesai: true,
+        tanggal_konfirmasi: riwayat.waktu,
+      };
+    });
+
+    return res.json({ message: 'Hasil terjemahan berhasil dikonfirmasi selesai.', data });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Gagal mengonfirmasi selesai terjemahan:', error);
+    return res.status(500).json({ message: 'Gagal mengonfirmasi penerimaan hasil. Silakan coba kembali.' });
   }
 };

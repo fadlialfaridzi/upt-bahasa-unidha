@@ -75,6 +75,21 @@ const labelRiwayat = (event) => {
   return STATUS[event.status]?.label || event.status;
 };
 
+const getInfoPenolakanAdmin = (item) => {
+  if (item?.status !== 'dibatalkan') return null;
+  const riwayat = item.riwayat_status_terjemahan || [];
+  const ev = [...riwayat]
+    .reverse()
+    .find((e) => e.status === 'dibatalkan' && /ditolak/i.test(e.keterangan || ''));
+  if (!ev) return null;
+  const match = (ev.keterangan || '').match(/:\s*(.+)$/);
+  return {
+    keterangan: ev.keterangan,
+    alasan: match?.[1]?.trim() || '',
+    waktu: ev.waktu,
+  };
+};
+
 const buatTimeline = (item) => {
   const riwayat = item.riwayat_status_terjemahan || [];
   const adaRiwayatAwal = riwayat.some((event) => event.status === 'menunggu_pengecekan');
@@ -119,6 +134,7 @@ function MahasiswaTerjemahanPage() {
   const [pesanan, setPesanan] = useState([]);
   const [loading, setLoading] = useState(true);
   const [gagal, setGagal] = useState(false);
+  const [cari, setCari] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -126,6 +142,8 @@ function MahasiswaTerjemahanPage() {
   const [revisionId, setRevisionId] = useState(null);
   const [alasan, setAlasan] = useState('');
   const [submittingId, setSubmittingId] = useState(null);
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [confirmingId, setConfirmingId] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelingId, setCancelingId] = useState(null);
@@ -150,10 +168,21 @@ function MahasiswaTerjemahanPage() {
     loadPesanan();
   }, [loadPesanan]);
 
-  const filteredPesanan = useMemo(
-    () => (statusFilter ? pesanan.filter((item) => item.status === statusFilter) : pesanan),
-    [pesanan, statusFilter],
-  );
+  const filteredPesanan = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    return pesanan.filter((item) => {
+      if (statusFilter === 'ditolak_admin' && !getInfoPenolakanAdmin(item)) return false;
+      if (statusFilter === 'dibatalkan' && (item.status !== 'dibatalkan' || getInfoPenolakanAdmin(item))) return false;
+      if (statusFilter && !['ditolak_admin', 'dibatalkan'].includes(statusFilter) && item.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (item.tarif_penerjemahan?.jenis_dokumen || '').toLowerCase().includes(q)
+        || (item.tagihan?.kode_tagihan || '').toLowerCase().includes(q)
+        || (item.tarif_penerjemahan?.bahasa_asal || '').toLowerCase().includes(q)
+        || (item.tarif_penerjemahan?.bahasa_tujuan || '').toLowerCase().includes(q)
+      );
+    });
+  }, [pesanan, cari, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPesanan.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -271,6 +300,23 @@ function MahasiswaTerjemahanPage() {
     }
   };
 
+  const konfirmasiSelesai = async () => {
+    if (!confirmTarget) return;
+    setConfirmingId(confirmTarget.id_pesanan);
+    try {
+      const response = await api.post(`/terjemahan/my-orders/${confirmTarget.id_pesanan}/konfirmasi-selesai`);
+      toast.success(response.data?.message || 'Hasil terjemahan berhasil dikonfirmasi selesai.');
+      setConfirmTarget(null);
+      setRevisionId(null);
+      setAlasan('');
+      await loadPesanan();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Gagal mengonfirmasi penerimaan hasil.');
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   const batalkanPesanan = async () => {
     if (!cancelTarget) return;
     setCancelingId(cancelTarget.id_pesanan);
@@ -287,7 +333,7 @@ function MahasiswaTerjemahanPage() {
   };
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Portal Peserta / Penerjemahan"
         title="Pesanan penerjemahan saya"
@@ -305,24 +351,36 @@ function MahasiswaTerjemahanPage() {
             <h2 className="panel-title">Riwayat pesanan</h2>
             <p className="panel-sub">Lacak progres setiap tahap pesanan penerjemahan Anda secara real-time.</p>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="badge badge-muted">{filteredPesanan.length} pesanan</span>
+        </header>
+
+        {!loading && !gagal && pesanan.length > 0 && (
+          <div className="presensi-filter-bar" style={{ marginBottom: 14 }}>
+            <div className="input-wrap">
+              <Icon name="search" size={16} className="input-icon" />
+              <input
+                type="search"
+                className="input"
+                placeholder="Cari jenis dokumen, kode tagihan, atau bahasa..."
+                value={cari}
+                onChange={(e) => { setCari(e.target.value); setPage(1); }}
+                aria-label="Cari pesanan penerjemahan"
+              />
+            </div>
             <select
               className="input input-plain select"
               aria-label="Filter status pesanan penerjemahan"
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-              style={{ minWidth: 190 }}
             >
               <option value="">Semua status ({pesanan.length})</option>
               {Object.entries(STATUS).map(([key, meta]) => (
                 <option key={key} value={key}>{meta.label}</option>
               ))}
+              <option value="ditolak_admin">Ditolak</option>
             </select>
-            {/* <button type="button" className="btn btn-outline btn-sm" onClick={loadPesanan} disabled={loading}>
-              <Icon name="refresh" size={15} /> Perbarui
-            </button> */}
           </div>
-        </header>
+        )}
 
         {loading ? (
           <p className="table-message">Memuat pesanan penerjemahan...</p>
@@ -357,13 +415,13 @@ function MahasiswaTerjemahanPage() {
                   const status = STATUS[item.status] || { label: item.status, badge: 'badge-muted' };
                   const job = item.job_order;
                   const tagihan = item.tagihan;
+                  const penolakan = getInfoPenolakanAdmin(item);
 
                   return (
                     <tr key={item.id_pesanan}>
                       <td>
-                        <p className="cell-title">Pesanan #{item.id_pesanan}</p>
-                        <p className="cell-sub">{tagihan?.kode_tagihan || 'Tagihan belum diterbitkan'}</p>
                         <p className="cell-title">{item.tarif_penerjemahan.jenis_dokumen}</p>
+                        <p className="cell-sub">{tagihan?.kode_tagihan || 'Tagihan belum diterbitkan'}</p>
                       </td>
                       <td className="nowrap">
                         {item.tarif_penerjemahan.bahasa_asal} → {item.tarif_penerjemahan.bahasa_tujuan}
@@ -376,7 +434,9 @@ function MahasiswaTerjemahanPage() {
                         {job?.tenggat && <p className="cell-sub">Target {formatTanggal(job.tenggat)}</p>}
                       </td>
                       <td className="nowrap">
-                        <span className={`badge ${status.badge}`}>{status.label}</span>
+                        <span className={`badge ${status.badge}`}>
+                          {penolakan ? 'Ditolak' : status.label}
+                        </span>
                       </td>
                       <td>
                         <strong>{formatRupiah(tagihan ? tagihan.total_tagihan : item.estimasi_biaya)}</strong>
@@ -390,7 +450,7 @@ function MahasiswaTerjemahanPage() {
                           className="btn btn-outline btn-sm"
                           onClick={() => bukaDetailPesanan(item.id_pesanan)}
                           aria-haspopup="dialog"
-                          aria-label={`Lihat detail pesanan #${item.id_pesanan}`}
+                          aria-label={`Lihat detail pesanan ${item.tarif_penerjemahan.jenis_dokumen}`}
                         >
                           Detail
                           <Icon name="chevronDown" size={14} />
@@ -404,7 +464,7 @@ function MahasiswaTerjemahanPage() {
           </div>
         )}
         {!loading && !gagal && filteredPesanan.length > 0 && (
-          <div style={{ margin: '14px -22px -22px' }}>
+          <div style={{ margin: '0 -22px -22px' }}>
             <Pagination
               total={filteredPesanan.length}
               page={safePage}
@@ -421,19 +481,27 @@ function MahasiswaTerjemahanPage() {
         const status = STATUS[item.status] || { label: item.status, badge: 'badge-muted' };
         const job = item.job_order;
         const tagihan = item.tagihan;
+        const penolakan = getInfoPenolakanAdmin(item);
         const pembayaranDitolak = tagihan?.pembayaran?.status === 'ditolak';
         const canUploadPayment = item.status === 'menunggu_pembayaran' && Boolean(tagihan);
         const canCancel = ['menunggu_pengecekan', 'menunggu_pembayaran'].includes(item.status)
           && (!tagihan || ['menunggu_pembayaran', 'kedaluwarsa'].includes(tagihan.status))
           && !tagihan?.pembayaran;
-        const canRequestRevision = item.status === 'selesai' && job?.status === 'selesai' && job.ada_hasil;
+        const infoRevisi = item.info_revisi || null;
+        const canRequestRevision = Boolean(
+          infoRevisi
+            ? infoRevisi.bisa_revisi
+            : (item.status === 'selesai' && job?.status === 'selesai' && job.ada_hasil),
+        );
+        const canConfirmDone = Boolean(infoRevisi?.bisa_konfirmasi);
+        const sudahKonfirmasiSelesai = Boolean(infoRevisi?.dikonfirmasi_selesai);
         const formId = `revision-form-${item.id_pesanan}`;
         const timeline = buatTimeline(item);
 
         return (
           <Modal
-            title={`Rincian pesanan #${item.id_pesanan}`}
-            subtitle={`${tagihan?.kode_tagihan || 'Tagihan belum diterbitkan'} · ${item.tarif_penerjemahan.jenis_dokumen}`}
+            title={item.tarif_penerjemahan.jenis_dokumen}
+            subtitle={tagihan?.kode_tagihan || 'Tagihan belum diterbitkan'}
             onClose={() => setDetailPesananId(null)}
             size="lg"
           >
@@ -455,6 +523,23 @@ function MahasiswaTerjemahanPage() {
                   <span><strong>Batas bayar</strong>{formatTanggal(tagihan.batas_bayar)}</span>
                 )}
               </div>
+
+              {penolakan && (
+                <div className="alert alert-danger" role="alert" style={{ marginBottom: 14 }}>
+                  <Icon name="alert" size={18} style={{ flexShrink: 0 }} />
+                  <div style={{ flex: 1 }}>
+                    <strong>Pengajuan ditolak oleh Admin.</strong>
+                    <p style={{ margin: '4px 0 0', fontSize: '0.86rem' }}>
+                      {penolakan.alasan
+                        ? `Alasan: ${penolakan.alasan}`
+                        : 'Dokumen belum memenuhi persyaratan. Silakan perbaiki dokumen Anda lalu ajukan ulang.'}
+                    </p>
+                  </div>
+                  <Link to="/dashboard/mahasiswa/terjemahan/ajukan" className="btn btn-outline btn-sm" style={{ flexShrink: 0, textDecoration: 'none' }}>
+                    Ajukan Ulang
+                  </Link>
+                </div>
+              )}
 
               {pembayaranDitolak && item.status === 'menunggu_pembayaran' && (
                 <div className="notice notice-warning" role="status">
@@ -559,7 +644,28 @@ function MahasiswaTerjemahanPage() {
                 </div>
               )}
 
-              {canRequestRevision ? (
+              {sudahKonfirmasiSelesai ? (
+                <div
+                  role="status"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    color: '#166534',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <Icon name="checkCircle" size={17} style={{ flexShrink: 0 }} />
+                  <span>
+                    <strong>Pesanan selesai final.</strong> Hasil terjemahan telah Anda konfirmasi diterima
+                    {infoRevisi?.tanggal_konfirmasi ? ` pada ${formatTanggal(infoRevisi.tanggal_konfirmasi)}` : ''}.
+                  </span>
+                </div>
+              ) : (canRequestRevision || canConfirmDone) ? (
                 revisionId === item.id_pesanan ? (
                   <form id={formId} className="student-translation-revision-form" onSubmit={(event) => kirimPengajuanRevisi(event, item)}>
                     <label className="field" htmlFor={`revision-reason-${item.id_pesanan}`}>
@@ -599,9 +705,33 @@ function MahasiswaTerjemahanPage() {
                     </div>
                   </form>
                 ) : (
-                  <button type="button" className="btn btn-outline" onClick={() => bukaFormRevisi(item.id_pesanan)}>
-                    <Icon name="edit" size={16} /> Ajukan revisi
-                  </button>
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {infoRevisi && (
+                      <p className="student-translation-hint" style={{ margin: 0 }}>
+                        {infoRevisi.sisa_revisi <= 0
+                          ? `Kuota revisi (${infoRevisi.maks_revisi}×) telah habis. Silakan konfirmasi penerimaan hasil.`
+                          : infoRevisi.batas_waktu_terlewat
+                            ? 'Masa pengajuan revisi (7 hari sejak unggah hasil) telah berakhir. Silakan konfirmasi penerimaan hasil.'
+                            : `Sisa kuota revisi: ${infoRevisi.sisa_revisi} dari ${infoRevisi.maks_revisi}×${infoRevisi.batas_pengajuan_revisi ? ` · Berlaku hingga ${formatTanggal(infoRevisi.batas_pengajuan_revisi)}` : ''}.`}
+                      </p>
+                    )}
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {canConfirmDone && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => setConfirmTarget(item)}
+                        >
+                          <Icon name="checkCircle" size={16} /> Terima Hasil
+                        </button>
+                      )}
+                      {canRequestRevision && (
+                        <button type="button" className="btn btn-outline" onClick={() => bukaFormRevisi(item.id_pesanan)}>
+                          <Icon name="edit" size={16} /> Ajukan revisi
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )
               ) : item.status === 'selesai' ? (
                 <p className="student-translation-hint">Tombol revisi akan tersedia setelah penerjemah mengunggah hasil.</p>
@@ -611,10 +741,33 @@ function MahasiswaTerjemahanPage() {
         );
       })()}
 
+      {confirmTarget && (
+        <Modal
+          title="Terima hasil terjemahan?"
+          subtitle={confirmTarget.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}
+          onClose={() => !confirmingId && setConfirmTarget(null)}
+          busy={Boolean(confirmingId)}
+          footer={(
+            <>
+              <button type="button" className="btn btn-outline" onClick={() => setConfirmTarget(null)} disabled={Boolean(confirmingId)}>
+                Kembali
+              </button>
+              <button type="button" className="btn btn-primary" onClick={konfirmasiSelesai} disabled={Boolean(confirmingId)}>
+                {confirmingId ? 'Menyimpan...' : 'Ya, Terima Hasil'}
+              </button>
+            </>
+          )}
+        >
+          <p>
+            Dengan mengonfirmasi penerimaan hasil, pesanan ini akan dianggap <strong>selesai final</strong> dan tidak dapat diajukan revisi lagi. Anda tetap dapat mengunduh dokumen hasil kapan saja.
+          </p>
+        </Modal>
+      )}
+
       {cancelTarget && (
         <Modal
           title="Batalkan pesanan penerjemahan?"
-          subtitle={`Pesanan #${cancelTarget.id_pesanan}`}
+          subtitle={cancelTarget.tarif_penerjemahan?.jenis_dokumen || 'Pesanan penerjemahan'}
           onClose={() => {
             if (cancelingId !== cancelTarget.id_pesanan) setCancelTarget(null);
           }}
@@ -651,7 +804,7 @@ function MahasiswaTerjemahanPage() {
       {paymentTarget && (
         <Modal
           title="Unggah Bukti Pembayaran Penerjemahan"
-          subtitle={`Pesanan #${paymentTarget.id_pesanan} · ${paymentTarget.tagihan?.kode_tagihan || ''}`}
+          subtitle={[paymentTarget.tarif_penerjemahan?.jenis_dokumen, paymentTarget.tagihan?.kode_tagihan].filter(Boolean).join(' · ')}
           onClose={tutupModalBayar}
           busy={uploadingPayment}
           size="md"
@@ -707,7 +860,7 @@ function MahasiswaTerjemahanPage() {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 

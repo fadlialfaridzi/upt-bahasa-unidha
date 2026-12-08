@@ -7,7 +7,7 @@ import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import DetailPesertaToeflModal, { kategoriPeserta } from './DetailPesertaToeflModal.jsx';
 import { getFotoProfilUrl } from '../../../utils/profil.js';
-import { slugifyFile, unduhExcel, unduhPdf } from '../../../utils/exportLaporan.js';
+import { slugifyFile, unduhPdf } from '../../../utils/exportLaporan.js';
 
 const inisialNama = (nama = '') => nama.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
 
@@ -340,81 +340,36 @@ function ManajemenPendaftarToeflPage() {
     [daftarPendaftar, safePagePendaftar, pageSizePendaftar],
   );
 
-  const handleDownloadLaporanSesiExcel = () => {
+  const handleDownloadLaporanSesiPdf = async () => {
     const today = new Date().toISOString().slice(0, 10);
-    const headers = [
-      'No',
-      'Nama Sesi',
-      'Tanggal Ujian',
-      'Lokasi',
-      'Total Pendaftar',
-      'Kapasitas',
-      'Pembayaran Lunas',
-      'Belum Terverifikasi',
-      'Status Sesi',
-    ];
-    const rows = filteredSesi.map((item, idx) => [
-      idx + 1,
-      item.nama_sesi || '-',
-      formatTanggal(item.tanggal),
-      item.ruang || 'Belum ditentukan',
-      item.jumlah_pendaftar ?? 0,
-      item.kuota_maks ?? 0,
-      item.jumlah_terverifikasi ?? 0,
-      item.jumlah_menunggu ?? 0,
-      (STATUS_SESI[item.status] || STATUS_SESI.terbuka).label,
-    ]);
-    unduhExcel({
-      filename: `laporan-sesi-toefl-${today}.xlsx`,
-      sheetName: 'Rekap Sesi TOEFL',
-      title: 'REKAP SESI UJIAN TOEFL ITP — UPT BAHASA UNIDHA',
-      subtitle: `Total: ${filteredSesi.length} sesi · Diunduh: ${formatTanggalWaktu(new Date())}`,
-      headers,
-      rows,
-    });
-  };
-
-  const handleDownloadPendaftarExcel = () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const headers = [
-      'No',
-      'Nama Peserta',
-      'Email',
-      'Kategori',
-      'NIM / Nomor Induk',
-      'Program Studi / Unit',
-      'Kode Tagihan',
-      'Nominal Tagihan',
-      'Status Pembayaran',
-      'Kehadiran',
-      'Nilai TOEFL',
-      'Tanggal Daftar',
-    ];
-    const rows = daftarPendaftar.map((item, idx) => {
-      const payment = getStatusPembayaran(item);
-      const attendance = STATUS_KEHADIRAN[item.status_kehadiran];
-      return [
+    await unduhPdf({
+      filename: `laporan-sesi-toefl-${today}.pdf`,
+      title: 'Rekap Sesi Ujian TOEFL ITP — UPT Bahasa UNIDHA',
+      landscape: true,
+      metaLeft: [
+        ['Total Sesi', `${filteredSesi.length} sesi`],
+        ['Filter Status', filterSesi.status ? (STATUS_SESI[filterSesi.status]?.label || filterSesi.status) : 'Semua status'],
+      ],
+      metaRight: [
+        ['Diunduh', formatTanggalWaktu(new Date())],
+      ],
+      headers: ['No', 'Nama Sesi', 'Tanggal Ujian', 'Lokasi', 'Pendaftar / Kuota', 'Lunas', 'Belum Verif.', 'Status Sesi'],
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        4: { cellWidth: 28, halign: 'center' },
+        5: { cellWidth: 18, halign: 'center' },
+        6: { cellWidth: 24, halign: 'center' },
+      },
+      rows: filteredSesi.map((item, idx) => [
         idx + 1,
-        item.pengguna?.nama_lengkap || '-',
-        item.pengguna?.email || '-',
-        kategoriPeserta(item.pengguna?.tipe_pengguna).label,
-        item.pengguna?.nim || '-',
-        item.pengguna?.program_studi || '-',
-        item.tagihan?.kode_tagihan || '-',
-        item.tagihan ? formatRupiah(item.tagihan.total_tagihan) : '-',
-        payment.label,
-        attendance ? attendance.label : 'Belum absen',
-        item.skor_toefl !== null && item.skor_toefl !== undefined ? item.skor_toefl : 'Belum diinput',
-        formatTanggal(item.tanggal_daftar),
-      ];
-    });
-    unduhExcel({
-      filename: `laporan-pendaftar-${slugifyFile(selected?.nama_sesi)}-${today}.xlsx`,
-      sheetName: 'Pendaftar TOEFL',
-      title: `LAPORAN PENDAFTAR TOEFL — ${selected?.nama_sesi || 'Sesi TOEFL'}`,
-      subtitle: `Jadwal: ${formatTanggal(selected?.tanggal)} · ${selected?.ruang || 'Lokasi belum ditentukan'} · Diunduh: ${formatTanggalWaktu(new Date())}`,
-      headers,
-      rows,
+        item.nama_sesi || '-',
+        formatTanggal(item.tanggal),
+        item.ruang || 'Belum ditentukan',
+        `${item.jumlah_pendaftar ?? 0} / ${item.kuota_maks ?? 0}`,
+        item.jumlah_terverifikasi ?? 0,
+        item.jumlah_menunggu ?? 0,
+        (STATUS_SESI[item.status] || STATUS_SESI.terbuka).label,
+      ]),
     });
   };
 
@@ -470,26 +425,17 @@ function ManajemenPendaftarToeflPage() {
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={handleDownloadPendaftarExcel}
-              disabled={daftarPendaftar.length === 0}
-              title="Unduh laporan pendaftar dalam format Microsoft Excel (.xlsx)"
-            >
-              <Icon name="download" size={16} /> Unduh Excel
-            </button>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
               onClick={handleDownloadLaporanPendaftarPdf}
               disabled={daftarPendaftar.length === 0}
               title="Unduh laporan pendaftar langsung sebagai file PDF"
             >
-              <Icon name="file" size={16} /> Unduh PDF
+              <Icon name="download" size={15} /> Unduh PDF
             </button>
             <Link to="/dashboard/admin/pembayaran" className="btn btn-soft btn-sm">
-              <Icon name="wallet" size={16} /> Validasi pembayaran
+              <Icon name="wallet" size={15} /> Validasi pembayaran
             </Link>
             <Link to="/dashboard/admin/toefl/nilai" className="btn btn-primary btn-sm">
-              <Icon name="clipboard" size={16} /> Pengelolaan nilai
+              <Icon name="clipboard" size={15} /> Pengelolaan nilai
             </Link>
           </div>
         )}
@@ -723,21 +669,21 @@ function ManajemenPendaftarToeflPage() {
             title="Manajemen Pendaftar TOEFL"
             subtitle="Pilih sesi TOEFL untuk memantau status pembayaran, kehadiran, dan progres input nilai peserta."
             action={(
-              <div className="toolbar toefl-manager-actions">
+              <div className="toolbar toefl-manager-actions" style={{ flexWrap: 'nowrap' }}>
                 <button
                   type="button"
-                  className="btn btn-outline"
-                  onClick={handleDownloadLaporanSesiExcel}
+                  className="btn btn-outline btn-sm"
+                  onClick={handleDownloadLaporanSesiPdf}
                   disabled={filteredSesi.length === 0}
-                  title="Unduh rekap seluruh sesi TOEFL dalam format Microsoft Excel (.xlsx)"
+                  title="Unduh rekap seluruh sesi TOEFL dalam format PDF"
                 >
-                  <Icon name="download" size={17} /> Unduh Excel
+                  <Icon name="download" size={15} /> Unduh PDF
                 </button>
-                <Link to="/dashboard/admin/pembayaran" className="btn btn-soft">
-                  <Icon name="wallet" size={17} /> Validasi pembayaran
+                <Link to="/dashboard/admin/pembayaran" className="btn btn-soft btn-sm">
+                  <Icon name="wallet" size={15} /> Validasi pembayaran
                 </Link>
-                <Link to="/dashboard/admin/toefl/nilai" className="btn btn-primary">
-                  <Icon name="clipboard" size={17} /> Pengelolaan nilai
+                <Link to="/dashboard/admin/toefl/nilai" className="btn btn-primary btn-sm">
+                  <Icon name="clipboard" size={15} /> Pengelolaan nilai
                 </Link>
               </div>
             )}

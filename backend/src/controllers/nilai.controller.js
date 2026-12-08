@@ -149,7 +149,7 @@ async function muatDetailNilaiKelas(db, idKelas) {
         post_raw_listening: true,
         post_raw_structure: true,
         post_raw_reading: true,
-        pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true, email: true } },
+        pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true, email: true, foto_profil: true } },
         presensi: {
           select: {
             status: true,
@@ -181,6 +181,7 @@ async function muatDetailNilaiKelas(db, idKelas) {
     return {
       id_pendaftaran: d.id_pendaftaran,
       nama_lengkap: d.pengguna.nama_lengkap,
+      foto_profil: d.pengguna.foto_profil ?? null,
       nim: d.pengguna.nim,
       program_studi: d.pengguna.program_studi,
       email: d.pengguna.email,

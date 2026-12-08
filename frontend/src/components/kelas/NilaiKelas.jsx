@@ -17,6 +17,23 @@ import {
   konversiRawToefl,
   parseRawScore,
 } from '../../config/toeflConversion.js';
+import { getFotoProfilUrl } from '../../utils/profil.js';
+
+const inisialNama = (nama = '') => nama.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('');
+
+function AvatarPeserta({ nama = '', foto = null }) {
+  const [gagal, setGagal] = useState(false);
+  const src = foto ? getFotoProfilUrl(foto) : '';
+  useEffect(() => { setGagal(false); }, [src]);
+  if (src && !gagal) {
+    return (
+      <span className="avatar" style={{ width: 32, height: 32, padding: 0, overflow: 'hidden', flexShrink: 0 }}>
+        <img src={src} alt={nama} onError={() => setGagal(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      </span>
+    );
+  }
+  return <span className="avatar" style={{ width: 32, height: 32, fontSize: '0.75rem', flexShrink: 0 }}>{inisialNama(nama)}</span>;
+}
 
 const toStr = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -733,10 +750,15 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
                           />
                         </td>
                         <td>
-                          <p className="cell-title">{p.nama_lengkap}</p>
-                          <p className="cell-sub">
-                            {[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
-                          </p>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <AvatarPeserta nama={p.nama_lengkap} foto={p.foto_profil} />
+                            <div style={{ minWidth: 0 }}>
+                              <p className="cell-title">{p.nama_lengkap}</p>
+                              <p className="cell-sub">
+                                {[p.nim, p.program_studi].filter(Boolean).join(' · ') || 'Peserta umum'}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td>
                           {modeToefl ? (
@@ -847,33 +869,33 @@ export default function NilaiKelas({ idKelas, onTersimpan }) {
               />
             </div>
 
-          {!kelasDibatalkan && (
-            <footer className="presensi-simpan">
-              <span>
-                {berubahIds.size > 0 ? `${berubahIds.size} perubahan nilai peserta belum disimpan` : ''}
-              </span>
-              <div className="action-group">
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={resetDraft}
-                  disabled={saving || berubahIds.size === 0}
-                >
-                  Batalkan
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={saving || berubahIds.size === 0}
-                >
-                  <Icon name="check" size={15} /> {saving ? 'Menyimpan...' : 'Simpan perubahan'}
-                </button>
-              </div>
-            </footer>
-          )}
-        </>
-      )}
-    </form>
+            {!kelasDibatalkan && (
+              <footer className="presensi-simpan">
+                <span>
+                  {berubahIds.size > 0 ? `${berubahIds.size} perubahan nilai peserta belum disimpan` : ''}
+                </span>
+                <div className="action-group">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={resetDraft}
+                    disabled={saving || berubahIds.size === 0}
+                  >
+                    Batalkan
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={saving || berubahIds.size === 0}
+                  >
+                    <Icon name="check" size={15} /> {saving ? 'Menyimpan...' : 'Simpan perubahan'}
+                  </button>
+                </div>
+              </footer>
+            )}
+          </>
+        )}
+      </form>
 
       {modalToefl && (
         <ModalInputToefl

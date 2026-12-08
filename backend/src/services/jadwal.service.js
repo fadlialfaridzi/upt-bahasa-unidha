@@ -92,9 +92,10 @@ const ambilSesiToefl = (db, tanggal) =>
       status: { not: 'dibatalkan' },
       jam_mulai: { not: null },
       jam_selesai: { not: null },
-      ruang: { not: null },
     },
     select: {
+      id_sesi: true,
+      id_pengawas: true,
       nama_sesi: true,
       tanggal: true,
       jam_mulai: true,
@@ -167,7 +168,10 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
 
     for (const s of sesiToefl) {
       if (!tumpangTindih(k, s)) continue;
-      if (normRuang(k.ruang) && normRuang(k.ruang) === normRuang(s.ruang)) {
+      if (s.id_pengawas && s.id_pengawas === k.id_pengajar) {
+        hasil.push({ jenis: 'pengajar', pesan: `${nama.get(k.id_pengajar)} mengawas Tes TOEFL "${s.nama_sesi}" (${rentangJam(s)})` });
+      }
+      if (s.ruang && normRuang(k.ruang) && normRuang(k.ruang) === normRuang(s.ruang)) {
         hasil.push({ jenis: 'ruang', pesan: `${s.ruang} sudah dipakai Tes TOEFL "${s.nama_sesi}" (${rentangJam(s)})` });
       }
     }
@@ -201,7 +205,7 @@ export async function cekBentrok(db, kandidat, { abaikanId = [] } = {}) {
  * @param slots  [{ tanggal: Date, jam_mulai: Date, jam_selesai: Date }]
  * @returns [{ id_pengguna, nama_lengkap, email, tersedia, jumlah_bentrok, alasan: string[], sudah_isi_jadwal }]
  */
-export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
+export async function ketersediaanPengajar(db, slots, { abaikanId = [], abaikanSesiToeflId = null } = {}) {
   await sinkronStatusKelas(db);
   const [pengajar, bebanAktif] = await Promise.all([
     db.pengguna.findMany({
@@ -233,9 +237,10 @@ export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
 
   const tanggal = tanggalUnik(slots);
   const ids = pengajar.map((p) => p.id_pengguna);
-  const [jadwalAda, kegiatan] = await Promise.all([
+  const [jadwalAda, kegiatan, sesiToefl] = await Promise.all([
     ambilPertemuan(db, tanggal, abaikanId, { id_pengajar: { in: ids } }),
     ambilKegiatan(db, tanggal, { id_pengajar: { in: ids } }),
+    ambilSesiToefl(db, tanggal),
   ]);
 
   return pengajar.map(({ _count, ...p }) => {
@@ -245,9 +250,13 @@ export async function ketersediaanPengajar(db, slots, { abaikanId = [] } = {}) {
       const tgl = fmtTanggal(s.tanggal);
       const mengajar = jadwalAda.find((e) => e.id_pengajar === p.id_pengguna && tumpangTindih(s, e));
       const sibuk = kegiatan.find((g) => g.id_pengajar === p.id_pengguna && kegiatanBertumpuk(g, s));
-      if (mengajar || sibuk) jumlah++;
+      const mengawas = sesiToefl.find(
+        (t) => t.id_sesi !== abaikanSesiToeflId && t.id_pengawas === p.id_pengguna && tumpangTindih(s, t),
+      );
+      if (mengajar || sibuk || mengawas) jumlah++;
       if (mengajar) alasan.push(`${tgl}: mengajar ${mengajar.kelas_pelatihan.nama_kelas} (${rentangJam(mengajar)})`);
       if (sibuk) alasan.push(`${tgl}: ${sibuk.judul} (${rentangJam(sibuk)})`);
+      if (mengawas) alasan.push(`${tgl}: mengawas TOEFL "${mengawas.nama_sesi}" (${rentangJam(mengawas)})`);
     }
     return {
       ...p,

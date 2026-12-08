@@ -26,6 +26,7 @@ const komentarResponse = (k, akses, userId) => ({
   penulis: {
     id: k.pengguna.id_pengguna,
     nama: k.pengguna.nama_lengkap,
+    foto_profil: k.pengguna.foto_profil ?? null,
     role: k.pengguna.role?.nama_role || 'peserta',
   },
   bisa_hapus: akses === 'kelola' || k.id_pengguna === userId,
@@ -37,7 +38,11 @@ const pengumumanResponse = (p, akses, userId = null) => ({
   isi: p.isi,
   waktu: p.dibuat_pada,
   diubah: p.diperbarui_pada.getTime() - p.dibuat_pada.getTime() > 60000 ? p.diperbarui_pada : null,
-  penulis: { id: p.pengajar.id_pengguna, nama: p.pengajar.nama_lengkap },
+  penulis: {
+    id: p.pengajar.id_pengguna,
+    nama: p.pengajar.nama_lengkap,
+    foto_profil: p.pengajar.foto_profil ?? null,
+  },
   bisa_kelola: akses === 'kelola',
   komentar: (p.komentar_pengumuman || []).map((k) => komentarResponse(k, akses, userId)),
 });
@@ -94,11 +99,11 @@ export const getRuangKelas = async (req, res, next) => {
       prisma.pengumuman_kelas.findMany({
         where: { id_kelas: idKelas },
         include: {
-          pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
+          pengajar: { select: { id_pengguna: true, nama_lengkap: true, foto_profil: true } },
           komentar_pengumuman: {
             include: {
               pengguna: {
-                select: { id_pengguna: true, nama_lengkap: true, role: { select: { nama_role: true } } },
+                select: { id_pengguna: true, nama_lengkap: true, foto_profil: true, role: { select: { nama_role: true } } },
               },
             },
             orderBy: { dibuat_pada: 'asc' },
@@ -111,7 +116,7 @@ export const getRuangKelas = async (req, res, next) => {
         where: { id_kelas: idKelas },
         orderBy: { pertemuan_ke: 'asc' },
         include: {
-          pengajar: { select: { id_pengguna: true, nama_lengkap: true } },
+          pengajar: { select: { id_pengguna: true, nama_lengkap: true, foto_profil: true } },
           _count: { select: { presensi: { where: { status: 'hadir' } } } },
           presensi: pesertaSaya ? { where: { id_pendaftaran: pesertaSaya.id_pendaftaran }, select: { status: true, waktu_scan: true } } : false,
         },
@@ -138,6 +143,7 @@ export const getRuangKelas = async (req, res, next) => {
               nama_lengkap: true,
               nim: true,
               program_studi: true,
+              foto_profil: true,
               ...(isAdmin ? { email: true, no_hp: true } : {}),
             },
           },
@@ -159,8 +165,12 @@ export const getRuangKelas = async (req, res, next) => {
       milik_saya: p.id_pengajar === req.user.id,
       kehadiran_saya: pesertaSaya ? (p.presensi[0]?.status ?? null) : undefined,
     }));
-    const pengajar = [...new Map(pertemuan.map((p) => [p.pengajar.id_pengguna, p.pengajar.nama_lengkap])).entries()]
-      .map(([id, nama]) => ({ id, nama }));
+    const pengajar = [...new Map(
+      pertemuan.map((p) => [
+        p.pengajar.id_pengguna,
+        { id: p.pengajar.id_pengguna, nama: p.pengajar.nama_lengkap, foto_profil: p.pengajar.foto_profil ?? null },
+      ]),
+    ).values()];
 
     // Kehadiran peserta yang login: dihitung dari pertemuan yang sesi presensinya sudah dibuka/ditutup
     let kehadiranSaya = null;
@@ -239,6 +249,7 @@ export const getRuangKelas = async (req, res, next) => {
                 status_pendaftaran: d.status,
                 tanggal_daftar: d.tanggal_daftar,
                 nama_lengkap: d.pengguna.nama_lengkap,
+                foto_profil: d.pengguna.foto_profil ?? null,
                 nim: d.pengguna.nim,
                 program_studi: d.pengguna.program_studi,
                 email: d.pengguna.email ?? null,
@@ -279,7 +290,7 @@ export const buatPengumuman = async (req, res, next) => {
     const { pengumuman, terkirim } = await prisma.$transaction(async (tx) => {
       const p = await tx.pengumuman_kelas.create({
         data: { id_kelas: idKelas, id_pengajar: req.user.id, isi },
-        include: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } }, kelas_pelatihan: { select: { nama_kelas: true } } },
+        include: { pengajar: { select: { id_pengguna: true, nama_lengkap: true, foto_profil: true } }, kelas_pelatihan: { select: { nama_kelas: true } } },
       });
       const n = await notifikasiPesertaKelas(tx, idKelas, { tipe: 'pengumuman', judul: `Pengumuman · ${p.kelas_pelatihan.nama_kelas}`, pesan: isi });
       await catatAudit(tx, req, { aksi: 'buat_pengumuman_kelas', entitas: 'pengumuman_kelas', idEntitas: p.id_pengumuman, detail: { id_kelas: idKelas, notifikasi: n } });
@@ -323,7 +334,7 @@ export const ubahPengumuman = async (req, res, next) => {
       const u = await tx.pengumuman_kelas.update({
         where: { id_pengumuman: p.id_pengumuman },
         data: { isi },
-        include: { pengajar: { select: { id_pengguna: true, nama_lengkap: true } } },
+        include: { pengajar: { select: { id_pengguna: true, nama_lengkap: true, foto_profil: true } } },
       });
       await catatAudit(tx, req, { aksi: 'ubah_pengumuman_kelas', entitas: 'pengumuman_kelas', idEntitas: p.id_pengumuman });
       return u;
@@ -381,7 +392,7 @@ export const buatKomentarPengumuman = async (req, res, next) => {
       const k = await tx.komentar_pengumuman.create({
         data: { id_pengumuman: idPengumuman, id_pengguna: req.user.id, isi },
         include: {
-          pengguna: { select: { id_pengguna: true, nama_lengkap: true, role: { select: { nama_role: true } } } },
+          pengguna: { select: { id_pengguna: true, nama_lengkap: true, foto_profil: true, role: { select: { nama_role: true } } } },
         },
       });
 

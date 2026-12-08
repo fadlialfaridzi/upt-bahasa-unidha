@@ -99,13 +99,40 @@ function SuperAdminUsersPage() {
     return () => clearTimeout(timer);
   }, [fetchUsers]);
 
+  // Matriks switch role yang diizinkan per role utama
+  const ALLOWED_EXTRA_ROLES = {
+    peserta: [],
+    pengajar: ['staf_upt'],
+    staf_upt: ['pengajar'],
+    super_admin: ['pengajar', 'staf_upt'],
+  };
+
+  const getNamaRoleById = (idRole) => roles.find((r) => String(r.id_role) === String(idRole))?.nama_role || '';
+  const selectedRoleName = getNamaRoleById(formData.id_role);
+  const allowedExtraForSelected = ALLOWED_EXTRA_ROLES[selectedRoleName] || [];
+  const opsiRoleEkstra = rolesDapatDipilih.filter(
+    (r) => String(r.id_role) !== String(formData.id_role) && allowedExtraForSelected.includes(r.nama_role),
+  );
+  const isMahasiswaRole = selectedRoleName === 'peserta';
+
   // Handle Form Change
   const handleFormChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+    setFormData((prev) => {
+      const next = {
+        ...prev,
+        [name]: type === 'checkbox' ? checked : value,
+      };
+      if (name === 'id_role') {
+        const nextRoleName = getNamaRoleById(value);
+        const allowedNext = ALLOWED_EXTRA_ROLES[nextRoleName] || [];
+        const currentExtraName = getNamaRoleById(prev.id_role_ekstra);
+        if (!allowedNext.includes(currentExtraName)) {
+          next.id_role_ekstra = '';
+        }
+      }
+      return next;
+    });
   };
 
   // Open Create Modal
@@ -503,18 +530,22 @@ function SuperAdminUsersPage() {
                     <select
                       name="id_role_ekstra"
                       className="input"
-                      value={formData.id_role_ekstra}
+                      value={isMahasiswaRole ? '' : formData.id_role_ekstra}
                       onChange={handleFormChange}
+                      disabled={isMahasiswaRole || opsiRoleEkstra.length === 0}
                     >
                       <option value="">— Tidak Ada —</option>
-                      {rolesDapatDipilih
-                        .filter((r) => String(r.id_role) !== String(formData.id_role))
-                        .map((r) => (
-                          <option key={r.id_role} value={r.id_role}>
-                            {ROLE_LABELS[r.nama_role] || r.nama_role}
-                          </option>
-                        ))}
+                      {opsiRoleEkstra.map((r) => (
+                        <option key={r.id_role} value={r.id_role}>
+                          {ROLE_LABELS[r.nama_role] || r.nama_role}
+                        </option>
+                      ))}
                     </select>
+                    <small style={{ color: 'var(--muted)', fontSize: '0.75rem', marginTop: 4, display: 'block' }}>
+                      {isMahasiswaRole
+                        ? 'Akun Mahasiswa tidak dapat diberikan switch role.'
+                        : 'Dosen ↔ Admin UPT · Super Admin → Dosen / Admin UPT.'}
+                    </small>
                   </div>
                 </div>
 
@@ -660,20 +691,21 @@ function SuperAdminUsersPage() {
                     <select
                       name="id_role_ekstra"
                       className="input"
-                      value={formData.id_role_ekstra || ''}
+                      value={isMahasiswaRole ? '' : (formData.id_role_ekstra || '')}
                       onChange={handleFormChange}
+                      disabled={isMahasiswaRole || opsiRoleEkstra.length === 0}
                     >
                       <option value="">— Tidak Ada —</option>
-                      {rolesDapatDipilih
-                        .filter((r) => String(r.id_role) !== String(formData.id_role))
-                        .map((r) => (
-                          <option key={r.id_role} value={r.id_role}>
-                            {ROLE_LABELS[r.nama_role] || r.nama_role}
-                          </option>
-                        ))}
+                      {opsiRoleEkstra.map((r) => (
+                        <option key={r.id_role} value={r.id_role}>
+                          {ROLE_LABELS[r.nama_role] || r.nama_role}
+                        </option>
+                      ))}
                     </select>
                     <small style={{ color: 'var(--muted)', fontSize: '0.75rem', marginTop: 4, display: 'block' }}>
-                      Pilih role ekstra agar akun ini dapat beralih peran (misal Dosen ↔ Admin UPT).
+                      {isMahasiswaRole
+                        ? 'Akun Mahasiswa tidak dapat diberikan switch role.'
+                        : 'Pilih role ekstra agar akun ini dapat beralih peran (Dosen ↔ Admin UPT, Super Admin → Dosen / Admin UPT).'}
                     </small>
                   </div>
                 </div>

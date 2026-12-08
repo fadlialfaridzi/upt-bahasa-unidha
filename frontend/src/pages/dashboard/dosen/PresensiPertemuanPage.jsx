@@ -11,6 +11,23 @@ import Pagination from '../../../components/ui/Pagination.jsx';
 import { EmptyState, PageHeader } from '../../../components/dashboard/Widgets.jsx';
 import { Meter } from '../../../components/dashboard/Pelatihan.jsx';
 import { STATUS_KEHADIRAN, STATUS_WAKTU, formatTanggal, urlPresensiQr } from '../../../config/pelatihan.js';
+import { getFotoProfilUrl } from '../../../utils/profil.js';
+
+const inisialNama = (nama = '') => nama.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('');
+
+function AvatarPeserta({ nama = '', foto = null }) {
+  const [gagal, setGagal] = useState(false);
+  const src = foto ? getFotoProfilUrl(foto) : '';
+  useEffect(() => { setGagal(false); }, [src]);
+  if (src && !gagal) {
+    return (
+      <span className="avatar" style={{ width: 32, height: 32, padding: 0, overflow: 'hidden', flexShrink: 0 }}>
+        <img src={src} alt={nama} onError={() => setGagal(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      </span>
+    );
+  }
+  return <span className="avatar" style={{ width: 32, height: 32, fontSize: '0.75rem', flexShrink: 0 }}>{inisialNama(nama)}</span>;
+}
 
 const INTERVAL_PANTAU = 5000; // muat ulang hasil scan tiap 5 detik selama presensi dibuka
 const PILIHAN = ['hadir', 'izin', 'sakit', 'alpha'];
@@ -715,8 +732,13 @@ function PresensiPertemuanPage() {
                                 </td>
                               )}
                               <td>
-                                <p className="cell-title">{d.nama_lengkap}</p>
-                                <p className="cell-sub">{d.nim || '—'}</p>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  <AvatarPeserta nama={d.nama_lengkap} foto={d.foto_profil} />
+                                  <div style={{ minWidth: 0 }}>
+                                    <p className="cell-title">{d.nama_lengkap}</p>
+                                    <p className="cell-sub">{d.nim || '—'}</p>
+                                  </div>
+                                </div>
                               </td>
                               <td>
                                 {isAdmin ? (

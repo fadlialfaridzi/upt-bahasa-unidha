@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import api from '../../../services/api.js';
 import Icon from '../../../components/ui/Icon.jsx';
@@ -130,7 +131,7 @@ function TabBar({ tabs, active, onChange }) {
    TAB 1 — PESANAN BARU
    Staf unduh dokumen mentah → input Total Biaya Final → terbitkan tagihan
    ═══════════════════════════════════════════════════════════════════════════*/
-function TabPesananBaru({ pesanan, onRefresh }) {
+function TabPesananBaru({ pesanan, onRefresh, isFiltered = false, onResetFilter }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState(null);
@@ -223,6 +224,16 @@ function TabPesananBaru({ pesanan, onRefresh }) {
   };
 
   if (list.length === 0) {
+    if (isFiltered) {
+      return (
+        <EmptyState
+          icon="search"
+          title="Tidak ada pesanan yang cocok"
+          text="Coba ubah kata kunci pencarian atau reset filter yang aktif."
+          action={onResetFilter ? <button type="button" className="btn btn-soft btn-sm" onClick={onResetFilter}>Reset filter</button> : null}
+        />
+      );
+    }
     return (
       <EmptyState
         icon="file"
@@ -238,53 +249,59 @@ function TabPesananBaru({ pesanan, onRefresh }) {
         <table className="table">
           <thead>
             <tr>
-              <th>Pesanan / Dokumen</th>
-              <th>Pemohon</th>
-              <th>Bahasa</th>
-              <th>Diajukan / Durasi</th>
-              <th>Estimasi Awal</th>
-              <th>Status</th>
-              <th className="actions">Aksi</th>
+              <th style={{ width: '25%' }}>Dokumen &amp; Bahasa</th>
+              <th style={{ width: '20%' }}>Pemohon</th>
+              <th style={{ width: '21%' }}>Diajukan &amp; Estimasi</th>
+              <th style={{ width: '14%' }}>Status</th>
+              <th className="actions" style={{ width: '20%', textAlign: 'right' }}>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {pageList.map((p) => (
               <tr key={p.id_pesanan}>
-                <td>
-                  <p className="cell-title">Pesanan #{p.id_pesanan}</p>
-                  <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                <td style={{ verticalAlign: 'middle' }}>
+                  <p className="cell-title">{p.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}</p>
+                  <p className="cell-sub">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</p>
                 </td>
-                <td>
-                  <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                <td style={{ verticalAlign: 'middle' }}>
+                  <p style={{ fontWeight: 500 }}>{p.pemohon?.nama_lengkap || '—'}</p>
                   <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
                 </td>
-                <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
-                <td>
-                  <p>{tgl(p.tanggal_ajuan)}</p>
-                  <p className="cell-sub">{p.jumlah_halaman ?? '—'} lbr · {formatDurasiTerjemahan(p.estimasi_hari)}</p>
+                <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                  <p><strong>{rupiah(p.estimasi_biaya)}</strong></p>
+                  <p className="cell-sub">{tgl(p.tanggal_ajuan)} · {p.jumlah_halaman ?? '—'} lbr · {formatDurasiTerjemahan(p.estimasi_hari)}</p>
                 </td>
-                <td>{rupiah(p.estimasi_biaya)}</td>
-                <td><Badge status={p.status} /></td>
-                <td className="actions">
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                  <Badge status={p.status} />
+                </td>
+                <td className="actions nowrap" style={{ verticalAlign: 'middle', textAlign: 'right' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, flexWrap: 'nowrap' }}>
                     <button
                       type="button"
                       className="btn btn-soft btn-sm"
                       disabled={!p.ada_dokumen_asli || downloadingId === p.id_pesanan}
                       onClick={() => handleUnduh(p)}
+                      title="Unduh dokumen pemohon"
                     >
                       <Icon name="download" size={14} />
-                      {downloadingId === p.id_pesanan ? 'Mengunduh...' : 'Dokumen'}
-                    </button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => buka(p)}>
-                      <Icon name="wallet" size={14} /> Terbitkan Tagihan
+                      {downloadingId === p.id_pesanan ? '...' : 'Dokumen'}
                     </button>
                     <button
                       type="button"
-                      className="btn btn-danger btn-sm"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => buka(p)}
+                      title="Input biaya final & terbitkan tagihan"
+                    >
+                      <Icon name="wallet" size={14} /> Terbitkan
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ color: 'var(--danger)', borderColor: '#fecaca' }}
                       onClick={() => { setRejectTarget(p); setRejectReason(''); }}
                       aria-haspopup="dialog"
-                      aria-label={`Tolak dokumen pesanan #${p.id_pesanan}`}
+                      aria-label={`Tolak dokumen ${p.tarif_penerjemahan?.jenis_dokumen || ''}`}
+                      title="Tolak dokumen pesanan"
                     >
                       Tolak
                     </button>
@@ -295,7 +312,7 @@ function TabPesananBaru({ pesanan, onRefresh }) {
           </tbody>
         </table>
       </div>
-      <div style={{ margin: '14px -22px -22px' }}>
+      <div style={{ margin: '0 -22px -22px' }}>
         <Pagination
           total={list.length}
           page={safePage}
@@ -308,7 +325,7 @@ function TabPesananBaru({ pesanan, onRefresh }) {
       {selected && (
         <Modal
           title="Terbitkan Tagihan Penerjemahan"
-          subtitle={`Pesanan #${selected.id_pesanan} — ${selected.pemohon?.nama_lengkap || ''}`}
+          subtitle={`${selected.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'} — ${selected.pemohon?.nama_lengkap || ''}`}
           onClose={tutup}
           busy={loading}
           size="md"
@@ -380,7 +397,7 @@ function TabPesananBaru({ pesanan, onRefresh }) {
       {rejectTarget && (
         <Modal
           title="Tolak dokumen pesanan?"
-          subtitle={`Pesanan #${rejectTarget.id_pesanan} · ${rejectTarget.pemohon?.nama_lengkap || 'Pemohon'}`}
+          subtitle={`${rejectTarget.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'} · ${rejectTarget.pemohon?.nama_lengkap || 'Pemohon'}`}
           onClose={() => {
             if (!rejecting) {
               setRejectTarget(null);
@@ -534,7 +551,7 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
               return (
                 <tr key={p.id_pesanan}>
                   <td>
-                    <p className="cell-title">Pesanan #{p.id_pesanan}</p>
+                    <p className="cell-title">{p.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}</p>
                     <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
                     <p className="cell-sub">{p.tagihan?.kode_tagihan || 'Tagihan'}</p>
                   </td>
@@ -594,7 +611,7 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
       {rejectTarget && (
         <Modal
           title="Tolak Bukti Pembayaran"
-          subtitle={`Pesanan #${rejectTarget.id_pesanan} · ${rejectTarget.tagihan?.kode_tagihan || ''}`}
+          subtitle={`${rejectTarget.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'} · ${rejectTarget.tagihan?.kode_tagihan || ''}`}
           onClose={() => !loadingId && setRejectTarget(null)}
           busy={Boolean(loadingId)}
           size="md"
@@ -648,7 +665,7 @@ function TabVerifikasiBayar({ pesanan, onRefresh }) {
 /* ═══════════════════════════════════════════════════════════════════════════
    TAB 3 — ALOKASI DOSEN (#35, relasi 1:1 + jadwal gabungan + rekomendasi)
    ═══════════════════════════════════════════════════════════════════════════*/
-function TabAlokasi({ pesanan, onRefresh }) {
+function TabAlokasi({ pesanan, onRefresh, isFiltered = false, onResetFilter }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailTargetId, setDetailTargetId] = useState(null);
@@ -769,6 +786,16 @@ function TabAlokasi({ pesanan, onRefresh }) {
   };
 
   if (list.length === 0) {
+    if (isFiltered) {
+      return (
+        <EmptyState
+          icon="search"
+          title="Tidak ada pesanan yang cocok"
+          text="Coba ubah kata kunci pencarian atau reset filter yang aktif."
+          action={onResetFilter ? <button type="button" className="btn btn-soft btn-sm" onClick={onResetFilter}>Reset filter</button> : null}
+        />
+      );
+    }
     return (
       <EmptyState
         icon="users"
@@ -799,8 +826,8 @@ function TabAlokasi({ pesanan, onRefresh }) {
               return (
                 <tr key={p.id_pesanan}>
                   <td>
-                    <p className="cell-title">Pesanan #{p.id_pesanan}</p>
-                    <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
+                    <p className="cell-title">{p.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}</p>
+                    <p className="cell-sub">{p.tagihan?.kode_tagihan || '—'}</p>
                   </td>
                   <td>
                     <p>{p.pemohon?.nama_lengkap || '—'}</p>
@@ -820,7 +847,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
                       className="btn btn-outline btn-sm"
                       onClick={() => setDetailTargetId(p.id_pesanan)}
                       aria-haspopup="dialog"
-                      aria-label={`Detail dan alokasi pesanan #${p.id_pesanan}`}
+                      aria-label={`Detail dan alokasi ${p.tarif_penerjemahan?.jenis_dokumen || 'pesanan penerjemahan'}`}
                     >
                       Detail / Alokasi
                     </button>
@@ -880,7 +907,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
         return (
           <Modal
             key={p.id_pesanan}
-            title={`Detail dan alokasi pesanan #${p.id_pesanan}`}
+            title={`Detail dan alokasi · ${p.tarif_penerjemahan?.jenis_dokumen || 'Penerjemahan'}`}
             subtitle={`${p.tarif_penerjemahan?.jenis_dokumen} · ${p.pemohon?.nama_lengkap || 'Pemohon'}`}
             onClose={() => setDetailTargetId(null)}
             size="xl"
@@ -898,7 +925,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
               <div style={{ display: 'grid', gap: 5, flex: 1, minWidth: 240 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <strong style={{ color: 'var(--brand-900)' }}>
-                    Pesanan #{p.id_pesanan} · {p.tarif_penerjemahan?.jenis_dokumen}
+                    {p.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}
                   </strong>
                   <Badge status={p.status} />
                 </div>
@@ -1097,7 +1124,7 @@ function TabAlokasi({ pesanan, onRefresh }) {
       {jadwalModal && (
         <Modal
           title={`Jadwal Gabungan · ${jadwalModal.dosen.nama_lengkap}`}
-          subtitle={`Rentang ${tgl(jadwalModal.rentang?.tanggal_mulai)} – ${tgl(jadwalModal.rentang?.tanggal_selesai)} (Pesanan #${jadwalModal.idPesanan})`}
+          subtitle={`Rentang ${tgl(jadwalModal.rentang?.tanggal_mulai)} – ${tgl(jadwalModal.rentang?.tanggal_selesai)}`}
           onClose={() => setJadwalModal(null)}
           size="md"
           footer={(
@@ -1173,65 +1200,145 @@ function TabAlokasi({ pesanan, onRefresh }) {
 function ManajemenTerjemahanPage() {
   const [pesanan, setPesanan] = useState([]);
   const [activeTab, setActiveTab] = useState('baru');
+  const [search, setSearch] = useState('');
+  const [bahasaFilter, setBahasaFilter] = useState('semua');
+  const [statusProsesFilter, setStatusProsesFilter] = useState('semua');
   const [pageProses, setPageProses] = useState(1);
   const [pageSizeProses, setPageSizeProses] = useState(10);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg('');
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg('');
+    }
     try {
       const resPesanan = await api.get('/terjemahan/admin/pesanan');
       setPesanan(Array.isArray(resPesanan.data?.data) ? resPesanan.data.data : []);
+      setErrorMsg('');
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Gagal memuat data manajemen penerjemahan.');
+      if (!silent) {
+        setErrorMsg(err.response?.data?.message || 'Gagal memuat data manajemen penerjemahan.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadData({ silent: true });
+    }, 30000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') loadData({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [loadData]);
 
   const cBaru = pesanan.filter((p) => p.status === 'menunggu_pengecekan').length;
   const cVerif = pesanan.filter((p) => p.status === 'menunggu_verifikasi').length;
   const cAlokasi = pesanan.filter((p) => p.status === 'terverifikasi').length;
-  const dalamProses = pesanan.filter((p) => ['dialokasikan', 'dikerjakan', 'revisi'].includes(p.status));
+  const dalamProsesAll = pesanan.filter((p) => ['dialokasikan', 'dikerjakan', 'revisi'].includes(p.status));
+
+  const bahasaOptions = useMemo(() => {
+    const set = new Set();
+    pesanan.forEach((p) => {
+      if (p.tarif_penerjemahan?.bahasa_asal && p.tarif_penerjemahan?.bahasa_tujuan) {
+        set.add(`${p.tarif_penerjemahan.bahasa_asal} → ${p.tarif_penerjemahan.bahasa_tujuan}`);
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [pesanan]);
+
+  const isFiltered = Boolean(
+    search.trim()
+    || bahasaFilter !== 'semua'
+    || (activeTab === 'proses' && statusProsesFilter !== 'semua'),
+  );
+
+  const resetFilters = () => {
+    setSearch('');
+    setBahasaFilter('semua');
+    setStatusProsesFilter('semua');
+    setPageProses(1);
+  };
+
+  const filteredPesanan = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return pesanan.filter((p) => {
+      if (bahasaFilter !== 'semua') {
+        const pair = p.tarif_penerjemahan?.bahasa_asal && p.tarif_penerjemahan?.bahasa_tujuan
+          ? `${p.tarif_penerjemahan.bahasa_asal} → ${p.tarif_penerjemahan.bahasa_tujuan}`
+          : '';
+        if (pair !== bahasaFilter) return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        p.tarif_penerjemahan?.jenis_dokumen,
+        p.tarif_penerjemahan?.bahasa_asal,
+        p.tarif_penerjemahan?.bahasa_tujuan,
+        p.pemohon?.nama_lengkap,
+        p.pemohon?.nim,
+        p.pemohon?.email,
+        p.tagihan?.kode_tagihan,
+        p.job_order?.penerjemah?.nama_lengkap,
+      ].filter(Boolean).join(' ').toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [pesanan, search, bahasaFilter]);
+
+  const dalamProses = useMemo(
+    () => filteredPesanan.filter((p) => {
+      if (!['dialokasikan', 'dikerjakan', 'revisi'].includes(p.status)) return false;
+      if (statusProsesFilter !== 'semua' && p.status !== statusProsesFilter) return false;
+      return true;
+    }),
+    [filteredPesanan, statusProsesFilter],
+  );
   const totalPagesProses = Math.max(1, Math.ceil(dalamProses.length / pageSizeProses));
   const safePageProses = Math.min(pageProses, totalPagesProses);
   const pageProsesList = dalamProses.slice((safePageProses - 1) * pageSizeProses, safePageProses * pageSizeProses);
 
   const TABS = [
-    { id: 'baru',    label: 'Pesanan Baru',     icon: 'file',   count: cBaru },
-    { id: 'verif',   label: 'Verifikasi Bayar', icon: 'wallet', count: cVerif },
-    { id: 'alokasi', label: 'Alokasi Dosen',    icon: 'users',  count: cAlokasi },
+    { id: 'baru',    label: 'Pesanan Baru',    icon: 'file',      count: cBaru },
+    { id: 'alokasi', label: 'Alokasi Dosen',   icon: 'users',     count: cAlokasi },
+    { id: 'proses',  label: 'Sedang Diproses', icon: 'languages', count: dalamProsesAll.length },
   ];
 
   return (
-    <>
+    <div style={{ paddingBottom: 72 }}>
       <PageHeader
         eyebrow="Workspace Staf UPT / Penerjemahan"
         title="Manajemen Penerjemahan"
-        subtitle="Tinjau dokumen pesanan baru, terbitkan tagihan biaya final, verifikasi pembayaran, dan alokasikan ke dosen."
-        action={(
-          <button type="button" className="btn btn-soft btn-sm" onClick={loadData} disabled={loading}>
-            <Icon name="refresh" size={15} />
-            {loading ? 'Memuat...' : 'Muat ulang'}
-          </button>
-        )}
+        subtitle="Tinjau dokumen pesanan baru, terbitkan tagihan biaya final, dan alokasikan ke dosen. Verifikasi pembayaran dikelola pada menu Tagihan & Pembayaran."
+        action={cVerif > 0 ? (
+          <Link
+            to="/dashboard/admin/pembayaran?jenis_layanan=penerjemahan"
+            className="btn btn-outline btn-sm"
+            style={{ textDecoration: 'none' }}
+          >
+            <Icon name="wallet" size={15} /> Verifikasi Bayar ({cVerif})
+          </Link>
+        ) : null}
       />
 
       <StatGrid items={[
-        { label: 'Pesanan Baru',        icon: 'file',      value: cBaru,              hint: 'Menunggu pengecekan staf' },
-        { label: 'Menunggu Verifikasi', icon: 'wallet',    value: cVerif,             hint: 'Bukti bayar masuk' },
-        { label: 'Siap Dialokasikan',   icon: 'users',     value: cAlokasi,           hint: 'Siap dialokasikan ke dosen' },
-        { label: 'Sedang Diproses',     icon: 'languages', value: dalamProses.length, hint: 'Dalam pengerjaan / revisi' },
+        { label: 'Pesanan Baru',        icon: 'file',      value: cBaru,                 hint: 'Menunggu pengecekan staf' },
+        { label: 'Menunggu Verifikasi', icon: 'wallet',    value: cVerif,                hint: 'Kelola di Tagihan & Pembayaran' },
+        { label: 'Siap Dialokasikan',   icon: 'users',     value: cAlokasi,              hint: 'Siap dialokasikan ke dosen' },
+        { label: 'Sedang Diproses',     icon: 'languages', value: dalamProsesAll.length, hint: 'Dalam pengerjaan / revisi' },
       ]} />
 
       <Panel
         title="Daftar Pesanan Penerjemahan"
         icon="languages"
-        subtitle="Kelola seluruh alur pesanan dari masuk hingga dialokasikan ke dosen"
+        subtitle="Kelola pesanan baru, alokasi dosen, dan pantau pesanan yang sedang dikerjakan"
       >
         {loading ? (
           <p style={{ padding: 16, color: 'var(--muted)', textAlign: 'center' }}>Memuat data pesanan...</p>
@@ -1242,63 +1349,158 @@ function ManajemenTerjemahanPage() {
           </div>
         ) : (
           <>
-            <TabBar tabs={TABS} active={activeTab} onChange={setActiveTab} />
-            {activeTab === 'baru' && <TabPesananBaru pesanan={pesanan} onRefresh={loadData} />}
-            {activeTab === 'verif' && <TabVerifikasiBayar pesanan={pesanan} onRefresh={loadData} />}
-            {activeTab === 'alokasi' && <TabAlokasi pesanan={pesanan} onRefresh={loadData} />}
+            <TabBar
+              tabs={TABS}
+              active={activeTab}
+              onChange={(nextTab) => {
+                setActiveTab(nextTab);
+                setPageProses(1);
+              }}
+            />
+
+            <div className="presensi-filter-bar" style={{ marginBottom: 16 }}>
+              <div className="input-wrap" style={{ flex: '1 1 280px', minWidth: 220 }}>
+                <Icon name="search" size={16} className="input-icon" />
+                <input
+                  type="search"
+                  className="input"
+                  aria-label="Cari pesanan penerjemahan"
+                  placeholder={activeTab === 'proses' ? 'Cari pemohon, NIM, dokumen, tagihan, atau dosen...' : 'Cari pemohon, NIM, dokumen, atau kode tagihan...'}
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPageProses(1); }}
+                />
+              </div>
+
+              <select
+                className="input input-plain select"
+                aria-label="Filter arah bahasa"
+                value={bahasaFilter}
+                onChange={(e) => { setBahasaFilter(e.target.value); setPageProses(1); }}
+                style={{ width: 'auto', minWidth: 190 }}
+              >
+                <option value="semua">Semua bahasa</option>
+                {bahasaOptions.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+
+              {activeTab === 'proses' && (
+                <select
+                  className="input input-plain select"
+                  aria-label="Filter status pengerjaan"
+                  value={statusProsesFilter}
+                  onChange={(e) => { setStatusProsesFilter(e.target.value); setPageProses(1); }}
+                  style={{ width: 'auto', minWidth: 170 }}
+                >
+                  <option value="semua">Semua status</option>
+                  <option value="dialokasikan">Dialokasikan</option>
+                  <option value="dikerjakan">Sedang Diproses</option>
+                  <option value="revisi">Revisi Diajukan</option>
+                </select>
+              )}
+
+              {isFiltered && (
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  onClick={resetFilters}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {activeTab === 'baru' && (
+              <TabPesananBaru
+                pesanan={filteredPesanan}
+                onRefresh={loadData}
+                isFiltered={isFiltered}
+                onResetFilter={resetFilters}
+              />
+            )}
+            {activeTab === 'alokasi' && (
+              <TabAlokasi
+                pesanan={filteredPesanan}
+                onRefresh={loadData}
+                isFiltered={isFiltered}
+                onResetFilter={resetFilters}
+              />
+            )}
+            {activeTab === 'proses' && (
+              dalamProses.length === 0 ? (
+                isFiltered ? (
+                  <EmptyState
+                    icon="search"
+                    title="Tidak ada pesanan yang cocok"
+                    text="Coba ubah kata kunci pencarian atau reset filter yang aktif."
+                    action={<button type="button" className="btn btn-soft btn-sm" onClick={resetFilters}>Reset filter</button>}
+                  />
+                ) : (
+                  <EmptyState
+                    icon="languages"
+                    title="Belum ada pesanan yang sedang diproses"
+                    text="Pesanan yang sudah dialokasikan ke dosen dan sedang dikerjakan atau direvisi akan tampil di sini."
+                  />
+                )
+              ) : (
+                <>
+                  <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pesanan penerjemahan yang sedang diproses" tabIndex={0}>
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Dokumen &amp; Tagihan</th>
+                          <th>Pemohon</th>
+                          <th>Bahasa</th>
+                          <th>Halaman</th>
+                          <th>Dosen / Tenggat</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageProsesList.map((p) => (
+                          <tr key={p.id_pesanan}>
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p className="cell-title">{p.tarif_penerjemahan?.jenis_dokumen || 'Dokumen penerjemahan'}</p>
+                              <p className="cell-sub">{p.tagihan?.kode_tagihan || '—'}</p>
+                            </td>
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p>{p.pemohon?.nama_lengkap || '—'}</p>
+                              <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
+                            </td>
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                              {p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}
+                            </td>
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                              {p.jumlah_halaman ?? '—'} lbr
+                            </td>
+                            <td style={{ verticalAlign: 'middle' }}>
+                              <p>{p.job_order?.penerjemah?.nama_lengkap || 'Belum ditentukan'}</p>
+                              <p className="cell-sub">{p.job_order?.tenggat ? `Tenggat ${tgl(p.job_order.tenggat)}` : 'Tenggat belum ditentukan'}</p>
+                            </td>
+                            <td className="nowrap" style={{ verticalAlign: 'middle' }}>
+                              <Badge status={p.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ margin: '0 -22px -22px' }}>
+                    <Pagination
+                      total={dalamProses.length}
+                      page={safePageProses}
+                      pageSize={pageSizeProses}
+                      onPageChange={setPageProses}
+                      onPageSizeChange={setPageSizeProses}
+                    />
+                  </div>
+                </>
+              )
+            )}
           </>
         )}
       </Panel>
-
-      {dalamProses.length > 0 && (
-        <Panel title="Sedang Diproses" icon="languages" subtitle="Job order yang sudah diteruskan ke dosen">
-          <div className="table-wrap table-wrap-flush-x" role="region" aria-label="Daftar pesanan penerjemahan yang sedang diproses" tabIndex={0}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Pesanan / Dokumen</th>
-                  <th>Pemohon</th>
-                  <th>Bahasa</th>
-                  <th>Halaman</th>
-                  <th>Dosen / Tenggat</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageProsesList.map((p) => (
-                  <tr key={p.id_pesanan}>
-                    <td>
-                      <p className="cell-title">Pesanan #{p.id_pesanan}</p>
-                      <p className="cell-sub">{p.tarif_penerjemahan?.jenis_dokumen}</p>
-                    </td>
-                    <td>
-                      <p>{p.pemohon?.nama_lengkap || '—'}</p>
-                      <p className="cell-sub">{p.pemohon?.nim ?? p.pemohon?.email ?? '—'}</p>
-                    </td>
-                    <td className="nowrap">{p.tarif_penerjemahan?.bahasa_asal} → {p.tarif_penerjemahan?.bahasa_tujuan}</td>
-                    <td>{p.jumlah_halaman ?? '—'} lbr</td>
-                    <td>
-                      <p>{p.job_order?.penerjemah?.nama_lengkap || 'Belum ditentukan'}</p>
-                      <p className="cell-sub">{p.job_order?.tenggat ? `Tenggat ${tgl(p.job_order.tenggat)}` : 'Tenggat belum ditentukan'}</p>
-                    </td>
-                    <td><Badge status={p.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ margin: '14px -22px -22px' }}>
-            <Pagination
-              total={dalamProses.length}
-              page={safePageProses}
-              pageSize={pageSizeProses}
-              onPageChange={setPageProses}
-              onPageSizeChange={setPageSizeProses}
-            />
-          </div>
-        </Panel>
-      )}
-    </>
+    </div>
   );
 }
 

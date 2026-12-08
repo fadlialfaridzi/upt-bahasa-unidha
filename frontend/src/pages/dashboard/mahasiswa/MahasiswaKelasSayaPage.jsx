@@ -195,7 +195,10 @@ function MahasiswaKelasSayaPage() {
             </section>
           ) : (
             <>
-              <div className="kelas-tile-grid">
+              <div
+                className="kelas-tile-grid"
+                style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(275px, 315px))' }}
+              >
                 {paged.map(({ id_pendaftaran: id, nilai_pretest, nilai_akhir, perlu_kuesioner, kelas: k }) => {
                   const isSelesai = k.status === 'selesai';
                   const b = isSelesai ? null : pertemuanBerikutnya(k.pertemuan);
