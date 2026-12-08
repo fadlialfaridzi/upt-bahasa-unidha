@@ -47,6 +47,29 @@ Integrasi rahasia:
 
 Aktifkan branch protection agar perubahan yang belum lolos workflow CI tidak dapat masuk ke `main`. Deploy hanya menjalankan migrasi database, bukan seed data awal; siapkan akun admin dan data operasional produksi secara terpisah.
 
+### Membuat Super Admin pertama di produksi
+
+Jangan jalankan `npm run db:seed` di database produksi. Setelah deploy versi yang memuat skrip bootstrap ini, jalankan di VPS. Perintah akan meminta nama, email, dan password tanpa menampilkan password. Password minimal 14 karakter; skrip berhenti jika akun Super Admin sudah ada atau email telah digunakan.
+
+```bash
+cd ~/apps/upt-bahasa-unidha
+read -r -p "Nama Super Admin: " BOOTSTRAP_ADMIN_NAME
+read -r -p "Email Super Admin: " BOOTSTRAP_ADMIN_EMAIL
+read -r -s -p "Password Super Admin (minimal 14 karakter): " BOOTSTRAP_ADMIN_PASSWORD
+echo
+export BOOTSTRAP_ADMIN_NAME BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PASSWORD
+
+docker compose -f docker-compose.prod.yml run --rm \
+  -e BOOTSTRAP_ADMIN_NAME \
+  -e BOOTSTRAP_ADMIN_EMAIL \
+  -e BOOTSTRAP_ADMIN_PASSWORD \
+  backend npm run db:bootstrap-admin
+
+unset BOOTSTRAP_ADMIN_NAME BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PASSWORD
+```
+
+Skrip ini membuat role aplikasi yang diperlukan dan satu akun Super Admin dalam transaksi database. Setelah berhasil, login dan segera pastikan password hanya diketahui pemilik akun. Jangan menyimpan password di `.env`, GitHub Actions secret, atau repository.
+
 ---
 
 ## Struktur Proyek
