@@ -231,8 +231,9 @@ export const getAuditLogs = async (req, res) => {
           { id_entitas: { contains: q, mode: 'insensitive' } },
           { detail: { contains: q, mode: 'insensitive' } },
           { alamat_ip: { contains: q, mode: 'insensitive' } },
-          { pengguna: { nama_lengkap: { contains: q, mode: 'insensitive' } } },
-          { pengguna: { email: { contains: q, mode: 'insensitive' } } },
+          { email_aktor: { contains: q, mode: 'insensitive' } },
+          { pengguna: { is: { nama_lengkap: { contains: q, mode: 'insensitive' } } } },
+          { pengguna: { is: { email: { contains: q, mode: 'insensitive' } } } },
         ],
       });
     }
@@ -242,10 +243,12 @@ export const getAuditLogs = async (req, res) => {
     if (role) {
       filters.push({
         pengguna: {
-          OR: [
-            { role: { nama_role: role } },
-            { role_ekstra: { nama_role: role } },
-          ],
+          is: {
+            OR: [
+              { role: { is: { nama_role: role } } },
+              { role_ekstra: { is: { nama_role: role } } },
+            ],
+          },
         },
       });
     }
@@ -295,7 +298,10 @@ export const getAuditLogs = async (req, res) => {
       }),
       prisma.audit_log.groupBy({
         by: ['id_pengguna'],
-        where: { waktu: { gte: startTodayWib, lte: endTodayWib } },
+        where: {
+          id_pengguna: { not: null },
+          waktu: { gte: startTodayWib, lte: endTodayWib },
+        },
       }),
       prisma.audit_log.findMany({
         distinct: ['aksi'],
@@ -379,6 +385,7 @@ export const getAuditLogs = async (req, res) => {
         detail_parsed: detailParsed,
         detail_ringkas: buildHumanDetails(detailParsed, refMaps),
         alamat_ip: item.alamat_ip,
+        email_aktor: item.email_aktor || item.pengguna?.email || null,
         pelaku: item.pengguna
           ? {
               id_pengguna: item.pengguna.id_pengguna,

@@ -1,6 +1,6 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { sendMail } from '../src/utils/mailer.js';
+import { otpEmailTemplate, sendMail } from '../src/utils/mailer.js';
 
 const mailEnvKeys = [
   'MAILTRAP_API_URL',
@@ -64,4 +64,13 @@ test('email sending rejects an HTTP endpoint before sending credentials', async 
     /MAILTRAP_API_URL harus menggunakan HTTPS/,
   );
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('registration OTP email uses verification wording and escapes recipient names', () => {
+  const template = otpEmailTemplate('<Nama>', '012345', 10, 'registration');
+
+  assert.match(template.subject, /Verifikasi Email/);
+  assert.match(template.html, /memverifikasi alamat email/);
+  assert.match(template.html, /&lt;Nama&gt;/);
+  assert.doesNotMatch(template.html, /<strong><Nama><\/strong>/);
 });

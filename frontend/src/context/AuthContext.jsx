@@ -45,6 +45,16 @@ export function AuthProvider({ children }) {
     return res.data;
   }, []);
 
+  const requestRegistrationOtp = useCallback(async (email) => {
+    const res = await api.post('/auth/register/request-otp', { email });
+    return res.data;
+  }, []);
+
+  const verifyRegistrationOtp = useCallback(async (email, kode) => {
+    const res = await api.post('/auth/register/verify-otp', { email, kode });
+    return res.data;
+  }, []);
+
   // ─── Logout ───────────────────────────────────────────────────────────────
   const logout = useCallback(() => {
     localStorage.removeItem('token');
@@ -94,6 +104,8 @@ export function AuthProvider({ children }) {
       loading,
       login,
       register,
+      requestRegistrationOtp,
+      verifyRegistrationOtp,
       logout,
       forgotPassword,
       verifyOtp,

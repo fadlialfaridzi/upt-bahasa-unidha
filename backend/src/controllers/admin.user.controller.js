@@ -3,22 +3,18 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-// Helper untuk catat audit log jika super admin melakukan perubahan
-async function logAudit(idPengguna, aksi, entitas, idEntitas, detail, ip) {
-  try {
-    await prisma.audit_log.create({
-      data: {
-        id_pengguna: idPengguna,
-        aksi,
-        entitas,
-        id_entitas: idEntitas ? String(idEntitas) : null,
-        detail,
-        alamat_ip: ip || '127.0.0.1',
-      },
-    });
-  } catch (err) {
-    console.error('Audit log error (ignored):', err.message);
-  }
+async function logAudit(tx, req, aksi, entitas, idEntitas, detail) {
+  return tx.audit_log.create({
+    data: {
+      id_pengguna: req.user.id,
+      email_aktor: req.user.email ?? null,
+      aksi,
+      entitas,
+      id_entitas: idEntitas != null ? String(idEntitas) : null,
+      detail,
+      alamat_ip: req.ip?.slice(0, 45) ?? null,
+    },
+  });
 }
 
 // Matriks role tambahan (switch role) yang diizinkan berdasarkan role utama
@@ -231,34 +227,36 @@ export const createUser = async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const newUser = await prisma.pengguna.create({
-      data: {
-        nama_lengkap,
-        email,
-        username: username || null,
-        password_hash: passwordHash,
-        no_hp: no_hp || null,
-        nim: nim || null,
-        program_studi: program_studi || null,
-        tipe_pengguna: tipe_pengguna || 'mahasiswa',
-        id_role: parseInt(id_role),
-        id_role_ekstra: id_role_ekstra ? parseInt(id_role_ekstra) : null,
-        status_aktif: status_aktif !== undefined ? Boolean(status_aktif) : true,
-      },
-      include: {
-        role: true,
-        role_ekstra: true,
-      },
+    const newUser = await prisma.$transaction(async (tx) => {
+      const created = await tx.pengguna.create({
+        data: {
+          nama_lengkap,
+          email,
+          username: username || null,
+          password_hash: passwordHash,
+          no_hp: no_hp || null,
+          nim: nim || null,
+          program_studi: program_studi || null,
+          tipe_pengguna: tipe_pengguna || 'mahasiswa',
+          id_role: parseInt(id_role),
+          id_role_ekstra: id_role_ekstra ? parseInt(id_role_ekstra) : null,
+          status_aktif: status_aktif !== undefined ? Boolean(status_aktif) : true,
+        },
+        include: {
+          role: true,
+          role_ekstra: true,
+        },
+      });
+      await logAudit(
+        tx,
+        req,
+        'BUAT_PENGGUNA',
+        'pengguna',
+        created.id_pengguna,
+        `Membuat akun baru: ${created.email} (Role: ${created.role.nama_role})`,
+      );
+      return created;
     });
-
-    await logAudit(
-      req.user.id,
-      'BUAT_PENGGUNA',
-      'pengguna',
-      newUser.id_pengguna,
-      `Membuat akun baru: ${newUser.email} (Role: ${newUser.role.nama_role})`,
-      req.ip
-    );
 
     res.status(201).json({
       message: 'Akun berhasil dibuat',
@@ -316,36 +314,31 @@ export const updateUser = async (req, res) => {
       if (usernameUsed) return res.status(409).json({ message: 'Username sudah digunakan akun lain' });
     }
 
-    const updated = await prisma.pengguna.update({
-      where: { id_pengguna: id },
-      data: {
-        nama_lengkap: nama_lengkap || existing.nama_lengkap,
-        email: email || existing.email,
-        username: username !== undefined ? (username || null) : existing.username,
-        no_hp: no_hp !== undefined ? (no_hp || null) : existing.no_hp,
-        nim: nim !== undefined ? (nim || null) : existing.nim,
-        program_studi: program_studi !== undefined ? (program_studi || null) : existing.program_studi,
-        tipe_pengguna: tipe_pengguna || existing.tipe_pengguna,
-        id_role: id_role ? parseInt(id_role) : existing.id_role,
-        id_role_ekstra: id_role_ekstra === null || id_role_ekstra === ''
-          ? null
-          : (id_role_ekstra ? parseInt(id_role_ekstra) : existing.id_role_ekstra),
-        status_aktif: status_aktif !== undefined ? Boolean(status_aktif) : existing.status_aktif,
-      },
-      include: {
-        role: true,
-        role_ekstra: true,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const user = await tx.pengguna.update({
+        where: { id_pengguna: id },
+        data: {
+          nama_lengkap: nama_lengkap || existing.nama_lengkap,
+          email: email || existing.email,
+          username: username !== undefined ? (username || null) : existing.username,
+          no_hp: no_hp !== undefined ? (no_hp || null) : existing.no_hp,
+          nim: nim !== undefined ? (nim || null) : existing.nim,
+          program_studi: program_studi !== undefined ? (program_studi || null) : existing.program_studi,
+          tipe_pengguna: tipe_pengguna || existing.tipe_pengguna,
+          id_role: id_role ? parseInt(id_role) : existing.id_role,
+          id_role_ekstra: id_role_ekstra === null || id_role_ekstra === ''
+            ? null
+            : (id_role_ekstra ? parseInt(id_role_ekstra) : existing.id_role_ekstra),
+          status_aktif: status_aktif !== undefined ? Boolean(status_aktif) : existing.status_aktif,
+        },
+        include: {
+          role: true,
+          role_ekstra: true,
+        },
+      });
+      await logAudit(tx, req, 'UPDATE_PENGGUNA', 'pengguna', id, `Memperbarui profil/role pengguna: ${user.email}`);
+      return user;
     });
-
-    await logAudit(
-      req.user.id,
-      'UPDATE_PENGGUNA',
-      'pengguna',
-      id,
-      `Memperbarui profil/role pengguna: ${updated.email}`,
-      req.ip
-    );
 
     res.json({
       message: 'Data pengguna berhasil diperbarui',
@@ -378,19 +371,20 @@ export const toggleUserStatus = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
 
     const newStatus = !user.status_aktif;
-    await prisma.pengguna.update({
-      where: { id_pengguna: id },
-      data: { status_aktif: newStatus },
+    await prisma.$transaction(async (tx) => {
+      await tx.pengguna.update({
+        where: { id_pengguna: id },
+        data: { status_aktif: newStatus },
+      });
+      await logAudit(
+        tx,
+        req,
+        newStatus ? 'AKTIFKAN_PENGGUNA' : 'NONAKTIFKAN_PENGGUNA',
+        'pengguna',
+        id,
+        `Mengubah status akun ${user.email} menjadi ${newStatus ? 'Aktif' : 'Nonaktif'}`,
+      );
     });
-
-    await logAudit(
-      req.user.id,
-      newStatus ? 'AKTIFKAN_PENGGUNA' : 'NONAKTIFKAN_PENGGUNA',
-      'pengguna',
-      id,
-      `Mengubah status akun ${user.email} menjadi ${newStatus ? 'Aktif' : 'Nonaktif'}`,
-      req.ip
-    );
 
     res.json({
       message: `Akun berhasil ${newStatus ? 'diaktifkan' : 'dinonaktifkan'}`,
@@ -418,19 +412,13 @@ export const resetUserPassword = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
 
     const passwordHash = await bcrypt.hash(password_baru, 10);
-    await prisma.pengguna.update({
-      where: { id_pengguna: id },
-      data: { password_hash: passwordHash },
+    await prisma.$transaction(async (tx) => {
+      await tx.pengguna.update({
+        where: { id_pengguna: id },
+        data: { password_hash: passwordHash },
+      });
+      await logAudit(tx, req, 'RESET_PASSWORD_ADMIN', 'pengguna', id, `Mereset kata sandi akun ${user.email}`);
     });
-
-    await logAudit(
-      req.user.id,
-      'RESET_PASSWORD_ADMIN',
-      'pengguna',
-      id,
-      `Mereset kata sandi akun ${user.email}`,
-      req.ip
-    );
 
     res.json({ message: 'Kata sandi berhasil diperbarui oleh admin' });
   } catch (error) {
@@ -452,17 +440,17 @@ export const deleteUser = async (req, res) => {
     const user = await prisma.pengguna.findUnique({ where: { id_pengguna: id } });
     if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan' });
 
-    // Hapus data pengguna
-    await prisma.pengguna.delete({ where: { id_pengguna: id } });
-
-    await logAudit(
-      req.user.id,
-      'HAPUS_PENGGUNA',
-      'pengguna',
-      id,
-      `Menghapus pengguna: ${user.email} (${user.nama_lengkap})`,
-      req.ip
-    );
+    await prisma.$transaction(async (tx) => {
+      await tx.pengguna.delete({ where: { id_pengguna: id } });
+      await logAudit(
+        tx,
+        req,
+        'HAPUS_PENGGUNA',
+        'pengguna',
+        id,
+        `Menghapus pengguna: ${user.email} (${user.nama_lengkap})`,
+      );
+    });
 
     res.json({ message: 'Akun pengguna berhasil dihapus' });
   } catch (error) {

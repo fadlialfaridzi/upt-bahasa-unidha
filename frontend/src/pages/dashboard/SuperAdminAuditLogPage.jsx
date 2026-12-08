@@ -38,10 +38,23 @@ const formatLabel = (raw) => {
 
 const aksiBadgeClass = (aksi = '') => {
   const lower = aksi.toLowerCase();
-  if (lower.includes('hapus') || lower.includes('tolak') || lower.includes('cabut') || lower.includes('batal')) {
+  if (
+    lower.includes('gagal')
+    || lower.includes('dibatasi')
+    || lower.includes('hapus')
+    || lower.includes('tolak')
+    || lower.includes('cabut')
+    || lower.includes('batal')
+  ) {
     return 'badge-danger';
   }
-  if (lower.includes('setuju') || lower.includes('verifikasi') || lower.includes('terbit') || lower.includes('rilis')) {
+  if (
+    lower.includes('berhasil')
+    || lower.includes('setuju')
+    || lower.includes('verifikasi')
+    || lower.includes('terbit')
+    || lower.includes('rilis')
+  ) {
     return 'badge-success';
   }
   if (lower.includes('ubah') || lower.includes('revisi') || lower.includes('reset')) {
@@ -283,8 +296,8 @@ function SuperAdminAuditLogPage() {
         return [
           item.id_log,
           formatWibDateTime(item.waktu, { withSeconds: true }),
-          item.pelaku?.nama_lengkap || '-',
-          item.pelaku?.email || '-',
+          item.pelaku?.nama_lengkap || 'Tidak terautentikasi',
+          item.email_aktor || item.pelaku?.email || '-',
           roleText || '-',
           formatLabel(item.aksi),
           formatLabel(item.entitas),
@@ -347,14 +360,16 @@ function SuperAdminAuditLogPage() {
           ['Total catatan', `${rowsData.length} log`],
           ['Diunduh', formatWibDateTime(new Date(), { withSeconds: false })],
         ],
-        headers: ['No', 'Waktu (WIB)', 'Pelaku', 'Role', 'Aksi', 'Entitas', 'Rincian Aktivitas'],
+        headers: ['No', 'Waktu (WIB)', 'Pelaku', 'Role', 'Aksi', 'Entitas', 'Alamat IP', 'Rincian Aktivitas'],
         columnStyles: {
-          0: { cellWidth: 10, halign: 'center' },
-          1: { cellWidth: 34 },
-          2: { cellWidth: 44 },
-          3: { cellWidth: 26 },
-          4: { cellWidth: 34 },
-          5: { cellWidth: 28 },
+          0: { cellWidth: 8, halign: 'center' },
+          1: { cellWidth: 32 },
+          2: { cellWidth: 40 },
+          3: { cellWidth: 22 },
+          4: { cellWidth: 30 },
+          5: { cellWidth: 24 },
+          6: { cellWidth: 25 },
+          7: { cellWidth: 83 },
         },
         rows: rowsData.map((item, idx) => {
           const roleText = [
@@ -364,10 +379,11 @@ function SuperAdminAuditLogPage() {
           return [
             idx + 1,
             `${formatWibDateTime(item.waktu)}\nLog #${item.id_log}`,
-            `${item.pelaku?.nama_lengkap || '-'}\n${item.pelaku?.email || ''}`.trim(),
+            `${item.pelaku?.nama_lengkap || 'Tidak terautentikasi'}\n${item.email_aktor || item.pelaku?.email || ''}`.trim(),
             roleText || '-',
             formatLabel(item.aksi),
             `${formatLabel(item.entitas)}${item.id_entitas ? `\nID #${item.id_entitas}` : ''}`,
+            item.alamat_ip || '-',
             summarizeDetail(item),
           ];
         }),
@@ -574,6 +590,7 @@ function SuperAdminAuditLogPage() {
                       <th>Role</th>
                       <th>Aksi</th>
                       <th>Entitas</th>
+                      <th>Alamat IP</th>
                       <th>Ringkasan Detail</th>
                       <th className="actions">Aksi</th>
                     </tr>
@@ -623,12 +640,14 @@ function SuperAdminAuditLogPage() {
                                     flexShrink: 0,
                                   }}
                                 >
-                                  {inisialNama(item.pelaku?.nama_lengkap)}
+                                  {inisialNama(item.pelaku?.nama_lengkap || item.email_aktor)}
                                 </span>
                               )}
                               <div>
-                                <p className="cell-title">{item.pelaku?.nama_lengkap || '—'}</p>
-                                {item.pelaku?.email && <p className="cell-sub">{item.pelaku.email}</p>}
+                                <p className="cell-title">{item.pelaku?.nama_lengkap || 'Tidak terautentikasi'}</p>
+                                {(item.email_aktor || item.pelaku?.email) && (
+                                  <p className="cell-sub">{item.email_aktor || item.pelaku.email}</p>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -653,6 +672,7 @@ function SuperAdminAuditLogPage() {
                             <p className="cell-title">{formatLabel(item.entitas)}</p>
                             {item.id_entitas && <p className="cell-sub">ID #{item.id_entitas}</p>}
                           </td>
+                          <td className="nowrap"><code>{item.alamat_ip || '—'}</code></td>
                           <td style={{ maxWidth: 280 }}>
                             <p
                               style={{
@@ -761,15 +781,15 @@ function SuperAdminAuditLogPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {inisialNama(detailTarget.pelaku?.nama_lengkap)}
+                      {inisialNama(detailTarget.pelaku?.nama_lengkap || detailTarget.email_aktor)}
                     </span>
                   )}
                   <div>
                     <strong style={{ display: 'block', fontSize: '0.96rem', color: 'var(--ink)' }}>
-                      {detailTarget.pelaku?.nama_lengkap || '—'}
+                      {detailTarget.pelaku?.nama_lengkap || 'Tidak terautentikasi'}
                     </strong>
-                    {detailTarget.pelaku?.email && (
-                      <span className="cell-sub" style={{ display: 'block' }}>{detailTarget.pelaku.email}</span>
+                    {(detailTarget.email_aktor || detailTarget.pelaku?.email) && (
+                      <span className="cell-sub" style={{ display: 'block' }}>{detailTarget.email_aktor || detailTarget.pelaku.email}</span>
                     )}
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                       <span className="badge badge-muted">

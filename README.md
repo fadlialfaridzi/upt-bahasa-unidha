@@ -177,9 +177,18 @@ Tes berjalan dengan data tiruan dan tidak memerlukan database produksi atau kred
 ### Auth
 | Method | Endpoint | Deskripsi |
 |--------|----------|-----------|
-| POST | `/api/auth/register` | Registrasi user baru |
+| POST | `/api/auth/register/request-otp` | Meminta OTP verifikasi sebelum registrasi |
+| POST | `/api/auth/register/verify-otp` | Memverifikasi OTP dan memperoleh token registrasi sementara |
+| POST | `/api/auth/register` | Membuat akun menggunakan token email terverifikasi |
 | POST | `/api/auth/login` | Login |
+| POST | `/api/auth/forgot-password` | Meminta OTP reset kata sandi |
+| POST | `/api/auth/verify-otp` | Memverifikasi OTP reset kata sandi |
+| POST | `/api/auth/reset-password` | Mengubah kata sandi dengan token reset |
 | GET | `/api/auth/profile` | Profil user (auth) |
+
+Registrasi meminta email dan OTP terlebih dahulu; nama, data peserta, dan password baru diminta setelah email terverifikasi. OTP berlaku sesuai `OTP_EXPIRES_MINUTES` (default 10 menit), maksimal lima percobaan verifikasi, dan pengiriman ulang diberi jeda 60 detik.
+
+Audit log mencatat aktivitas autentikasi, perubahan akun, dan aksi bisnis penting yang diinstrumentasikan; request baca/GET tidak dicatat otomatis. Login dibatasi lima kegagalan per email dalam 15 menit dan 30 kegagalan per IP. OTP dibatasi per email/IP dan percobaan OTP yang gagal terekam bersama waktu serta IP pengunjung.
 
 ### Tes TOEFL
 | Method | Endpoint | Deskripsi |

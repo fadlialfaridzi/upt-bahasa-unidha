@@ -53,9 +53,24 @@ export async function sendMail({ to, toName, subject, html, text }) {
 /**
  * Template email OTP reset password.
  */
-export function otpEmailTemplate(nama, kode, menitBerlaku) {
+export function otpEmailTemplate(nama, kode, menitBerlaku, purpose = 'reset_password') {
+  const isRegistration = purpose === 'registration';
+  const safeNama = String(nama || 'Pengguna').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
+  const label = isRegistration ? 'Verifikasi Email' : 'Reset Kata Sandi';
+  const instruction = isRegistration
+    ? 'Gunakan kode OTP berikut untuk memverifikasi alamat email dan melanjutkan pendaftaran:'
+    : 'Gunakan kode OTP berikut untuk melanjutkan reset kata sandi:';
+  const reason = isRegistration
+    ? 'Jika Anda tidak meminta kode pendaftaran, abaikan email ini.'
+    : 'Jika Anda tidak meminta reset kata sandi, abaikan email ini.';
   return {
-    subject: `[UPT Bahasa] Kode OTP Reset Kata Sandi`,
+    subject: `[UPT Bahasa] Kode OTP ${label}`,
     html: `
 <!DOCTYPE html>
 <html lang="id">
@@ -71,10 +86,9 @@ export function otpEmailTemplate(nama, kode, menitBerlaku) {
         </td></tr>
         <!-- Body -->
         <tr><td style="padding:36px 36px 24px;">
-          <p style="margin:0 0 8px;font-size:15px;color:#374151;">Halo, <strong>${nama}</strong></p>
+          <p style="margin:0 0 8px;font-size:15px;color:#374151;">Halo, <strong>${safeNama}</strong></p>
           <p style="margin:0 0 24px;font-size:14px;color:#6b7280;line-height:1.6;">
-            Kami menerima permintaan reset kata sandi untuk akun Anda.<br/>
-            Gunakan kode OTP berikut untuk melanjutkan:
+            ${instruction}
           </p>
           <!-- OTP Box -->
           <div style="background:#f0f4ff;border:2px dashed #4f83cc;border-radius:10px;padding:24px;text-align:center;margin-bottom:24px;">
@@ -84,7 +98,7 @@ export function otpEmailTemplate(nama, kode, menitBerlaku) {
             Kode berlaku selama <strong>${menitBerlaku} menit</strong>.
           </p>
           <p style="margin:0;font-size:13px;color:#9ca3af;text-align:center;">
-            Jika Anda tidak meminta reset kata sandi, abaikan email ini.
+            ${reason}
           </p>
         </td></tr>
         <!-- Footer -->

@@ -155,12 +155,15 @@ enum status_sertifikat {
 model otp_reset {
   id         Int      @id @default(autoincrement())
   email      String   @db.VarChar(100)
-  kode       String   @db.VarChar(6)
+  kode       String   @default("") @db.VarChar(6)
+  kode_hash  String?  @db.VarChar(64)
+  tujuan     String   @default("reset_password") @db.VarChar(30)
+  percobaan  Int      @default(0)
   expired_at DateTime
   used       Boolean  @default(false)
   created_at DateTime @default(now())
 
-  @@index([email, used])
+  @@index([email, tujuan, used, created_at])
 }
 
 // ============================================================================
@@ -227,7 +230,8 @@ model parameter_sistem {
 // Seluruh "siapa melakukan apa" (verifikasi, rilis jadwal, terbit sertifikat, dst.) dicatat di sini.
 model audit_log {
   id_log      Int      @id @default(autoincrement())
-  id_pengguna Int
+  id_pengguna Int?
+  email_aktor String?  @db.VarChar(100)
   aksi        String   @db.VarChar(30)
   entitas     String   @db.VarChar(50)
   id_entitas  String?  @db.VarChar(50)
@@ -235,11 +239,13 @@ model audit_log {
   alamat_ip   String?  @db.VarChar(45)
   waktu       DateTime @default(now())
 
-  pengguna pengguna @relation(fields: [id_pengguna], references: [id_pengguna])
+  pengguna pengguna? @relation(fields: [id_pengguna], references: [id_pengguna], onDelete: SetNull)
 
   @@index([waktu])
   @@index([id_pengguna, waktu])
   @@index([entitas, id_entitas])
+  @@index([aksi, email_aktor, waktu])
+  @@index([aksi, alamat_ip, waktu])
 }
 
 model notifikasi {

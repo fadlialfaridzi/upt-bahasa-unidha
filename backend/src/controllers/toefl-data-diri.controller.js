@@ -1,5 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { FIELD_DATA_DIRI, validasiDataDiri } from '../services/data-diri-toefl.service.js';
+import { catatAudit } from '../utils/audit.js';
 
 const selectDataDiri = {
   email: true,
@@ -51,7 +52,20 @@ export const updateDataDiri = async (req, res) => {
     if (Object.keys(errors).length) {
       return res.status(400).json({ message: Object.values(errors)[0], errors });
     }
-    const pengguna = await prisma.pengguna.update({ where: { id_pengguna: req.user.id }, data, select: selectDataDiri });
+    const pengguna = await prisma.$transaction(async (tx) => {
+      const updated = await tx.pengguna.update({
+        where: { id_pengguna: req.user.id },
+        data,
+        select: selectDataDiri,
+      });
+      await catatAudit(tx, req, {
+        aksi: 'ubah_data_diri_toefl',
+        entitas: 'pengguna',
+        idEntitas: req.user.id,
+        detail: { field_diubah: Object.keys(data) },
+      });
+      return updated;
+    });
     res.json({ message: 'Data diri disimpan', data: bentukDataDiri(pengguna) });
   } catch (error) {
     res.status(500).json({ message: 'Gagal menyimpan data diri', error: error.message });
