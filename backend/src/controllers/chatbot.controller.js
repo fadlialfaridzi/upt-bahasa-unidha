@@ -135,7 +135,7 @@ export const kirimPesanChatbot = async (req, res) => {
           ...sanitized,
         ],
         temperature: 0,
-        max_tokens: 10,
+        max_tokens: 128,
       }),
       signal: controller.signal,
     });
@@ -168,6 +168,12 @@ export const kirimPesanChatbot = async (req, res) => {
         });
       }
       labelMentah = sse.reply;
+    }
+
+    if (!String(labelMentah).trim() && konteksJson?.choices?.[0]?.finish_reason === 'length') {
+      return res.status(502).json({
+        message: 'Respons klasifikasi AI terpotong karena batas token. Periksa model AI atau batas token yang digunakan.',
+      });
     }
 
     const labelKonteks = String(labelMentah).trim().toUpperCase();

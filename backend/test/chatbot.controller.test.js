@@ -32,6 +32,13 @@ function routerResponse(content) {
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
+function routerResponsePayload(payload) {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 afterEach(() => {
   for (const [key, value] of Object.entries(originalEnv)) {
     if (value === undefined) delete process.env[key];
@@ -78,6 +85,59 @@ test('chatbot requests an answer only after an in-scope classification', async (
 
   assert.equal(fetchMock.mock.callCount(), 2);
   assert.equal(res.body.reply, 'Cara mendaftar TOEFL tersedia pada menu TOEFL.');
+});
+
+test('chatbot allows enough tokens for reasoning models to return a classification', async () => {
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  process.env.NINE_ROUTER_BASE_URL = 'https://router.test/v1';
+  const fetchMock = mock.method(globalThis, 'fetch', async (_url, options) => {
+    const request = JSON.parse(options.body);
+    if (request.messages[0].content.includes('Tentukan apakah')) {
+      if (request.max_tokens < 128) {
+        return routerResponsePayload({
+          model: 'reasoning-model',
+          choices: [{
+            finish_reason: 'length',
+            message: { content: null, reasoning_content: 'Memeriksa konteks...' },
+          }],
+        });
+      }
+      return routerResponse('DALAM_KONTEKS');
+    }
+    return routerResponse('Panduan tersedia di dashboard.');
+  });
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Bagaimana alur persetujuan override kuota TOEFL?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.reply, 'Panduan tersedia di dashboard.');
+});
+
+test('chatbot explains when a classifier response is truncated', async () => {
+  process.env.NINE_ROUTER_API_KEY = 'test-key';
+  process.env.NINE_ROUTER_BASE_URL = 'https://router.test/v1';
+  const fetchMock = mock.method(globalThis, 'fetch', async () => routerResponsePayload({
+    model: 'reasoning-model',
+    choices: [{
+      finish_reason: 'length',
+      message: { content: null, reasoning_content: 'Memeriksa konteks...' },
+    }],
+  }));
+  const res = createResponse();
+
+  await kirimPesanChatbot({
+    body: { messages: [{ role: 'user', content: 'Bagaimana alur persetujuan override kuota TOEFL?' }] },
+    user: { role: 'peserta' },
+  }, res);
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(res.statusCode, 502);
+  assert.match(res.body.message, /terpotong karena batas token/i);
 });
 
 test('chatbot does not call a provider when its endpoint is not configured', async () => {
