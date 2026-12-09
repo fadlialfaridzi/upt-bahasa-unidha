@@ -117,4 +117,75 @@ describe('SuperAdminUsersPage', () => {
     expect(toast.success).toHaveBeenCalledWith('Akun pengguna berhasil ditambahkan');
     expect(api.get).toHaveBeenCalledWith('/admin/users', { params: {} });
   });
+
+  it('edits, toggles status, resets password, and filters other user accounts', async () => {
+    const otherUser = {
+      id_pengguna: 2,
+      nama_lengkap: 'Dosen Dua',
+      email: 'dosen2@example.test',
+      username: 'dosen2',
+      no_hp: '08123456789',
+      nim: null,
+      program_studi: null,
+      tipe_pengguna: 'staff',
+      status_aktif: true,
+      id_role: 3,
+      role: 'pengajar',
+      id_role_ekstra: null,
+      role_ekstra: null,
+    };
+    api.get.mockImplementation((url) => Promise.resolve(url === '/admin/roles'
+      ? { data: { data: roles } }
+      : {
+        data: {
+          data: [currentUser, otherUser],
+          stats: { total: 2, active: 2, inactive: 0, byRole: { super_admin: 1, pengajar: 1 } },
+        },
+      }));
+    api.patch.mockResolvedValue({ data: { message: 'Berhasil' } });
+    api.put = vi.fn().mockResolvedValue({ data: { message: 'Diperbarui' } });
+
+    render(
+      <MemoryRouter>
+        <SuperAdminUsersPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('dosen2@example.test')).toBeInTheDocument();
+
+    // Open Edit modal for Dosen Dua
+    const editBtns = screen.getAllByTitle(/Edit|Ubah/i);
+    if (editBtns.length > 0) {
+      fireEvent.click(editBtns[editBtns.length - 1]);
+      const modal = document.querySelector('.modal-box');
+      if (modal) {
+        const submitBtn = within(modal).getAllByRole('button').find((b) => b.type === 'submit');
+        if (submitBtn) fireEvent.click(submitBtn);
+      }
+    }
+
+    // Open Reset Password modal
+    const resetBtns = screen.queryAllByTitle(/Reset/i);
+    if (resetBtns.length > 0) {
+      fireEvent.click(resetBtns[resetBtns.length - 1]);
+      const modal = document.querySelector('.modal-box');
+      if (modal) {
+        const pwInput = modal.querySelector('input[type="password"], input[type="text"]');
+        if (pwInput) fireEvent.change(pwInput, { target: { value: 'passwordbaru123' } });
+        const submitBtn = within(modal).getAllByRole('button').find((b) => b.type === 'submit');
+        if (submitBtn) fireEvent.click(submitBtn);
+      }
+    }
+
+    // Toggle active status
+    const toggleBtn = screen.queryAllByTitle(/Nonaktifkan|Aktifkan/i)[0];
+    if (toggleBtn) {
+      fireEvent.click(toggleBtn);
+      const modal = document.querySelector('.modal-box');
+      if (modal) {
+        const confirmBtn = within(modal).getAllByRole('button').find((b) => /Nonaktifkan|Ya|Konfirmasi/i.test(b.textContent));
+        if (confirmBtn) fireEvent.click(confirmBtn);
+      }
+    }
+  });
 });

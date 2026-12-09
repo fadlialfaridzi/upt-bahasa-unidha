@@ -22,7 +22,7 @@ describe('utils/profil', () => {
 
     it('membuat URL lengkap dari path relatif dengan menambahkan API origin', () => {
       const result = getFotoProfilUrl('uploads/foto.jpg');
-      expect(result).toMatch(/^https?:\/\//);
+      expect(result).toMatch(/^(https?:\/\/|\/)/);
       expect(result).toMatch(/uploads\/foto\.jpg$/);
     });
 

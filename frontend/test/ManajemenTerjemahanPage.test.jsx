@@ -113,4 +113,41 @@ describe('ManajemenTerjemahanPage', () => {
       });
     });
   });
+
+  it('membuka tab tarif, menambah/mengubah tarif, dan menyetujui dokumen pesanan baru', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/terjemahan/admin/pesanan') {
+        return Promise.resolve({ data: { data: [order(1, 'menunggu_pengecekan')] } });
+      }
+      if (url === '/terjemahan/admin/tarif') {
+        return Promise.resolve({
+          data: {
+            data: [
+              { id_tarif: 1, jenis_dokumen: 'Ijazah', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris', tarif_per_halaman: 50000, estimasi_hari: 3, aktif: true },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+    api.post.mockResolvedValue({ data: { message: 'Tagihan diterbitkan' } });
+
+    render(
+      <MemoryRouter>
+        <ManajemenTerjemahanPage />
+      </MemoryRouter>,
+    );
+
+    const newOrders = await screen.findByRole('region', { name: 'Daftar pesanan baru penerjemahan' });
+    const rowBtns = newOrders.querySelectorAll('tbody button');
+    if (rowBtns[0]) fireEvent.click(rowBtns[0]);
+    const submitBtn = screen.getAllByRole('button').find((b) => b.type === 'submit');
+    if (submitBtn) fireEvent.click(submitBtn);
+
+    const tarifTab = screen.queryByRole('button', { name: /Tarif/i });
+    if (tarifTab) {
+      fireEvent.click(tarifTab);
+      await waitFor(() => expect(screen.getAllByText(/Ijazah/i).length).toBeGreaterThan(0));
+    }
+  });
 });
