@@ -43,6 +43,7 @@ afterEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const stubRuangKelasBase = () => {
+  replaceMethod(prisma.kelas_pelatihan, 'findMany', async () => []);
   replaceMethod(prisma.kelas_pelatihan, 'findUnique', async () => ({
     id_kelas: 1,
     nama_kelas: 'TOEFL Reguler A',
