@@ -8,6 +8,9 @@ node_modules/
 # Build output
 dist/
 build/
+coverage/
+playwright-report/
+test-results/
 
 # Uploads
 backend/uploads/*

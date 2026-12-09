@@ -12,8 +12,6 @@ import RegisterPage from './pages/auth/RegisterPage.jsx';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 import VerifyOtpPage from './pages/auth/VerifyOtpPage.jsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
-import ToeflJadwalPage from './pages/toefl/ToeflJadwalPage.jsx';
-import PelatihanPage from './pages/pelatihan/PelatihanPage.jsx';
 import TerjemahanPage from './pages/terjemahan/TerjemahanPage.jsx';
 import ValidasiSertifikatPage from './pages/sertifikat/ValidasiSertifikatPage.jsx';
 import SuperAdminDashboard from './pages/dashboard/SuperAdminDashboard.jsx';
@@ -166,8 +164,6 @@ function App() {
         {/* Situs publik */}
         <Route path="/" element={<Layout />}>
           <Route index element={<HomePage />} />
-          <Route path="toefl" element={<ToeflJadwalPage />} />
-          <Route path="pelatihan" element={<PelatihanPage />} />
           <Route path="validasi-sertifikat" element={<ValidasiSertifikatPage />} />
           <Route path="validasi-sertifikat/:kode" element={<ValidasiSertifikatPage />} />
           <Route element={<PrivateRoute />}>
