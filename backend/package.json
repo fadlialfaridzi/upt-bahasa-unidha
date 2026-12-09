@@ -10,6 +10,7 @@
     "lint": "eslint src/**/*.js",
     "test": "node --test",
     "test:coverage": "node --experimental-test-coverage --test",
+    "test:integration": "node --test test-integration/*.test.js",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:seed": "node prisma/seed.js",
