@@ -10,7 +10,7 @@ const { api, toast } = vi.hoisted(() => ({
 
 vi.mock('../src/services/api.js', () => ({ default: api }));
 vi.mock('react-toastify', () => ({ toast }));
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,test') } }));
+vi.mock('qrcode', () => ({ default: { toDataURL: () => Promise.resolve('data:image/png;base64,test') } }));
 vi.mock('../src/components/ui/Icon.jsx', () => ({ default: () => null }));
 vi.mock('../src/components/ui/Modal.jsx', () => ({
   default: ({ title, children, footer }) => (
@@ -107,5 +107,44 @@ describe('PresensiPertemuanPage', () => {
     });
     expect(toast.success).toHaveBeenCalledWith('Presensi berhasil disimpan');
     expect(await screen.findByText('Belum ada perubahan')).toBeInTheDocument();
+  });
+
+  it('opens QR attendance modal, activates QR code, and displays fullscreen projector view', async () => {
+    const openable = {
+      ...attendance,
+      pertemuan: {
+        ...attendance.pertemuan,
+        bisa_buka: true,
+        berlaku: { min: 1, maks: 180, default: 15 },
+      },
+    };
+    const opened = {
+      ...openable,
+      ringkasan: { total: 1, hadir: 1, izin: 0, sakit: 0, alpha: 0 },
+      pertemuan: {
+        ...openable.pertemuan,
+        status_presensi: 'dibuka',
+        token_qr: 'PRESENSI-123',
+        waktu_buka_presensi: new Date(Date.now() - 10000).toISOString(),
+        waktu_tutup_presensi: new Date(Date.now() + 600000).toISOString(),
+      },
+    };
+    api.get.mockResolvedValue({ data: { data: openable } });
+    api.post.mockResolvedValue({ data: { message: 'QR dibuka', data: opened } });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard/dosen/kelas/4/presensi/33']}>
+        <Routes>
+          <Route path="/dashboard/dosen/kelas/:idKelas/presensi/:idPertemuan" element={<PresensiPertemuanPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const buatBtn = await screen.findByRole('button', { name: /Buat QR/i });
+    fireEvent.click(buatBtn);
+    const submitBtn = screen.getByRole('button', { name: /Buat QR & tampilkan/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
   });
 });

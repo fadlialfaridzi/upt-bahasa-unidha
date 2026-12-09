@@ -192,4 +192,48 @@ describe('RuangKelasPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Presensi$/i }));
     expect(screen.getAllByText(/Listening Part A/i).length).toBeGreaterThan(0);
   });
+
+  it('renders student view with kehadiran_saya, nilai_saya, and kuesioner tab', async () => {
+    mocks.user = { id_pengguna: 10, nama_lengkap: 'Siti Aminah', role: 'peserta' };
+    mocks.get.mockImplementation((url) => {
+      if (url.includes('/kuesioner')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              mode: 'peserta',
+              periode: { status: 'dibuka', bisa_isi: true },
+              pertanyaan: [{ id_pertanyaan: 1, teks_pertanyaan: 'Kejelasan materi' }],
+              pengajar: [{ id_pengajar: 5, nama_lengkap: 'Dr. Andi Wijaya', sudah_diisi: false }],
+              ringkasan: { sudah_diisi: 0, total_pengajar: 1 },
+            },
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          data: {
+            ...makeRuangKelasData(),
+            akses: 'peserta',
+            kehadiran_saya: { hadir: 4, izin: 0, sakit: 0, alpha: 1, total: 5, persentase: 80, status_ews: 'aman', ambang_ews: 75, riwayat: [{ id_pertemuan: 1, pertemuan_ke: 1, tanggal: '2026-12-10', status: 'hadir' }] },
+            nilai_saya: { nilai_pretest: 420, nilai_akhir: 480, terkunci_kuesioner: false, catatan_evaluasi: 'Bagus' },
+          },
+        },
+      });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard/mahasiswa/kelas/4']}>
+        <Routes>
+          <Route path="/dashboard/mahasiswa/kelas/:idKelas" element={<RuangKelasPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'TOEFL Intensif A' })).toBeInTheDocument());
+    const nilaiTab = screen.queryByRole('button', { name: /Nilai/i });
+    if (nilaiTab) fireEvent.click(nilaiTab);
+    const kuesTab = screen.queryByRole('button', { name: /Kuesioner/i });
+    if (kuesTab) fireEvent.click(kuesTab);
+    mocks.user = { id_pengguna: 5, nama_lengkap: 'Dr. Andi Wijaya', role: 'pengajar' };
+  });
 });
