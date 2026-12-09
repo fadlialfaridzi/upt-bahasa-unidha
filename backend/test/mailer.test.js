@@ -53,6 +53,22 @@ test('email sending uses the configured HTTPS Mailtrap endpoint', async () => {
   assert.equal(fetchMock.mock.callCount(), 1);
 });
 
+test('email sending surfaces Mailtrap authentication failures', async () => {
+  process.env.MAILTRAP_API_URL = 'https://send.api.mailtrap.io/api/send';
+  process.env.MAILTRAP_API_KEY = 'test-mailtrap-token';
+  process.env.MAILTRAP_FROM_EMAIL = 'noreply@example.com';
+  const fetchMock = mock.method(globalThis, 'fetch', async () => new Response(
+    JSON.stringify({ success: false, errors: ['Unauthorized'] }),
+    { status: 401, headers: { 'Content-Type': 'application/json' } },
+  ));
+
+  await assert.rejects(
+    sendMail({ to: 'user@example.com', subject: 'Test', html: '<p>Test</p>' }),
+    /Mailtrap error 401/,
+  );
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
 test('email sending rejects an HTTP endpoint before sending credentials', async () => {
   process.env.MAILTRAP_API_URL = 'http://mailtrap.test/api/send';
   process.env.MAILTRAP_API_KEY = 'test-mailtrap-token';
