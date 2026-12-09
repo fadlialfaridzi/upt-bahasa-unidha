@@ -1,7 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../lib/prisma.js';
 
 async function logAudit(tx, req, aksi, entitas, idEntitas, detail) {
   return tx.audit_log.create({

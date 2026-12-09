@@ -1,7 +1,11 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import prisma from '../src/lib/prisma.js';
-import { verifikasiPembayaran } from '../src/controllers/pembayaran.controller.js';
+import {
+  getDaftarPembayaran,
+  getLaporanKeuangan,
+  verifikasiPembayaran,
+} from '../src/controllers/pembayaran.controller.js';
 import {
   getNilaiSesiToefl,
   listSesiNilaiToefl,
@@ -57,6 +61,93 @@ test('payment verification validates decision, identifier, rejection reason, and
     assert.match(res.body.message, expectedMessage);
   }
   assert.equal(transaction.mock.callCount(), 0);
+});
+
+test('payment listing builds status, service, date, and search filters and returns summary counts', async () => {
+  let listQuery;
+  let groupQuery;
+  replaceMethod(prisma.pembayaran, 'findMany', async (args) => {
+    listQuery = args;
+    return [];
+  });
+  replaceMethod(prisma.pembayaran, 'groupBy', async (args) => {
+    groupQuery = args;
+    return [{ status: 'menunggu', _count: { _all: 4 } }, { status: 'ditolak', _count: { _all: 2 } }];
+  });
+  replaceMethod(prisma.pembayaran, 'aggregate', async () => ({ _sum: { nominal: '125000' } }));
+  const res = createResponse();
+
+  await getDaftarPembayaran({
+    query: {
+      status: 'ditolak',
+      jenis_layanan: 'toefl',
+      bulan: '2026-12',
+      q: ' Ayu ',
+    },
+  }, res);
+
+  assert.equal(listQuery.where.status, 'ditolak');
+  assert.equal(listQuery.where.AND[0].OR[0].tagihan.kode_tagihan.contains, 'Ayu');
+  assert.equal(listQuery.where.AND[1].tagihan.jenis_layanan, 'toefl');
+  assert.ok(listQuery.where.AND[2].tanggal_verifikasi.gte instanceof Date);
+  assert.equal(groupQuery.where.AND[0].tagihan.jenis_layanan, 'toefl');
+  assert.deepEqual(res.body.jumlah, { menunggu: 4, terverifikasi: 0, ditolak: 2 });
+  assert.equal(res.body.total_nominal_menunggu, 125000);
+});
+
+test('financial report aggregates paid amounts, receivables, and inactive invoices by service', async () => {
+  replaceMethod(prisma.tagihan, 'findMany', async () => [
+    {
+      id_tagihan: 1,
+      kode_tagihan: 'INV-TOEFL-1',
+      jenis_layanan: 'toefl',
+      total_tagihan: '100000',
+      status: 'sebagian',
+      tanggal_terbit: new Date('2026-12-01T00:00:00.000Z'),
+      pembayaran: [
+        { nominal: '30000', status: 'terverifikasi', tanggal_verifikasi: new Date('2026-12-02T00:00:00.000Z') },
+        { nominal: '50000', status: 'menunggu', tanggal_unggah: new Date('2026-12-03T00:00:00.000Z') },
+      ],
+      pendaftaran_toefl: {
+        pengguna: { nama_lengkap: 'Ayu Peserta', nim: '2311523001' },
+        sesi_toefl: { nama_sesi: 'TOEFL Desember' },
+      },
+    },
+    {
+      id_tagihan: 2,
+      kode_tagihan: 'INV-TRJ-2',
+      jenis_layanan: 'penerjemahan',
+      total_tagihan: 75000,
+      status: 'dibatalkan',
+      pembayaran: [],
+      pesanan_terjemahan: {
+        pemohon: { nama_lengkap: 'Budi Peserta', nim: null, email: 'budi@example.test' },
+        tarif_penerjemahan: { jenis_dokumen: 'Ijazah', bahasa_asal: 'Indonesia', bahasa_tujuan: 'Inggris' },
+      },
+    },
+  ]);
+  const res = createResponse();
+
+  await getLaporanKeuangan({
+    query: {
+      tanggal_mulai: '2026-12-01',
+      tanggal_selesai: '2026-12-31',
+      jenis_layanan: 'toefl',
+      status: 'lunas',
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ringkasan.total_semua_tagihan, 2);
+  assert.equal(res.body.ringkasan.total_tagihan_aktif, 1);
+  assert.equal(res.body.ringkasan.total_pendapatan_masuk, 30000);
+  assert.equal(res.body.ringkasan.total_piutang, 70000);
+  assert.equal(res.body.ringkasan.jumlah_batal_kedaluwarsa, 1);
+  assert.equal(res.body.data[0].deskripsi, 'TOEFL Desember');
+  assert.equal(res.body.data[0].terbayar, 30000);
+  assert.equal(res.body.data[1].identitas_peserta, 'budi@example.test');
+  assert.equal(res.body.data[1].sisa_tagihan, 0);
+  assert.equal(res.body.per_layanan.find((item) => item.jenis_layanan === 'toefl').piutang, 70000);
 });
 
 test('accepting a pending TOEFL payment verifies registration and closes the invoice atomically', async () => {
@@ -287,4 +378,82 @@ test('TOEFL score write endpoints reject invalid session and duplicate participa
   }, duplicateIds);
   assert.equal(duplicateIds.statusCode, 400);
   assert.match(duplicateIds.body.message, /Duplikasi ID pendaftaran 9/i);
+});
+
+test('TOEFL score submission converts complete raw scores and persists the official final score', async () => {
+  const saved = [];
+  const eligibleParticipant = {
+    id_pendaftaran: 91,
+    id_pengguna: 101,
+    status: 'terverifikasi',
+    status_kehadiran: 'hadir',
+    raw_listening: null,
+    raw_structure: null,
+    raw_reading: null,
+    nilai_listening: null,
+    nilai_structure: null,
+    nilai_reading: null,
+    skor_toefl: null,
+    id_sertifikat: null,
+    pengguna: { nama_lengkap: 'Peserta Uji' },
+  };
+  const tx = {
+    sesi_toefl: {
+      findUnique: async () => ({
+        id_sesi: 22,
+        nama_sesi: 'TOEFL Desember',
+        status: 'selesai',
+      }),
+    },
+    pendaftaran_toefl: {
+      findMany: async () => [eligibleParticipant],
+      update: async ({ data }) => saved.push(data),
+    },
+    audit_log: {
+      create: async () => ({}),
+    },
+  };
+  mock.method(prisma, '$transaction', async (callback) => callback(tx));
+  replaceMethod(prisma.sesi_toefl, 'findUnique', async () => ({
+    id_sesi: 22,
+    nama_sesi: 'TOEFL Desember',
+    status: 'selesai',
+  }));
+  replaceMethod(prisma.pendaftaran_toefl, 'findMany', async () => [{
+    ...eligibleParticipant,
+    raw_listening: 50,
+    raw_structure: 40,
+    raw_reading: 50,
+    nilai_listening: 68,
+    nilai_structure: 68,
+    nilai_reading: 67,
+    skor_toefl: 677,
+  }]);
+  const res = createResponse();
+
+  await simpanNilaiSesiToefl({
+    user: { id: 2, email: 'staff@example.test', role: 'staf_upt' },
+    params: { id: '22' },
+    ip: '127.0.0.1',
+    body: {
+      nilai: [{
+        id_pendaftaran: 91,
+        raw_listening: 50,
+        raw_structure: 40,
+        raw_reading: 50,
+      }],
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(saved[0], {
+    raw_listening: 50,
+    raw_structure: 40,
+    raw_reading: 50,
+    nilai_listening: 68,
+    nilai_structure: 68,
+    nilai_reading: 67,
+    skor_toefl: 677,
+  });
+  assert.equal(res.body.data.peserta[0].skor_toefl, 677);
 });

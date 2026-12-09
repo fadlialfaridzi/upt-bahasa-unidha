@@ -2,13 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../lib/prisma.js';
 import { sendMail, otpEmailTemplate } from '../utils/mailer.js';
 import { cekKelengkapanProfil } from '../services/data-diri-toefl.service.js';
 import { catatAudit, catatAuditAuth } from '../utils/audit.js';
 import { generateOtp, hashOtp, normalizeEmail, verifyOtp as verifyOtpCode } from '../utils/auth-security.js';
-
-const prisma = new PrismaClient();
 
 const ROLE_PESERTA   = 'peserta';
 const OTP_PURPOSE_REGISTER = 'registration';

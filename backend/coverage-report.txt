@@ -1,0 +1,1781 @@
+﻿TAP version 13
+# Subtest: admin account endpoints reject incomplete and weak-password requests before database access
+ok 1 - admin account endpoints reject incomplete and weak-password requests before database access
+  ---
+  duration_ms: 65.1876
+  type: 'test'
+  ...
+# Subtest: TOEFL identity endpoints handle missing users, normalize birth dates, and reject invalid participant ids
+ok 2 - TOEFL identity endpoints handle missing users, normalize birth dates, and reject invalid participant ids
+  ---
+  duration_ms: 7.5006
+  type: 'test'
+  ...
+# Subtest: TOEFL identity update returns field validation errors without opening a transaction
+ok 3 - TOEFL identity update returns field validation errors without opening a transaction
+  ---
+  duration_ms: 3.1701
+  type: 'test'
+  ...
+# Subtest: unified billing endpoint summarizes owned service invoices and approved installments
+ok 4 - unified billing endpoint summarizes owned service invoices and approved installments
+  ---
+  duration_ms: 6.7653
+  type: 'test'
+  ...
+# Subtest: billing proof endpoint rejects malformed invoice ids before querying records
+ok 5 - billing proof endpoint rejects malformed invoice ids before querying records
+  ---
+  duration_ms: 0.9594
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects non-numeric page parameter
+ok 6 - getAuditLogs rejects non-numeric page parameter
+  ---
+  duration_ms: 8.9043
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects negative limit
+ok 7 - getAuditLogs rejects negative limit
+  ---
+  duration_ms: 22.5482
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects invalid tanggal_mulai format
+ok 8 - getAuditLogs rejects invalid tanggal_mulai format
+  ---
+  duration_ms: 0.5468
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects impossible date (Feb 30)
+ok 9 - getAuditLogs rejects impossible date (Feb 30)
+  ---
+  duration_ms: 2.8275
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects when tanggal_mulai is after tanggal_selesai
+ok 10 - getAuditLogs rejects when tanggal_mulai is after tanggal_selesai
+  ---
+  duration_ms: 0.8264
+  type: 'test'
+  ...
+# Subtest: getAuditLogs rejects invalid tanggal_selesai format
+ok 11 - getAuditLogs rejects invalid tanggal_selesai format
+  ---
+  duration_ms: 0.4807
+  type: 'test'
+  ...
+# Subtest: getAuditLogs returns paginated data with valid parameters
+ok 12 - getAuditLogs returns paginated data with valid parameters
+  ---
+  duration_ms: 8.1278
+  type: 'test'
+  ...
+# Subtest: getHasilTerjemahanUntukAdmin returns all orders with uploaded results
+ok 13 - getHasilTerjemahanUntukAdmin returns all orders with uploaded results
+  ---
+  duration_ms: 70.6512
+  type: 'test'
+  ...
+# Subtest: getHasilTerjemahanUntukAdmin returns empty array when no uploads exist
+ok 14 - getHasilTerjemahanUntukAdmin returns empty array when no uploads exist
+  ---
+  duration_ms: 2.4569
+  type: 'test'
+  ...
+# Subtest: unduhHasilTerjemahanUntukAdmin returns 400 for non-numeric id
+ok 15 - unduhHasilTerjemahanUntukAdmin returns 400 for non-numeric id
+  ---
+  duration_ms: 4.268
+  type: 'test'
+  ...
+# Subtest: unduhHasilTerjemahanUntukAdmin returns 404 when pesanan not found
+ok 16 - unduhHasilTerjemahanUntukAdmin returns 404 when pesanan not found
+  ---
+  duration_ms: 0.9774
+  type: 'test'
+  ...
+# Subtest: unduhHasilTerjemahanUntukAdmin returns 404 when no hasil uploaded yet
+ok 17 - unduhHasilTerjemahanUntukAdmin returns 404 when no hasil uploaded yet
+  ---
+  duration_ms: 0.6705
+  type: 'test'
+  ...
+# Subtest: unduhHasilTerjemahanUntukAdmin returns 404 when file path resolves to null
+ok 18 - unduhHasilTerjemahanUntukAdmin returns 404 when file path resolves to null
+  ---
+  duration_ms: 0.8995
+  type: 'test'
+  ...
+# Subtest: getRingkasanAdmin returns structured dashboard with all zero metrics when no data
+ok 19 - getRingkasanAdmin returns structured dashboard with all zero metrics when no data
+  ---
+  duration_ms: 106.5761
+  type: 'test'
+  ...
+# Subtest: getRingkasanAdmin adds verifikasi perhatian item when payments are pending
+ok 20 - getRingkasanAdmin adds verifikasi perhatian item when payments are pending
+  ---
+  duration_ms: 3.9495
+  type: 'test'
+  ...
+# Subtest: getRingkasanAdmin adds toefl perhatian item for sessions awaiting override
+ok 21 - getRingkasanAdmin adds toefl perhatian item for sessions awaiting override
+  ---
+  duration_ms: 2.6251
+  type: 'test'
+  ...
+# Subtest: getRingkasanAdmin correctly aggregates verified payments into monthly income trend
+ok 22 - getRingkasanAdmin correctly aggregates verified payments into monthly income trend
+  ---
+  duration_ms: 1.8644
+  type: 'test'
+  ...
+# Subtest: admin user list applies status, role, and search filters and omits password hashes
+ok 23 - admin user list applies status, role, and search filters and omits password hashes
+  ---
+  duration_ms: 102.7115
+  type: 'test'
+  ...
+# Subtest: admin can create an allowed staff account with a hashed password and audit event
+ok 24 - admin can create an allowed staff account with a hashed password and audit event
+  ---
+  duration_ms: 442.66
+  type: 'test'
+  ...
+# Subtest: admin cannot deactivate or delete the current account
+ok 25 - admin cannot deactivate or delete the current account
+  ---
+  duration_ms: 1.7704
+  type: 'test'
+  ...
+# Subtest: admin toggles another user status with a matching audit event
+ok 26 - admin toggles another user status with a matching audit event
+  ---
+  duration_ms: 1.5312
+  type: 'test'
+  ...
+# Subtest: TOEFL attendance scan rejects an invalid QR token
+ok 27 - TOEFL attendance scan rejects an invalid QR token
+  ---
+  duration_ms: 59.5188
+  type: 'test'
+  ...
+# Subtest: TOEFL attendance scan refuses to record a second attendance
+ok 28 - TOEFL attendance scan refuses to record a second attendance
+  ---
+  duration_ms: 1.4128
+  type: 'test'
+  ...
+# Subtest: class attendance scan refuses a repeated attendance record
+ok 29 - class attendance scan refuses a repeated attendance record
+  ---
+  duration_ms: 3.2657
+  type: 'test'
+  ...
+# Subtest: unified attendance scan rejects a token unknown to both TOEFL and training
+ok 30 - unified attendance scan rejects a token unknown to both TOEFL and training
+  ---
+  duration_ms: 1.7471
+  type: 'test'
+  ...
+# Subtest: aturanTenggat returns automatic and maximum dates using working days
+ok 31 - aturanTenggat returns automatic and maximum dates using working days
+  ---
+  duration_ms: 6.5386
+  type: 'test'
+  ...
+# Subtest: durasiPengerjaan returns null for manual-deadline sizes and invalid counts
+ok 32 - durasiPengerjaan returns null for manual-deadline sizes and invalid counts
+  ---
+  duration_ms: 0.5084
+  type: 'test'
+  ...
+# Subtest: validasiTenggatManual rejects non-working and over-limit deadlines
+ok 33 - validasiTenggatManual rejects non-working and over-limit deadlines
+  ---
+  duration_ms: 1.0499
+  type: 'test'
+  ...
+# Subtest: catatAudit records the authenticated actor, IP, entity, and serialized detail
+ok 34 - catatAudit records the authenticated actor, IP, entity, and serialized detail
+  ---
+  duration_ms: 7.7365
+  type: 'test'
+  ...
+# Subtest: catatAuditAuth supports anonymous events and bounds stored IP length
+ok 35 - catatAuditAuth supports anonymous events and bounds stored IP length
+  ---
+  duration_ms: 3.8585
+  type: 'test'
+  ...
+# Subtest: registration OTP request normalizes valid email and rejects malformed addresses
+ok 36 - registration OTP request normalizes valid email and rejects malformed addresses
+  ---
+  duration_ms: 16.1605
+  type: 'test'
+  ...
+# Subtest: registration OTP verification rejects invalid email before querying OTP records
+ok 37 - registration OTP verification rejects invalid email before querying OTP records
+  ---
+  duration_ms: 12.8205
+  type: 'test'
+  ...
+# Subtest: registration validates required identity and password fields before token verification
+ok 38 - registration validates required identity and password fields before token verification
+  ---
+  duration_ms: 2.1218
+  type: 'test'
+  ...
+# Subtest: login rejects missing or oversized credentials before database access
+ok 39 - login rejects missing or oversized credentials before database access
+  ---
+  duration_ms: 1.4193
+  type: 'test'
+  ...
+# Subtest: password reset requires a token and a bounded password before processing
+ok 40 - password reset requires a token and a bounded password before processing
+  ---
+  duration_ms: 0.7363
+  type: 'test'
+  ...
+# Subtest: registration OTP request returns conflict for an already registered normalized email
+ok 41 - registration OTP request returns conflict for an already registered normalized email
+  ---
+  duration_ms: 74.3927
+  type: 'test'
+  ...
+# Subtest: registration OTP verification consumes a valid OTP and issues a purpose-bound token
+ok 42 - registration OTP verification consumes a valid OTP and issues a purpose-bound token
+  ---
+  duration_ms: 18.8542
+  type: 'test'
+  ...
+# Subtest: invalid OTP increments its attempt counter and records a failed verification event
+ok 43 - invalid OTP increments its attempt counter and records a failed verification event
+  ---
+  duration_ms: 1.5689
+  type: 'test'
+  ...
+# Subtest: OTP verification returns rate limit response before reading an OTP record
+ok 44 - OTP verification returns rate limit response before reading an OTP record
+  ---
+  duration_ms: 1.6461
+  type: 'test'
+  ...
+# Subtest: password-reset OTP verification rejects expired codes and records the failure
+ok 45 - password-reset OTP verification rejects expired codes and records the failure
+  ---
+  duration_ms: 4.3801
+  type: 'test'
+  ...
+# Subtest: the fifth incorrect OTP attempt consumes the code
+ok 46 - the fifth incorrect OTP attempt consumes the code
+  ---
+  duration_ms: 1.7599
+  type: 'test'
+  ...
+# Subtest: password-reset OTP verification issues a reset-purpose token after consuming the code
+ok 47 - password-reset OTP verification issues a reset-purpose token after consuming the code
+  ---
+  duration_ms: 6.7606
+  type: 'test'
+  ...
+# Subtest: login authenticates active users, signs role claims, and writes a success audit event
+ok 48 - login authenticates active users, signs role claims, and writes a success audit event
+  ---
+  duration_ms: 71.9376
+  type: 'test'
+  ...
+# Subtest: login denies inactive accounts after password verification
+ok 49 - login denies inactive accounts after password verification
+  ---
+  duration_ms: 16.7364
+  type: 'test'
+  ...
+# Subtest: profile update rejects invalid identity data before opening a transaction
+ok 50 - profile update rejects invalid identity data before opening a transaction
+  ---
+  duration_ms: 4.2577
+  type: 'test'
+  ...
+# Subtest: profile endpoint returns not-found for an account that no longer exists
+ok 51 - profile endpoint returns not-found for an account that no longer exists
+  ---
+  duration_ms: 1.4783
+  type: 'test'
+  ...
+# Subtest: registration creates a participant account only when the verified-email token matches
+ok 52 - registration creates a participant account only when the verified-email token matches
+  ---
+  duration_ms: 229.8342
+  type: 'test'
+  ...
+# Subtest: password reset verifies a reset-purpose token and persists only a password hash
+ok 53 - password reset verifies a reset-purpose token and persists only a password hash
+  ---
+  duration_ms: 427.1032
+  type: 'test'
+  ...
+# Subtest: switch role exchanges permitted staff roles and returns a JWT for the selected role
+ok 54 - switch role exchanges permitted staff roles and returns a JWT for the selected role
+  ---
+  duration_ms: 7.9506
+  type: 'test'
+  ...
+# Subtest: extra-role grant rejects unsupported role combinations before database writes
+ok 55 - extra-role grant rejects unsupported role combinations before database writes
+  ---
+  duration_ms: 1.6409
+  type: 'test'
+  ...
+# Subtest: profile update persists only allowed normalized fields and audits the changed field names
+ok 56 - profile update persists only allowed normalized fields and audits the changed field names
+  ---
+  duration_ms: 2.1702
+  type: 'test'
+  ...
+# Subtest: password change requires the current password and saves a verified new hash
+ok 57 - password change requires the current password and saves a verified new hash
+  ---
+  duration_ms: 564.5076
+  type: 'test'
+  ...
+# Subtest: password change blocks attempts at the rate limit before reading the account
+ok 58 - password change blocks attempts at the rate limit before reading the account
+  ---
+  duration_ms: 1.0845
+  type: 'test'
+  ...
+# Subtest: forgot-password response does not disclose an unregistered email
+ok 59 - forgot-password response does not disclose an unregistered email
+  ---
+  duration_ms: 1.0411
+  type: 'test'
+  ...
+# Subtest: profile-photo upload rejects a missing file before database access
+ok 60 - profile-photo upload rejects a missing file before database access
+  ---
+  duration_ms: 0.7213
+  type: 'test'
+  ...
+# Subtest: registration OTP stores only a hash and sends through the mocked HTTPS provider
+ok 61 - registration OTP stores only a hash and sends through the mocked HTTPS provider
+  ---
+  duration_ms: 3.8607
+  type: 'test'
+  ...
+# Subtest: failed registration OTP delivery invalidates the OTP and returns a safe error
+ok 62 - failed registration OTP delivery invalidates the OTP and returns a safe error
+  ---
+  duration_ms: 2.5935
+  type: 'test'
+  ...
+# Subtest: IP rate limiter rejects requests over the limit and resets after the window
+ok 63 - IP rate limiter rejects requests over the limit and resets after the window
+  ---
+  duration_ms: 3.6378
+  type: 'test'
+  ...
+# Subtest: email normalization trims whitespace and lowercases the address
+ok 64 - email normalization trims whitespace and lowercases the address
+  ---
+  duration_ms: 2.7301
+  type: 'test'
+  ...
+# Subtest: OTP generation returns a zero-padded six-digit code
+ok 65 - OTP generation returns a zero-padded six-digit code
+  ---
+  duration_ms: 1.8432
+  type: 'test'
+  ...
+# Subtest: OTP hashes verify only the matching code and secret
+ok 66 - OTP hashes verify only the matching code and secret
+  ---
+  duration_ms: 2.2481
+  type: 'test'
+  ...
+# Subtest: OTP verification remains compatible with active legacy plaintext codes
+ok 67 - OTP verification remains compatible with active legacy plaintext codes
+  ---
+  duration_ms: 0.3977
+  type: 'test'
+  ...
+# Subtest: getTarifToefl uses configured values and defaults for missing or invalid parameters
+ok 68 - getTarifToefl uses configured values and defaults for missing or invalid parameters
+  ---
+  duration_ms: 6.1205
+  type: 'test'
+  ...
+# Subtest: ambangEws falls back for missing, invalid, and non-positive configuration
+ok 69 - ambangEws falls back for missing, invalid, and non-positive configuration
+  ---
+  duration_ms: 1.5224
+  type: 'test'
+  ...
+# Subtest: persen handles zero denominator and rounds calculated values
+ok 70 - persen handles zero denominator and rounds calculated values
+  ---
+  duration_ms: 0.6799
+  type: 'test'
+  ...
+# Subtest: pertemuanRingkas maps dates, time, nested display labels, and current status
+ok 71 - pertemuanRingkas maps dates, time, nested display labels, and current status
+  ---
+  duration_ms: 3.5721
+  type: 'test'
+  ...
+# Subtest: sinkronStatusKelas marks only fully scheduled classes whose meetings have ended
+ok 72 - sinkronStatusKelas marks only fully scheduled classes whose meetings have ended
+  ---
+  duration_ms: 2.501
+  type: 'test'
+  ...
+# Subtest: chatbot rejects out-of-scope questions before requesting an answer
+ok 73 - chatbot rejects out-of-scope questions before requesting an answer
+  ---
+  duration_ms: 82.3984
+  type: 'test'
+  ...
+# Subtest: chatbot requests an answer only after an in-scope classification
+ok 74 - chatbot requests an answer only after an in-scope classification
+  ---
+  duration_ms: 69.06
+  type: 'test'
+  ...
+# Subtest: chatbot allows enough tokens for reasoning models to return a classification
+ok 75 - chatbot allows enough tokens for reasoning models to return a classification
+  ---
+  duration_ms: 3.0643
+  type: 'test'
+  ...
+# Subtest: chatbot explains when a classifier response is truncated
+ok 76 - chatbot explains when a classifier response is truncated
+  ---
+  duration_ms: 2.1493
+  type: 'test'
+  ...
+# Subtest: chatbot does not call a provider when its endpoint is not configured
+ok 77 - chatbot does not call a provider when its endpoint is not configured
+  ---
+  duration_ms: 0.7799
+  type: 'test'
+  ...
+# Subtest: chatbot rejects non-HTTPS provider URLs in production
+ok 78 - chatbot rejects non-HTTPS provider URLs in production
+  ---
+  duration_ms: 0.8409
+  type: 'test'
+  ...
+# Subtest: validasiDataDiri accepts complete civitas data and normalizes strings
+ok 79 - validasiDataDiri accepts complete civitas data and normalizes strings
+  ---
+  duration_ms: 8.6683
+  type: 'test'
+  ...
+# Subtest: validasiDataDiri makes student identity fields optional for general participants
+ok 80 - validasiDataDiri makes student identity fields optional for general participants
+  ---
+  duration_ms: 0.7414
+  type: 'test'
+  ...
+# Subtest: validasiDataDiri rejects malformed identity and impossible birth dates
+ok 81 - validasiDataDiri rejects malformed identity and impossible birth dates
+  ---
+  duration_ms: 0.7811
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns 400 when dari is missing
+ok 82 - getJadwalMengajar returns 400 when dari is missing
+  ---
+  duration_ms: 49.9981
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns 400 when dari is invalid date string
+ok 83 - getJadwalMengajar returns 400 when dari is invalid date string
+  ---
+  duration_ms: 4.7125
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns 400 when dari > sampai
+ok 84 - getJadwalMengajar returns 400 when dari > sampai
+  ---
+  duration_ms: 0.6652
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns 400 when range exceeds 62 days
+ok 85 - getJadwalMengajar returns 400 when range exceeds 62 days
+  ---
+  duration_ms: 0.5407
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns pertemuan list for valid range
+ok 86 - getJadwalMengajar returns pertemuan list for valid range
+  ---
+  duration_ms: 3.1384
+  type: 'test'
+  ...
+# Subtest: getJadwalMengajar returns empty list when no classes in range
+ok 87 - getJadwalMengajar returns empty list when no classes in range
+  ---
+  duration_ms: 2.6605
+  type: 'test'
+  ...
+# Subtest: getRingkasanDosen returns structured dashboard data with no classes
+ok 88 - getRingkasanDosen returns structured dashboard data with no classes
+  ---
+  duration_ms: 5.8155
+  type: 'test'
+  ...
+# Subtest: getRingkasanDosen computes beban mengajar correctly for given meetings
+ok 89 - getRingkasanDosen computes beban mengajar correctly for given meetings
+  ---
+  duration_ms: 3.3791
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar returns false for empty input
+ok 90 - mengandungKataKasar returns false for empty input
+  ---
+  duration_ms: 3.6433
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar returns false for clean academic feedback
+ok 91 - mengandungKataKasar returns false for clean academic feedback
+  ---
+  duration_ms: 3.2882
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar does not false-positive on words containing kata substrings
+ok 92 - mengandungKataKasar does not false-positive on words containing kata substrings
+  ---
+  duration_ms: 0.3598
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar detects explicit Indonesian profanity
+ok 93 - mengandungKataKasar detects explicit Indonesian profanity
+  ---
+  duration_ms: 0.2943
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar detects explicit English profanity
+ok 94 - mengandungKataKasar detects explicit English profanity
+  ---
+  duration_ms: 0.3276
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar is case-insensitive
+ok 95 - mengandungKataKasar is case-insensitive
+  ---
+  duration_ms: 0.2943
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar detects repeated-character obfuscation
+ok 96 - mengandungKataKasar detects repeated-character obfuscation
+  ---
+  duration_ms: 0.6124
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar handles text with trailing punctuation correctly
+ok 97 - mengandungKataKasar handles text with trailing punctuation correctly
+  ---
+  duration_ms: 0.2369
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar detects multi-word phrase "kurang ajar"
+ok 98 - mengandungKataKasar detects multi-word phrase "kurang ajar"
+  ---
+  duration_ms: 0.2233
+  type: 'test'
+  ...
+# Subtest: mengandungKataKasar returns false for feedback with no profanity
+ok 99 - mengandungKataKasar returns false for feedback with no profanity
+  ---
+  duration_ms: 0.2846
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder rejects invalid id
+ok 100 - ubahStatusJobOrder rejects invalid id
+  ---
+  duration_ms: 40.5939
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder rejects unknown action
+ok 101 - ubahStatusJobOrder rejects unknown action
+  ---
+  duration_ms: 0.8765
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder tolak requires reason of minimum 5 chars
+ok 102 - ubahStatusJobOrder tolak requires reason of minimum 5 chars
+  ---
+  duration_ms: 0.6355
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder tolak rejects reason exceeding 500 chars
+ok 103 - ubahStatusJobOrder tolak rejects reason exceeding 500 chars
+  ---
+  duration_ms: 0.6708
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder terima transitions job from ditugaskan to diterima
+ok 104 - ubahStatusJobOrder terima transitions job from ditugaskan to diterima
+  ---
+  duration_ms: 11.3527
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder tolak returns job back to terverifikasi and notifies staf
+ok 105 - ubahStatusJobOrder tolak returns job back to terverifikasi and notifies staf
+  ---
+  duration_ms: 2.3921
+  type: 'test'
+  ...
+# Subtest: ubahStatusJobOrder mulai rejects when job is not in diterima state
+ok 106 - ubahStatusJobOrder mulai rejects when job is not in diterima state
+  ---
+  duration_ms: 1.439
+  type: 'test'
+  ...
+# Subtest: uploadHasilJobOrder rejects missing file
+ok 107 - uploadHasilJobOrder rejects missing file
+  ---
+  duration_ms: 1.9972
+  type: 'test'
+  ...
+# Subtest: uploadHasilJobOrder rejects invalid id
+ok 108 - uploadHasilJobOrder rejects invalid id
+  ---
+  duration_ms: 22.057
+  type: 'test'
+  ...
+# Subtest: getJobOrderSaya returns filtered jobs excluding cancelled pesanan
+ok 109 - getJobOrderSaya returns filtered jobs excluding cancelled pesanan
+  ---
+  duration_ms: 2.324
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan rejects unknown jenis
+ok 110 - tambahKegiatan rejects unknown jenis
+  ---
+  duration_ms: 31.7703
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan rejects short judul
+ok 111 - tambahKegiatan rejects short judul
+  ---
+  duration_ms: 3.735
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan rejects jam_mulai >= jam_selesai
+ok 112 - tambahKegiatan rejects jam_mulai >= jam_selesai
+  ---
+  duration_ms: 0.9293
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan rejects rutin without valid hari array
+ok 113 - tambahKegiatan rejects rutin without valid hari array
+  ---
+  duration_ms: 1.2638
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan rejects rutin when tanggal_mulai > tanggal_selesai
+ok 114 - tambahKegiatan rejects rutin when tanggal_mulai > tanggal_selesai
+  ---
+  duration_ms: 1.1582
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan creates records and returns updated list when no conflicts
+ok 115 - tambahKegiatan creates records and returns updated list when no conflicts
+  ---
+  duration_ms: 4.5351
+  type: 'test'
+  ...
+# Subtest: tambahKegiatan batch mode rejects clashing rows
+ok 116 - tambahKegiatan batch mode rejects clashing rows
+  ---
+  duration_ms: 0.9153
+  type: 'test'
+  ...
+# Subtest: ubahKegiatan returns 404 for non-existent or not-owned kegiatan
+ok 117 - ubahKegiatan returns 404 for non-existent or not-owned kegiatan
+  ---
+  duration_ms: 1.3955
+  type: 'test'
+  ...
+# Subtest: ubahKegiatan rejects editing to multiple hari (satuHari mode)
+ok 118 - ubahKegiatan rejects editing to multiple hari (satuHari mode)
+  ---
+  duration_ms: 1.013
+  type: 'test'
+  ...
+# Subtest: hapusKegiatan returns 404 when kegiatan not found
+ok 119 - hapusKegiatan returns 404 when kegiatan not found
+  ---
+  duration_ms: 0.9008
+  type: 'test'
+  ...
+# Subtest: hapusKegiatan deletes owned kegiatan and returns updated list
+ok 120 - hapusKegiatan deletes owned kegiatan and returns updated list
+  ---
+  duration_ms: 1.4795
+  type: 'test'
+  ...
+# Subtest: getKegiatanSaya returns list of kegiatan owned by authenticated user
+ok 121 - getKegiatanSaya returns list of kegiatan owned by authenticated user
+  ---
+  duration_ms: 1.4676
+  type: 'test'
+  ...
+# Subtest: class creation rejects invalid names and enum values before database access
+ok 122 - class creation rejects invalid names and enum values before database access
+  ---
+  duration_ms: 50.6612
+  type: 'test'
+  ...
+# Subtest: class creation applies valid intensive-class fields and writes an audit event atomically
+ok 123 - class creation applies valid intensive-class fields and writes an audit event atomically
+  ---
+  duration_ms: 7.1269
+  type: 'test'
+  ...
+# Subtest: class update rejects reducing capacity below active enrollment without opening a transaction
+ok 124 - class update rejects reducing capacity below active enrollment without opening a transaction
+  ---
+  duration_ms: 2.1261
+  type: 'test'
+  ...
+# Subtest: class update rejects cancellation while active registrations remain
+ok 125 - class update rejects cancellation while active registrations remain
+  ---
+  duration_ms: 1.1663
+  type: 'test'
+  ...
+# Subtest: class deletion refuses records with any registration, meeting, or material
+ok 126 - class deletion refuses records with any registration, meeting, or material
+  ---
+  duration_ms: 1.2367
+  type: 'test'
+  ...
+# Subtest: aksesKelas grants only the role-specific class permissions
+ok 127 - aksesKelas grants only the role-specific class permissions
+  ---
+  duration_ms: 3.0783
+  type: 'test'
+  ...
+# Subtest: notifikasiPesertaKelas skips empty classes and trims/truncates notification text
+ok 128 - notifikasiPesertaKelas skips empty classes and trims/truncates notification text
+  ---
+  duration_ms: 1.168
+  type: 'test'
+  ...
+# Subtest: tanggalDariPola returns the requested weekdays in chronological order
+ok 129 - tanggalDariPola returns the requested weekdays in chronological order
+  ---
+  duration_ms: 4.5627
+  type: 'test'
+  ...
+# Subtest: cekBatasMingguan counts existing and proposed meetings by Monday-based week
+ok 130 - cekBatasMingguan counts existing and proposed meetings by Monday-based week
+  ---
+  duration_ms: 1.4542
+  type: 'test'
+  ...
+# Subtest: daftarRuang merges standard and stored rooms without case-insensitive duplicates
+ok 131 - daftarRuang merges standard and stored rooms without case-insensitive duplicates
+  ---
+  duration_ms: 29.6956
+  type: 'test'
+  ...
+# Subtest: cekBentrok identifies overlapping class, teacher, and room reservations
+ok 132 - cekBentrok identifies overlapping class, teacher, and room reservations
+  ---
+  duration_ms: 3.2506
+  type: 'test'
+  ...
+# Subtest: questionnaire score predicates and cancelled-period state use their defined boundaries
+ok 133 - questionnaire score predicates and cancelled-period state use their defined boundaries
+  ---
+  duration_ms: 30.1579
+  type: 'test'
+  ...
+# Subtest: required evaluator selection excludes temporary teachers and includes shared team teachers
+ok 134 - required evaluator selection excludes temporary teachers and includes shared team teachers
+  ---
+  duration_ms: 2.2602
+  type: 'test'
+  ...
+# Subtest: questionnaire submission enforces participant role before database reads
+ok 135 - questionnaire submission enforces participant role before database reads
+  ---
+  duration_ms: 3.849
+  type: 'test'
+  ...
+# Subtest: questionnaire submission saves complete ratings and audit data in one transaction
+ok 136 - questionnaire submission saves complete ratings and audit data in one transaction
+  ---
+  duration_ms: 9.004
+  type: 'test'
+  ...
+# Subtest: teacher questionnaire report aggregates responses, comments, and participation by class
+ok 137 - teacher questionnaire report aggregates responses, comments, and participation by class
+  ---
+  duration_ms: 3.9182
+  type: 'test'
+  ...
+# Subtest: invalid questionnaire class filter is rejected before loading report data
+ok 138 - invalid questionnaire class filter is rejected before loading report data
+  ---
+  duration_ms: 0.5363
+  type: 'test'
+  ...
+# Subtest: class questionnaire summary shows aggregate results to an admin without participant identities
+ok 139 - class questionnaire summary shows aggregate results to an admin without participant identities
+  ---
+  duration_ms: 1.974
+  type: 'test'
+  ...
+# Subtest: email sending requires a configured API key and verified sender
+ok 140 - email sending requires a configured API key and verified sender
+  ---
+  duration_ms: 16.607
+  type: 'test'
+  ...
+# Subtest: email sending uses the configured HTTPS Mailtrap endpoint
+ok 141 - email sending uses the configured HTTPS Mailtrap endpoint
+  ---
+  duration_ms: 80.7991
+  type: 'test'
+  ...
+# Subtest: email sending surfaces Mailtrap authentication failures
+ok 142 - email sending surfaces Mailtrap authentication failures
+  ---
+  duration_ms: 6.1199
+  type: 'test'
+  ...
+# Subtest: email sending rejects an HTTP endpoint before sending credentials
+ok 143 - email sending rejects an HTTP endpoint before sending credentials
+  ---
+  duration_ms: 1.1543
+  type: 'test'
+  ...
+# Subtest: registration OTP email uses verification wording and escapes recipient names
+ok 144 - registration OTP email uses verification wording and escapes recipient names
+  ---
+  duration_ms: 3.6224
+  type: 'test'
+  ...
+# Subtest: authenticate rejects missing and invalid bearer tokens
+ok 145 - authenticate rejects missing and invalid bearer tokens
+  ---
+  duration_ms: 3.0408
+  type: 'test'
+  ...
+# Subtest: authenticate attaches verified claims and continues
+ok 146 - authenticate attaches verified claims and continues
+  ---
+  duration_ms: 9.4003
+  type: 'test'
+  ...
+# Subtest: role middleware allows matching roles and denies others
+ok 147 - role middleware allows matching roles and denies others
+  ---
+  duration_ms: 0.5109
+  type: 'test'
+  ...
+# Subtest: admin middleware distinguishes admin and super-admin permissions
+ok 148 - admin middleware distinguishes admin and super-admin permissions
+  ---
+  duration_ms: 0.3945
+  type: 'test'
+  ...
+# Subtest: TOEFL monitoring validates and normalizes filters before building a query
+ok 149 - TOEFL monitoring validates and normalizes filters before building a query
+  ---
+  duration_ms: 12.1062
+  type: 'test'
+  ...
+# Subtest: TOEFL monitoring aggregation counts active registrations and caps quota progress
+ok 150 - TOEFL monitoring aggregation counts active registrations and caps quota progress
+  ---
+  duration_ms: 93.5055
+  type: 'test'
+  ...
+# Subtest: translation monitoring validates filter values and builds non-PII Prisma predicates
+ok 151 - translation monitoring validates filter values and builds non-PII Prisma predicates
+  ---
+  duration_ms: 2.5991
+  type: 'test'
+  ...
+# Subtest: translation monitoring aggregates revisions and only considers an order complete when both statuses match
+ok 152 - translation monitoring aggregates revisions and only considers an order complete when both statuses match
+  ---
+  duration_ms: 3.3612
+  type: 'test'
+  ...
+# Subtest: training monitoring parses filters, limits search to class and teacher fields, and derives meeting targets
+ok 153 - training monitoring parses filters, limits search to class and teacher fields, and derives meeting targets
+  ---
+  duration_ms: 2.4011
+  type: 'test'
+  ...
+# Subtest: training monitoring aggregation excludes cancelled enrollments and deduplicates repeated records
+ok 154 - training monitoring aggregation excludes cancelled enrollments and deduplicates repeated records
+  ---
+  duration_ms: 4.8415
+  type: 'test'
+  ...
+# Subtest: skalaNilaiPelatihan returns TOEFL scale for toefl_preparation
+ok 155 - skalaNilaiPelatihan returns TOEFL scale for toefl_preparation
+  ---
+  duration_ms: 26.6104
+  type: 'test'
+  ...
+# Subtest: skalaNilaiPelatihan returns TOEFL scale for toefl
+ok 156 - skalaNilaiPelatihan returns TOEFL scale for toefl
+  ---
+  duration_ms: 0.543
+  type: 'test'
+  ...
+# Subtest: skalaNilaiPelatihan returns IELTS scale 0ΓÇô9
+ok 157 - skalaNilaiPelatihan returns IELTS scale 0ΓÇô9
+  ---
+  duration_ms: 0.4028
+  type: 'test'
+  ...
+# Subtest: skalaNilaiPelatihan returns standard 0ΓÇô100 scale for general courses
+ok 158 - skalaNilaiPelatihan returns standard 0ΓÇô100 scale for general courses
+  ---
+  duration_ms: 1.0035
+  type: 'test'
+  ...
+# Subtest: bangunRincianToefl returns null when any raw score is missing
+ok 159 - bangunRincianToefl returns null when any raw score is missing
+  ---
+  duration_ms: 0.5921
+  type: 'test'
+  ...
+# Subtest: bangunRincianToefl computes final_score from raw inputs
+ok 160 - bangunRincianToefl computes final_score from raw inputs
+  ---
+  duration_ms: 0.8811
+  type: 'test'
+  ...
+# Subtest: getNilaiKelas returns 400 for invalid kelas id
+ok 161 - getNilaiKelas returns 400 for invalid kelas id
+  ---
+  duration_ms: 0.8879
+  type: 'test'
+  ...
+# Subtest: getNilaiKelas returns 403 when user is a peserta with no enrollment
+ok 162 - getNilaiKelas returns 403 when user is a peserta with no enrollment
+  ---
+  duration_ms: 3.1108
+  type: 'test'
+  ...
+# Subtest: simpanNilaiKelas returns 400 for invalid kelas id
+ok 163 - simpanNilaiKelas returns 400 for invalid kelas id
+  ---
+  duration_ms: 1.6759
+  type: 'test'
+  ...
+# Subtest: simpanNilaiKelas returns 403 when user lacks kelola access
+ok 164 - simpanNilaiKelas returns 403 when user lacks kelola access
+  ---
+  duration_ms: 1.0338
+  type: 'test'
+  ...
+# Subtest: simpanNilaiKelas returns 400 for empty nilai array
+ok 165 - simpanNilaiKelas returns 400 for empty nilai array
+  ---
+  duration_ms: 1.7947
+  type: 'test'
+  ...
+# Subtest: listKelasNilai returns class list with grade summary for authenticated dosen
+ok 166 - listKelasNilai returns class list with grade summary for authenticated dosen
+  ---
+  duration_ms: 2.0787
+  type: 'test'
+  ...
+# Subtest: payment verification validates decision, identifier, rejection reason, and note length before a transaction
+ok 167 - payment verification validates decision, identifier, rejection reason, and note length before a transaction
+  ---
+  duration_ms: 37.2097
+  type: 'test'
+  ...
+# Subtest: payment listing builds status, service, date, and search filters and returns summary counts
+ok 168 - payment listing builds status, service, date, and search filters and returns summary counts
+  ---
+  duration_ms: 11.4735
+  type: 'test'
+  ...
+# Subtest: financial report aggregates paid amounts, receivables, and inactive invoices by service
+ok 169 - financial report aggregates paid amounts, receivables, and inactive invoices by service
+  ---
+  duration_ms: 2.8511
+  type: 'test'
+  ...
+# Subtest: accepting a pending TOEFL payment verifies registration and closes the invoice atomically
+ok 170 - accepting a pending TOEFL payment verifies registration and closes the invoice atomically
+  ---
+  duration_ms: 4.5002
+  type: 'test'
+  ...
+# Subtest: TOEFL score listing enforces staff roles and aggregates only verified attendee records
+ok 171 - TOEFL score listing enforces staff roles and aggregates only verified attendee records
+  ---
+  duration_ms: 5.451
+  type: 'test'
+  ...
+# Subtest: TOEFL score details map attendee eligibility and summarize only attended participants
+ok 172 - TOEFL score details map attendee eligibility and summarize only attended participants
+  ---
+  duration_ms: 3.4885
+  type: 'test'
+  ...
+# Subtest: TOEFL score write endpoints reject invalid session and duplicate participant identifiers without database work
+ok 173 - TOEFL score write endpoints reject invalid session and duplicate participant identifiers without database work
+  ---
+  duration_ms: 2.1447
+  type: 'test'
+  ...
+# Subtest: TOEFL score submission converts complete raw scores and persists the official final score
+ok 174 - TOEFL score submission converts complete raw scores and persists the official final score
+  ---
+  duration_ms: 4.8032
+  type: 'test'
+  ...
+# Subtest: training enrollment rejects a full class before checking duplicate enrollment or creating invoices
+ok 175 - training enrollment rejects a full class before checking duplicate enrollment or creating invoices
+  ---
+  duration_ms: 44.954
+  type: 'test'
+  ...
+# Subtest: training enrollment creates an installment plan and puts rounding remainder in the final installment
+ok 176 - training enrollment creates an installment plan and puts rounding remainder in the final installment
+  ---
+  duration_ms: 6.2131
+  type: 'test'
+  ...
+# Subtest: training enrollment rejects an existing active enrollment without opening a transaction
+ok 177 - training enrollment rejects an existing active enrollment without opening a transaction
+  ---
+  duration_ms: 1.1538
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan returns 0 when no active jobs exist
+ok 178 - kirimPengingatTerjemahan returns 0 when no active jobs exist
+  ---
+  duration_ms: 32.9882
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan returns 0 when job has ample time remaining
+ok 179 - kirimPengingatTerjemahan returns 0 when job has ample time remaining
+  ---
+  duration_ms: 3.7299
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan sends reminder when deadline is overdue
+ok 180 - kirimPengingatTerjemahan sends reminder when deadline is overdue
+  ---
+  duration_ms: 1.97
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan sends reminder when 1 day remains
+ok 181 - kirimPengingatTerjemahan sends reminder when 1 day remains
+  ---
+  duration_ms: 1.1934
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan skips job when identical reminder already sent
+ok 182 - kirimPengingatTerjemahan skips job when identical reminder already sent
+  ---
+  duration_ms: 1.1838
+  type: 'test'
+  ...
+# Subtest: kirimPengingatTerjemahan counts multiple new reminders correctly
+ok 183 - kirimPengingatTerjemahan counts multiple new reminders correctly
+  ---
+  duration_ms: 1.1771
+  type: 'test'
+  ...
+# Subtest: adding a class meeting reports schedule conflicts and does not persist the meeting
+ok 184 - adding a class meeting reports schedule conflicts and does not persist the meeting
+  ---
+  duration_ms: 50.265
+  type: 'test'
+  ...
+# Subtest: participant can request an eligible translation revision with history, notification, and audit
+ok 185 - participant can request an eligible translation revision with history, notification, and audit
+  ---
+  duration_ms: 49.7358
+  type: 'test'
+  ...
+# Subtest: participant can confirm a completed translation and the confirmation becomes history
+ok 186 - participant can confirm a completed translation and the confirmation becomes history
+  ---
+  duration_ms: 2.5242
+  type: 'test'
+  ...
+# Subtest: revision requests reject invalid identifiers and short reasons without opening a transaction
+ok 187 - revision requests reject invalid identifiers and short reasons without opening a transaction
+  ---
+  duration_ms: 0.814
+  type: 'test'
+  ...
+# Subtest: batas pindah TOEFL jatuh pada hari kerja sebelum ujian pukul 15 WIB
+ok 188 - batas pindah TOEFL jatuh pada hari kerja sebelum ujian pukul 15 WIB
+  ---
+  duration_ms: 4.7984
+  type: 'test'
+  ...
+# Subtest: filter bahasa detects explicit insults without blocking ordinary words
+ok 189 - filter bahasa detects explicit insults without blocking ordinary words
+  ---
+  duration_ms: 3.6948
+  type: 'test'
+  ...
+# Subtest: manual attendance rejects duplicate participant identifiers without opening a transaction
+ok 190 - manual attendance rejects duplicate participant identifiers without opening a transaction
+  ---
+  duration_ms: 29.7618
+  type: 'test'
+  ...
+# Subtest: manual attendance records valid statuses and closes a session created without QR
+ok 191 - manual attendance records valid statuses and closes a session created without QR
+  ---
+  duration_ms: 8.6725
+  type: 'test'
+  ...
+# Subtest: resolves an existing file inside the private translation results folder
+ok 192 - resolves an existing file inside the private translation results folder
+  ---
+  duration_ms: 7.0415
+  type: 'test'
+  ...
+# Subtest: rejects empty paths, the root folder, and paths outside the private folder
+ok 193 - rejects empty paths, the root folder, and paths outside the private folder
+  ---
+  duration_ms: 1.372
+  type: 'test'
+  ...
+# Subtest: rejects a private path when the file does not exist
+ok 194 - rejects a private path when the file does not exist
+  ---
+  duration_ms: 1.4793
+  type: 'test'
+  ...
+# Subtest: getRuangKelas returns 400 for non-numeric kelas id
+ok 195 - getRuangKelas returns 400 for non-numeric kelas id
+  ---
+  duration_ms: 23.2317
+  type: 'test'
+  ...
+# Subtest: getRuangKelas returns 404 when class does not exist
+ok 196 - getRuangKelas returns 404 when class does not exist
+  ---
+  duration_ms: 3.5217
+  type: 'test'
+  ...
+# Subtest: buatPengumuman returns 400 for invalid kelas id
+ok 197 - buatPengumuman returns 400 for invalid kelas id
+  ---
+  duration_ms: 1.5576
+  type: 'test'
+  ...
+# Subtest: buatPengumuman returns 403 when user is not class instructor
+ok 198 - buatPengumuman returns 403 when user is not class instructor
+  ---
+  duration_ms: 1.7444
+  type: 'test'
+  ...
+# Subtest: buatPengumuman returns 400 for empty isi
+ok 199 - buatPengumuman returns 400 for empty isi
+  ---
+  duration_ms: 4.4003
+  type: 'test'
+  ...
+# Subtest: buatPengumuman returns 400 when isi exceeds 2000 chars
+ok 200 - buatPengumuman returns 400 when isi exceeds 2000 chars
+  ---
+  duration_ms: 1.1484
+  type: 'test'
+  ...
+# Subtest: buatPengumuman creates announcement and notifies students
+ok 201 - buatPengumuman creates announcement and notifies students
+  ---
+  duration_ms: 3.9258
+  type: 'test'
+  ...
+# Subtest: hapusPengumuman returns 400 for invalid id
+ok 202 - hapusPengumuman returns 400 for invalid id
+  ---
+  duration_ms: 0.842
+  type: 'test'
+  ...
+# Subtest: hapusPengumuman returns 404 when announcement not found
+ok 203 - hapusPengumuman returns 404 when announcement not found
+  ---
+  duration_ms: 0.905
+  type: 'test'
+  ...
+# Subtest: buatKomentarPengumuman returns 400 for invalid pengumuman id
+ok 204 - buatKomentarPengumuman returns 400 for invalid pengumuman id
+  ---
+  duration_ms: 0.7416
+  type: 'test'
+  ...
+# Subtest: buatKomentarPengumuman returns 404 when announcement not found
+ok 205 - buatKomentarPengumuman returns 404 when announcement not found
+  ---
+  duration_ms: 0.6678
+  type: 'test'
+  ...
+# Subtest: buatKomentarPengumuman returns 403 when user has no access to the class
+ok 206 - buatKomentarPengumuman returns 403 when user has no access to the class
+  ---
+  duration_ms: 0.9495
+  type: 'test'
+  ...
+# Subtest: hapusKomentarPengumuman returns 400 for non-numeric id
+ok 207 - hapusKomentarPengumuman returns 400 for non-numeric id
+  ---
+  duration_ms: 0.7789
+  type: 'test'
+  ...
+# Subtest: hapusKomentarPengumuman returns 404 when comment not found
+ok 208 - hapusKomentarPengumuman returns 404 when comment not found
+  ---
+  duration_ms: 0.8969
+  type: 'test'
+  ...
+# Subtest: ubahPengumuman returns 400 for invalid id
+ok 209 - ubahPengumuman returns 400 for invalid id
+  ---
+  duration_ms: 0.6375
+  type: 'test'
+  ...
+# Subtest: ubahPengumuman returns 404 when announcement not found
+ok 210 - ubahPengumuman returns 404 when announcement not found
+  ---
+  duration_ms: 0.8203
+  type: 'test'
+  ...
+# Subtest: certificate issuance requires a completed session, attendance, and all score fields
+ok 211 - certificate issuance requires a completed session, attendance, and all score fields
+  ---
+  duration_ms: 25.9145
+  type: 'test'
+  ...
+# Subtest: eligible attendee receives a certificate without changing TOEFL scores
+ok 212 - eligible attendee receives a certificate without changing TOEFL scores
+  ---
+  duration_ms: 9.5098
+  type: 'test'
+  ...
+# Subtest: certificate issuance rejects duplicate participant identifiers before opening a transaction
+ok 213 - certificate issuance rejects duplicate participant identifiers before opening a transaction
+  ---
+  duration_ms: 0.6592
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 400 when no input provided
+ok 214 - validasiSertifikat returns 400 when no input provided
+  ---
+  duration_ms: 21.5756
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 400 when input exceeds max length
+ok 215 - validasiSertifikat returns 400 when input exceeds max length
+  ---
+  duration_ms: 1.0109
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 400 when cleaned input is too short
+ok 216 - validasiSertifikat returns 400 when cleaned input is too short
+  ---
+  duration_ms: 0.8217
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 404 when certificate does not exist in DB
+ok 217 - validasiSertifikat returns 404 when certificate does not exist in DB
+  ---
+  duration_ms: 3.2862
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 200 with valid:true for active certificate
+ok 218 - validasiSertifikat returns 200 with valid:true for active certificate
+  ---
+  duration_ms: 4.2791
+  type: 'test'
+  ...
+# Subtest: validasiSertifikat returns 200 with valid:false for revoked certificate
+ok 219 - validasiSertifikat returns 200 with valid:false for revoked certificate
+  ---
+  duration_ms: 1.3943
+  type: 'test'
+  ...
+# Subtest: getSertifikatSaya returns 401 when user id is invalid
+ok 220 - getSertifikatSaya returns 401 when user id is invalid
+  ---
+  duration_ms: 0.8791
+  type: 'test'
+  ...
+# Subtest: getSertifikatSaya returns empty list when user has no certificates
+ok 221 - getSertifikatSaya returns empty list when user has no certificates
+  ---
+  duration_ms: 1.2721
+  type: 'test'
+  ...
+# Subtest: getDetailSertifikatSaya returns 400 for invalid sertifikat id
+ok 222 - getDetailSertifikatSaya returns 400 for invalid sertifikat id
+  ---
+  duration_ms: 0.6941
+  type: 'test'
+  ...
+# Subtest: getDetailSertifikatSaya returns 404 when certificate not found
+ok 223 - getDetailSertifikatSaya returns 404 when certificate not found
+  ---
+  duration_ms: 0.8742
+  type: 'test'
+  ...
+# Subtest: getDetailSertifikatSaya returns 403 when certificate belongs to another user
+ok 224 - getDetailSertifikatSaya returns 403 when certificate belongs to another user
+  ---
+  duration_ms: 0.8561
+  type: 'test'
+  ...
+# Subtest: normalisasiInputValidasi trims ordinary values and extracts QR URL parameters
+ok 225 - normalisasiInputValidasi trims ordinary values and extracts QR URL parameters
+  ---
+  duration_ms: 4.5908
+  type: 'test'
+  ...
+# Subtest: cekKedaluwarsaWIB treats the expiration date as inclusive
+ok 226 - cekKedaluwarsaWIB treats the expiration date as inclusive
+  ---
+  duration_ms: 29.8521
+  type: 'test'
+  ...
+# Subtest: certificate numbers use WIB calendar dates and reject invalid sequence values
+ok 227 - certificate numbers use WIB calendar dates and reject invalid sequence values
+  ---
+  duration_ms: 1.8625
+  type: 'test'
+  ...
+# Subtest: certificate expiry is two calendar years and handles leap-day issuance
+ok 228 - certificate expiry is two calendar years and handles leap-day issuance
+  ---
+  duration_ms: 1.7189
+  type: 'test'
+  ...
+# Subtest: TOEFL certificate summary validates and formats the stored score
+ok 229 - TOEFL certificate summary validates and formats the stored score
+  ---
+  duration_ms: 0.5319
+  type: 'test'
+  ...
+# Subtest: eligibility requires completed session, verified attendance, and all score fields
+ok 230 - eligibility requires completed session, verified attendance, and all score fields
+  ---
+  duration_ms: 2.7047
+  type: 'test'
+  ...
+# Subtest: translation tariffs expose active price and deadline metadata
+ok 231 - translation tariffs expose active price and deadline metadata
+  ---
+  duration_ms: 46.5361
+  type: 'test'
+  ...
+# Subtest: translation application requires a complete profile and an uploaded document
+ok 232 - translation application requires a complete profile and an uploaded document
+  ---
+  duration_ms: 5.3442
+  type: 'test'
+  ...
+# Subtest: translation application rejects invalid page counts before querying tariffs
+ok 233 - translation application rejects invalid page counts before querying tariffs
+  ---
+  duration_ms: 13.5746
+  type: 'test'
+  ...
+# Subtest: translation application creates an order, initial status, audit record, and staff notifications atomically
+ok 234 - translation application creates an order, initial status, audit record, and staff notifications atomically
+  ---
+  duration_ms: 4.3171
+  type: 'test'
+  ...
+# Subtest: translation payment-proof upload creates a pending payment and advances order and invoice statuses
+ok 235 - translation payment-proof upload creates a pending payment and advances order and invoice statuses
+  ---
+  duration_ms: 5.612
+  type: 'test'
+  ...
+# Subtest: translation payment-proof upload rejects missing files and malformed order ids before database access
+ok 236 - translation payment-proof upload rejects missing files and malformed order ids before database access
+  ---
+  duration_ms: 4.7216
+  type: 'test'
+  ...
+# Subtest: resolveKategoriTerjemahan recognizes official and legacy document names
+ok 237 - resolveKategoriTerjemahan recognizes official and legacy document names
+  ---
+  duration_ms: 3.1007
+  type: 'test'
+  ...
+# Subtest: hitungEstimasiTerjemahan uses duration tiers and manual deadlines beyond the limit
+ok 238 - hitungEstimasiTerjemahan uses duration tiers and manual deadlines beyond the limit
+  ---
+  duration_ms: 0.6934
+  type: 'test'
+  ...
+# Subtest: hitungEstimasiTerjemahan honors a positive custom per-page tariff
+ok 239 - hitungEstimasiTerjemahan honors a positive custom per-page tariff
+  ---
+  duration_ms: 0.286
+  type: 'test'
+  ...
+# Subtest: tambahHariKerjaIso skips weekends and listed public holidays
+ok 240 - tambahHariKerjaIso skips weekends and listed public holidays
+  ---
+  duration_ms: 2.4579
+  type: 'test'
+  ...
+# Subtest: pemohon dapat membatalkan pesanan yang belum dibayar dan tagihannya ikut dibatalkan
+ok 241 - pemohon dapat membatalkan pesanan yang belum dibayar dan tagihannya ikut dibatalkan
+  ---
+  duration_ms: 43.2798
+  type: 'test'
+  ...
+# Subtest: pemohon tidak dapat membatalkan pesanan setelah bukti pembayaran diunggah
+ok 242 - pemohon tidak dapat membatalkan pesanan setelah bukti pembayaran diunggah
+  ---
+  duration_ms: 1.7117
+  type: 'test'
+  ...
+# Subtest: admin dapat menolak dokumen pesanan baru tanpa mengisi alasan
+ok 243 - admin dapat menolak dokumen pesanan baru tanpa mengisi alasan
+  ---
+  duration_ms: 5.2775
+  type: 'test'
+  ...
+# Subtest: parseRawScore accepts the inclusive limits for each section
+ok 244 - parseRawScore accepts the inclusive limits for each section
+  ---
+  duration_ms: 6.8841
+  type: 'test'
+  ...
+# Subtest: parseRawScore distinguishes empty values from invalid values
+ok 245 - parseRawScore distinguishes empty values from invalid values
+  ---
+  duration_ms: 0.6527
+  type: 'test'
+  ...
+# Subtest: hitungSkorToeflDariRaw converts all sections and rejects incomplete scores
+ok 246 - hitungSkorToeflDariRaw converts all sections and rejects incomplete scores
+  ---
+  duration_ms: 0.9741
+  type: 'test'
+  ...
+# Subtest: public TOEFL schedule list excludes full sessions and normalizes session fields
+ok 247 - public TOEFL schedule list excludes full sessions and normalizes session fields
+  ---
+  duration_ms: 33.4518
+  type: 'test'
+  ...
+# Subtest: TOEFL schedule detail rejects invalid ids and returns not-found for missing sessions
+ok 248 - TOEFL schedule detail rejects invalid ids and returns not-found for missing sessions
+  ---
+  duration_ms: 2.0216
+  type: 'test'
+  ...
+# Subtest: TOEFL registration rejects invalid session ids and missing sessions before profile or payment writes
+ok 249 - TOEFL registration rejects invalid session ids and missing sessions before profile or payment writes
+  ---
+  duration_ms: 2.2038
+  type: 'test'
+  ...
+# Subtest: TOEFL registration creates an invoice and pending registration atomically for a complete participant
+ok 250 - TOEFL registration creates an invoice and pending registration atomically for a complete participant
+  ---
+  duration_ms: 9.1647
+  type: 'test'
+  ...
+# Subtest: TOEFL registration rejects an existing registration in the selected session
+ok 251 - TOEFL registration rejects an existing registration in the selected session
+  ---
+  duration_ms: 2.2915
+  type: 'test'
+  ...
+# Subtest: TOEFL registration rejects a full session without creating an invoice
+ok 252 - TOEFL registration rejects a full session without creating an invoice
+  ---
+  duration_ms: 3.3439
+  type: 'test'
+  ...
+# Subtest: participant TOEFL registration response serializes scores and omits credentials and QR tokens
+ok 253 - participant TOEFL registration response serializes scores and omits credentials and QR tokens
+  ---
+  duration_ms: 1.4104
+  type: 'test'
+  ...
+# Subtest: TOEFL session create and update reject invalid inputs before opening a transaction
+ok 254 - TOEFL session create and update reject invalid inputs before opening a transaction
+  ---
+  duration_ms: 3.6124
+  type: 'test'
+  ...
+# Subtest: schedule-change decision validates ids, decisions, and rejection reasons before a transaction
+ok 255 - schedule-change decision validates ids, decisions, and rejection reasons before a transaction
+  ---
+  duration_ms: 1.3477
+  type: 'test'
+  ...
+# Subtest: admin can reject a schedule-change request and notify and audit the participant
+ok 256 - admin can reject a schedule-change request and notify and audit the participant
+  ---
+  duration_ms: 2.4663
+  type: 'test'
+  ...
+# Subtest: participant cannot submit a second schedule-change request while one is pending
+ok 257 - participant cannot submit a second schedule-change request while one is pending
+  ---
+  duration_ms: 2.2327
+  type: 'test'
+  ...
+# Subtest: admin approval moves a verified registration to an available session atomically
+ok 258 - admin approval moves a verified registration to an available session atomically
+  ---
+  duration_ms: 2.5003
+  type: 'test'
+  ...
+# Subtest: does not complete a missing session or a session outside the scheduled state
+ok 259 - does not complete a missing session or a session outside the scheduled state
+  ---
+  duration_ms: 22.4598
+  type: 'test'
+  ...
+# Subtest: waits until all verified participants have attendance and present participants have scores
+ok 260 - waits until all verified participants have attendance and present participants have scores
+  ---
+  duration_ms: 0.9421
+  type: 'test'
+  ...
+# Subtest: marks the session complete and records an audit event after all participants are processed
+ok 261 - marks the session complete and records an audit event after all participants are processed
+  ---
+  duration_ms: 2.6172
+  type: 'test'
+  ...
+# Subtest: does not report success when the guarded update did not update a row
+ok 262 - does not report success when the guarded update did not update a row
+  ---
+  duration_ms: 0.5833
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects non-integer civitas tarif
+ok 263 - updateTarif rejects non-integer civitas tarif
+  ---
+  duration_ms: 20.7132
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects tarif below minimum threshold (< 1000)
+ok 264 - updateTarif rejects tarif below minimum threshold (< 1000)
+  ---
+  duration_ms: 0.4572
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects tarif above maximum threshold (> 100_000_000)
+ok 265 - updateTarif rejects tarif above maximum threshold (> 100_000_000)
+  ---
+  duration_ms: 0.5843
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects non-integer umum tarif
+ok 266 - updateTarif rejects non-integer umum tarif
+  ---
+  duration_ms: 0.5087
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects kuota_min > kuota_maks
+ok 267 - updateTarif rejects kuota_min > kuota_maks
+  ---
+  duration_ms: 0.5271
+  type: 'test'
+  ...
+# Subtest: updateTarif rejects kuota_maks of 0
+ok 268 - updateTarif rejects kuota_maks of 0
+  ---
+  duration_ms: 0.2946
+  type: 'test'
+  ...
+# Subtest: updateTarif persists new tarif and returns updated values via transaction
+ok 269 - updateTarif persists new tarif and returns updated values via transaction
+  ---
+  duration_ms: 2.7041
+  type: 'test'
+  ...
+# Subtest: getTarif returns current tarif and kuota with user category
+ok 270 - getTarif returns current tarif and kuota with user category
+  ---
+  duration_ms: 2.7174
+  type: 'test'
+  ...
+# Subtest: getTarif returns umum rate for peserta with tipe_pengguna umum
+ok 271 - getTarif returns umum rate for peserta with tipe_pengguna umum
+  ---
+  duration_ms: 0.8319
+  type: 'test'
+  ...
+# Subtest: parseTanggal and parseJam accept valid values and reject invalid calendar/time values
+ok 272 - parseTanggal and parseJam accept valid values and reject invalid calendar/time values
+  ---
+  duration_ms: 4.8817
+  type: 'test'
+  ...
+# Subtest: date helpers use UTC dates and Monday as the start of the week
+ok 273 - date helpers use UTC dates and Monday as the start of the week
+  ---
+  duration_ms: 0.664
+  type: 'test'
+  ...
+# Subtest: meeting status uses the WIB minute window and date boundaries
+ok 274 - meeting status uses the WIB minute window and date boundaries
+  ---
+  duration_ms: 0.6538
+  type: 'test'
+  ...
+# Subtest: working-day helpers skip weekends and national holidays
+ok 275 - working-day helpers skip weekends and national holidays
+  ---
+  duration_ms: 0.5819
+  type: 'test'
+  ...
+1..275
+# tests 275
+# suites 0
+# pass 275
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3104.7676
+# start of coverage report
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# file                                          | line % | branch % | funcs % | uncovered lines
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# src                                           |        |          |         | 
+#  config                                       |        |          |         | 
+#   pelatihan.js                                | 100.00 |    66.67 |  100.00 | 
+#   toefl-conversion.js                         |  97.33 |    83.33 |  100.00 | 72-73 122-123
+#  controllers                                  |        |          |         | 
+#   admin-hasil-terjemahan.controller.js        |  85.09 |    82.35 |   60.00 | 66-68 100-113
+#   admin.audit.controller.js                   |  77.23 |    55.77 |   61.11 | 38-39 91-94 98-113 124-128 130-134 136-140 150-152 154-160 173-176 182-183 227-239 244-254 257-261 339-341 343-348 363-365 423-425
+#   admin.pelatihan.controller.js               |  66.79 |    53.33 |   35.29 | 162-164 169-203 207-211 218-282 286 295-296 334-341 361-367 369-375 377-383 393-399 405-413 438-440 442-444 446-448 469-473 486-491 496-501 552-553
+#   admin.user.controller.js                    |  66.95 |    36.21 |   76.47 | 45-46 49 51-52 58-59 61-62 65-66 76-84 101-102 177-178 215-216 220-224 271-272 280-354 392-393 408-424 437-462
+#   auth.controller.js                          |  81.40 |    56.29 |   89.66 | 102-103 105-107 197-205 246-254 284-285 300-301 303-304 310-311 317-320 323-324 353-357 387-388 395-402 430-431 441-444 483-484 490-507 509-515 522-523 525-526 528-529 550-558 576-577 635-636 647-648 666-671 675-677 693-694 711-712 714-715 740-741 771-774 779-782 784-785 825-826 838-839 858-860 862-886
+#   chatbot.controller.js                       |  70.88 |    66.67 |   75.00 | 41-66 83-84 90-91 95-96 107-108 149-150 154-158 164-171 187-190 217-218 222-226 234-240 243-244 251-257
+#   dosen.controller.js                         |  84.64 |    82.35 |   59.62 | 109-111 154-160 181-184 189-203 217-228 255-258 290-291 317-318
+#   job-order.controller.js                     |  62.80 |    58.33 |   80.00 | 101-102 106-132 136-158 167-168 179-257 287-288 292-293 305-306 313-314 368-369 375-376 404-425 429-432 437 443
+#   kegiatan.controller.js                      |  60.00 |    60.23 |   69.23 | 11-21 81-142 204-209 212-216 218-229 250-257 264-291 311-324 334-335 367-368 380-395 402-403 423-424
+#   kelas.controller.js                         |  41.81 |    67.12 |   59.09 | 52-54 77-79 140-159 164-174 193-194 209-210 231-232 234-235 244-245 249-261 265-299 301-305 326-340 345-441 447-561
+#   kuesioner.controller.js                     |  45.12 |    60.19 |   51.11 | 92-99 223-224 301-302 305-306 314-345 388-436 473-474 511-512 516-517 519-522 526-527 529-532 540-541 547-548 561-564 595-596 606-639 641-765 773-778 787-857 866-986 994-1003 1010-1038 1045-1074 1083-1119 1127-1181 1189-1218
+#   materi.controller.js                        |  30.08 |   100.00 |    0.00 | 19-20 27-30 36-37 40-42 46-47 54-60 67-82 86-92 96-109 114-129 134-154 157-177 181-196 201-225 230-245
+#   nilai.controller.js                         |  34.03 |    82.69 |   69.57 | 52-79 82-87 98-111 114-233 293-294 310-317 325-351 375-376 383-522 527-528
+#   pelatihan.controller.js                     |  31.88 |    52.38 |   53.85 | 16-87 92-126 136-139 144-145 149-150 169-170 186-187 278-279 321-322 327-451 456-579 587-664 677-678 694-697 709-712 730-748 750-763 771-871
+#   pelatihan.monitoring.controller.js          |  79.48 |    53.51 |   82.14 | 125-129 133-137 140-141 157-161 168-172 226-230 291-305 360-362 371-381 423 467-479 725-826 850-852
+#   pembayaran.controller.js                    |  79.34 |    40.59 |   66.67 | 53-54 56-62 87-92 183-184 189-218 223-237 265-267 277-282 288-289 294-305 307-323 339 366-367 475-476 493-494 510 544-546
+#   pertemuan.controller.js                     |  23.29 |    36.59 |   51.85 | 13-25 50-51 82-96 100-137 156-165 170-175 184-230 235-242 248-327 341-342 363-397 402-491 497-609 615-653 658-686
+#   pesanan-terjemahan.controller.js            |  61.03 |    50.00 |   75.00 | 53-153 159-160 180-181 185-186 202-203 214-215 241-243 247-289 305-306 331-332 336-337 339-340 342-343 355-356 367-368 402-407 413-414 438-439 443-444 479-484
+#   presensi.controller.js                      |  48.28 |    43.64 |   65.38 | 41-42 54-77 83-85 88-90 92-94 106-121 126-127 133-139 145 184-187 232-239 244-262 267-367 372-419 424-439 451-452 471 475 489-490 499-500 507-508 515-516 522-523
+#   ruang-kelas.controller.js                   |  52.52 |    54.24 |   34.38 | 23-32 75-93 153-154 160-228 246-270 275-276 304-305 319-323 331-345 353-360 378-379 383 386-431 445-447 449-456
+#   sertifikat-admin.controller.js              |  62.80 |    43.28 |   76.19 | 33-35 46-50 186-281 289-305 348-355 357-360 384-385 392-393 408-411 414-419 450-453 459-462 519-522 568-569 583-671
+#   sertifikat.controller.js                    |  64.08 |    76.92 |   83.33 | 50-56 69-75 95-102 122-124 135-136 150-158 168-205
+#   tagihan.controller.js                       |  82.80 |    43.40 |   95.24 | 46-57 76-82 101 160-161 169-170 178-185
+#   terjemahan.controller.js                    |  35.14 |    55.41 |   48.15 | 47-48 53-54 58-62 66-68 72-83 99-104 129-131 165-176 179-183 278-281 306-308 310-312 317-319 327-333 338-347 367-368 430-434 439-576 582-583 587-588 591-592 602-603 614-615 649-654 659-691 696-806 811-816 821-1074 1079-1234
+#   terjemahan.monitoring.controller.js         |  84.67 |    68.32 |   95.00 | 148-149 156-157 161-162 167-171 178-182 241-242 252-257 340-341 347-350 553-554 559 564-570 620-684
+#   toefl-absensi.controller.js                 |  18.59 |    36.00 |   21.43 | 28-29 38-56 63-94 99-218 227-288 297-318 328-438 447-525 534-629 638-759 769-872 920-922 938-941 948-978 986 988-996 1000-1001
+#   toefl-data-diri.controller.js               |  58.90 |    53.85 |   83.33 | 24-25 34-43 55-72
+#   toefl-nilai.controller.js                   |  85.41 |    60.53 |  100.00 | 130 284-286 309-311 337-338 352-355 358-363 392-395 400-403 407-410 414-419 423-426 432-437 446-449 453-458 480-488 492-500 561-568
+#   toefl-tarif.controller.js                   |  94.23 |    74.07 |  100.00 | 35-36 59-60 102-103
+#   toefl.controller.js                         |  27.52 |    52.65 |   45.31 | 36-37 41-44 48-60 208 210-213 223 230-232 237-247 251-261 268-269 272-273 275-277 285-287 293 299-307 318-321 323-330 337-344 355-387 391-394 398-401 433-434 447-464 475-476 478-479 488-492 494-497 580-585 595-596 609-610 614-623 627-751 755-915 919-998 1002-1010 1156-1157 1169-1170 1191-1196 1198-1254 1262-1275 1279-1313 1317-1335 1339-1453 1457-1470 1474-1492 1496-1506 1510-1541 1556-1584 1594-1717 1724-1731 1741-1881 1885-1922 1926-1975 1979-2045 2049-2073 2077-2111 2115-2160 2164-2208 2212-2241 2245-2398 2407-2520 2534-2699
+#   toefl.monitoring.controller.js              |  78.53 |    65.15 |  100.00 | 42-43 47-48 52-53 57-58 72-73 254-262 264-311
+#  lib                                          |        |          |         | 
+#   prisma.js                                   | 100.00 |   100.00 |  100.00 | 
+#  middlewares                                  |        |          |         | 
+#   auth-rate-limit.middleware.js               | 100.00 |    80.00 |   66.67 | 
+#   auth.middleware.js                          |  91.18 |    80.00 |  100.00 | 24-25 33
+#   role.middleware.js                          | 100.00 |   100.00 |  100.00 | 
+#  services                                     |        |          |         | 
+#   aturan-terjemahan.service.js                |  88.75 |    68.18 |   66.67 | 32 53-60
+#   data-diri-toefl.service.js                  | 100.00 |    97.37 |  100.00 | 
+#   jadwal.service.js                           |  70.00 |    72.92 |   89.29 | 23-25 170-177 180-183 188-189 192-193 209-270
+#   laporan-dosen-pdf.service.js                |   6.28 |   100.00 |    0.00 | 14-20 24-30 33-60 62-83 85-106 114-291 299-473 481-653
+#   laporan-pembayaran-pdf.service.js           |  13.70 |   100.00 |    0.00 | 19-22 26-31 35-49 53-67 71-219
+#   pelatihan.service.js                        | 100.00 |   100.00 |  100.00 | 
+#   pengingat-terjemahan.service.js             | 100.00 |    91.67 |  100.00 | 
+#   rekap-presensi-pdf.service.js               |   9.59 |   100.00 |    0.00 | 25-31 35-42 51-264 279-511
+#   ruang-kelas.service.js                      | 100.00 |    84.62 |  100.00 | 
+#   sertifikat-pdf.service.js                   |  23.85 |   100.00 |    0.00 | 49-58 68-78 84-87 93-103 105-110 112-118 124-147 152-168 195-436
+#   sertifikat.service.js                       |  65.43 |    72.94 |   75.00 | 103-109 142-150 152-160 170-176 179-185 216-222 295-299 308-332 337-403 454 459-474 482-553 605-611 668-669 672-673
+#   tarif-toefl.service.js                      | 100.00 |   100.00 |  100.00 | 
+#   toefl-session-status.service.js             |  82.47 |    94.12 |   85.71 | 25-41
+#  utils                                        |        |          |         | 
+#   audit.js                                    | 100.00 |    71.43 |  100.00 | 
+#   auth-security.js                            | 100.00 |    62.50 |  100.00 | 
+#   batas-pindah-toefl.js                       | 100.00 |    88.89 |  100.00 | 
+#   filter-bahasa.js                            | 100.00 |   100.00 |  100.00 | 
+#   hari-kerja.js                               | 100.00 |   100.00 |  100.00 | 
+#   mailer.js                                   | 100.00 |    77.78 |  100.00 | 
+#   private-terjemahan-file.js                  | 100.00 |   100.00 |  100.00 | 
+#   terjemahan-aturan.js                        |  99.31 |    92.11 |   85.71 | 143
+#   waktu.js                                    | 100.00 |   100.00 |  100.00 | 
+# test                                          |        |          |         | 
+#  account-billing-controllers.test.js          |  98.35 |   100.00 |   78.95 | 34-35 104
+#  admin-audit-controller.test.js               | 100.00 |   100.00 |   78.95 | 
+#  admin-hasil-terjemahan-controller.test.js    |  98.26 |   100.00 |   89.47 | 20-21
+#  admin-pelatihan-controller.test.js           | 100.00 |   100.00 |   86.67 | 
+#  admin-user-controller.test.js                |  99.44 |    96.00 |  100.00 | 64
+#  attendance-scan-controllers.test.js          |  98.58 |   100.00 |   86.96 | 75 110
+#  aturan-tenggat-terjemahan.test.js            | 100.00 |   100.00 |  100.00 | 
+#  audit.test.js                                | 100.00 |   100.00 |  100.00 | 
+#  auth-controller-validation.test.js           | 100.00 |   100.00 |   88.89 | 
+#  auth-otp-controller.test.js                  |  99.01 |    97.98 |   95.51 | 163-164 331 595-596 624-625
+#  auth-rate-limit.middleware.test.js           | 100.00 |   100.00 |   90.00 | 
+#  auth-security.test.js                        | 100.00 |   100.00 |  100.00 | 
+#  business-services.test.js                    | 100.00 |   100.00 |  100.00 | 
+#  chatbot.controller.test.js                   |  94.77 |    91.30 |   88.89 | 45 97-104
+#  data-diri-toefl.test.js                      | 100.00 |   100.00 |  100.00 | 
+#  dosen-controller.test.js                     | 100.00 |    97.06 |   91.18 | 
+#  filter-bahasa.test.js                        | 100.00 |   100.00 |  100.00 | 
+#  job-order-controller.test.js                 | 100.00 |    97.37 |   94.59 | 
+#  kegiatan-controller.test.js                  | 100.00 |    82.93 |   94.12 | 
+#  kelas-controller.test.js                     |  98.30 |   100.00 |   86.36 | 40 126 167
+#  kelas-jadwal.service.test.js                 | 100.00 |   100.00 |  100.00 | 
+#  kuesioner-controller.test.js                 |  99.13 |   100.00 |   85.37 | 184-185
+#  mailer.test.js                               |  98.91 |    91.67 |   81.82 | 16
+#  middleware.test.js                           |  98.67 |    91.67 |   71.43 | 51
+#  monitoring-controllers.test.js               | 100.00 |   100.00 |  100.00 | 
+#  nilai-controller.test.js                     | 100.00 |   100.00 |   79.31 | 
+#  payment-and-toefl-score-controllers.test.js  |  99.78 |   100.00 |   97.73 | 48
+#  pelatihan-registration-controller.test.js    |  98.05 |   100.00 |   88.89 | 64-65 68 193
+#  pengingat-terjemahan.test.js                 | 100.00 |    96.15 |   82.14 | 
+#  pertemuan-controller.test.js                 |  96.81 |    94.44 |   93.75 | 67 70-71
+#  pesanan-terjemahan-controller.test.js        |  99.31 |   100.00 |   96.43 | 134
+#  pindah-toefl-filter.test.js                  | 100.00 |   100.00 |  100.00 | 
+#  presensi-controller.test.js                  |  99.34 |   100.00 |   86.36 | 78
+#  private-terjemahan-file.test.js              | 100.00 |   100.00 |   85.71 | 
+#  ruang-kelas-controller.test.js               | 100.00 |   100.00 |   82.61 | 
+#  sertifikat-admin-controller.test.js          |  98.94 |   100.00 |   87.50 | 80 175
+#  sertifikat-controller.test.js                | 100.00 |   100.00 |   92.00 | 
+#  sertifikat.service.test.js                   | 100.00 |   100.00 |  100.00 | 
+#  terjemahan-application-controller.test.js    | 100.00 |   100.00 |  100.00 | 
+#  terjemahan-aturan.test.js                    | 100.00 |   100.00 |  100.00 | 
+#  terjemahan-cancellation.test.js              |  98.54 |   100.00 |   96.00 | 86-87
+#  toefl-conversion.test.js                     | 100.00 |   100.00 |  100.00 | 
+#  toefl-registration-controller.test.js        |  99.35 |   100.00 |   93.75 | 289 364 386 504
+#  toefl-session-status.test.js                 | 100.00 |   100.00 |  100.00 | 
+#  toefl-tarif-controller.test.js               | 100.00 |   100.00 |  100.00 | 
+#  waktu-hari-kerja.test.js                     | 100.00 |   100.00 |  100.00 | 
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# all files                                     |  63.44 |    72.07 |   78.90 | 
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# end of coverage report
