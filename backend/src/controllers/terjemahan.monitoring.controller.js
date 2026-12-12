@@ -48,7 +48,6 @@ export const FILTER_STATUS_JOB_VALID = [
 export const STATUS_TAGIHAN_VALID = [
   'menunggu_pembayaran',
   'menunggu_verifikasi',
-  'menunggu_persetujuan_angsuran',
   'sebagian',
   'lunas',
   'kedaluwarsa',

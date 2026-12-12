@@ -199,7 +199,7 @@ async function hapusDataDemo() {
     await tx.kuesioner_pengajar.deleteMany({ where: { id_pendaftaran: { in: idDaftar } } });
     await tx.pendaftaran_pelatihan.deleteMany({ where: { id_pendaftaran: { in: idDaftar } } });
     await tx.pembayaran.deleteMany({ where: { id_tagihan: { in: idTagihan } } });
-    await tx.skema_angsuran.deleteMany({ where: { id_tagihan: { in: idTagihan } } }); // cicilan ikut terhapus (cascade)
+    await tx.cicilan.deleteMany({ where: { id_tagihan: { in: idTagihan } } });
     await tx.tagihan.deleteMany({ where: { id_tagihan: { in: idTagihan } } });
     await tx.pertemuan_kelas.deleteMany({ where: { id_kelas: { in: idKelas } } });
     await tx.materi.deleteMany({ where: { id_kelas: { in: idKelas } } });
@@ -278,13 +278,6 @@ async function buatDataDemo() {
       let keterangan = kode;
 
       if (s.cicilan) {
-        const skema = await tx.skema_angsuran.create({
-          data: {
-            id_tagihan: tagihan.id_tagihan, jumlah_cicilan: s.cicilan, alasan: 'Pengajuan cicilan pembayaran pelatihan',
-            status: 'disetujui', catatan_putusan: `Skema angsuran ${s.cicilan}x disetujui otomatis`,
-            tanggal_ajuan: waktuDaftar, tanggal_putusan: waktuDaftar,
-          },
-        });
         const rata = Math.floor(total / s.cicilan);
         for (let i = 1; i <= s.cicilan; i++) {
           const nominal = i === s.cicilan ? total - rata * (s.cicilan - 1) : rata;
@@ -293,7 +286,7 @@ async function buatDataDemo() {
           else if (i === s.termin) status = 'menunggu_verifikasi';
           const jatuhTempo = i === 1 ? batasBayar : new Date(kls.tanggal_mulai.getTime() + Math.round((kls.jumlah_pertemuan / s.cicilan) * i) * 3 * HARI);
           const c = await tx.cicilan.create({
-            data: { id_angsuran: skema.id_angsuran, cicilan_ke: i, nominal, jatuh_tempo: jatuhTempo, kode_tagihan_termin: `${kode}-T${i}`, status },
+            data: { id_tagihan: tagihan.id_tagihan, cicilan_ke: i, nominal, jatuh_tempo: jatuhTempo, kode_tagihan_termin: `${kode}-T${i}`, status },
           });
           if (i < s.termin) {
             // Riwayat cicilan sebelumnya yang sudah diterima admin

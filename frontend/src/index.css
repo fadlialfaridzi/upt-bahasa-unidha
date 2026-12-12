@@ -9821,10 +9821,6 @@ input {
   margin: 4px 0 2px;
 }
 
-.monitoring-plt-subbadge {
-  margin-top: 4px;
-}
-
 .monitoring-plt-pagination {
   display: flex;
   align-items: center;

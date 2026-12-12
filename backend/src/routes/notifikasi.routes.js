@@ -17,25 +17,18 @@ async function sinkronNotifikasiAngsuran(idPengguna) {
     where: {
       status: 'menunggu_pembayaran',
       jatuh_tempo: { lte: batasPengingat },
-      skema_angsuran: {
-        status: 'disetujui',
-        tagihan: {
-          status: { notIn: ['lunas', 'dibatalkan', 'kedaluwarsa'] },
-          pendaftaran_pelatihan: { id_pengguna: idPengguna },
-        },
+      tagihan: {
+        status: { notIn: ['lunas', 'dibatalkan', 'kedaluwarsa'] },
+        pendaftaran_pelatihan: { id_pengguna: idPengguna },
       },
     },
     include: {
-      skema_angsuran: {
+      tagihan: {
         select: {
-          jumlah_cicilan: true,
-          tagihan: {
-            select: {
-              kode_tagihan: true,
-              pendaftaran_pelatihan: {
-                select: { kelas_pelatihan: { select: { nama_kelas: true } } },
-              },
-            },
+          kode_tagihan: true,
+          _count: { select: { cicilan: true } },
+          pendaftaran_pelatihan: {
+            select: { kelas_pelatihan: { select: { nama_kelas: true } } },
           },
         },
       },
@@ -57,12 +50,13 @@ async function sinkronNotifikasiAngsuran(idPengguna) {
     .map((c) => {
       const tglTempo = new Date(new Date(c.jatuh_tempo).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
       const terlambat = tglTempo < hariIni;
-      const namaKelas = c.skema_angsuran.tagihan.pendaftaran_pelatihan?.kelas_pelatihan?.nama_kelas || 'Pelatihan';
-      const kode = c.kode_tagihan_termin || c.skema_angsuran.tagihan.kode_tagihan;
+      const namaKelas = c.tagihan.pendaftaran_pelatihan?.kelas_pelatihan?.nama_kelas || 'Pelatihan';
+      const kode = c.kode_tagihan_termin || c.tagihan.kode_tagihan;
+      const jumlahCicilan = c.tagihan._count.cicilan;
       const judul = terlambat ? 'Angsuran melewati jatuh tempo' : 'Pengingat jatuh tempo angsuran';
       const pesan = terlambat
-        ? `Cicilan ke-${c.cicilan_ke}/${c.skema_angsuran.jumlah_cicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} melewati jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`
-        : `Cicilan ke-${c.cicilan_ke}/${c.skema_angsuran.jumlah_cicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`;
+        ? `Cicilan ke-${c.cicilan_ke}/${jumlahCicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} melewati jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`
+        : `Cicilan ke-${c.cicilan_ke}/${jumlahCicilan} ${namaKelas} (${kode}) sebesar ${fmtRp(c.nominal)} jatuh tempo ${fmtTgl(c.jatuh_tempo)}.`;
 
       return {
         id_pengguna: idPengguna,

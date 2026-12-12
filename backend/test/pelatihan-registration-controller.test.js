@@ -1,7 +1,7 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import prisma from '../src/lib/prisma.js';
-import { daftarPelatihan } from '../src/controllers/pelatihan.controller.js';
+import { daftarPelatihan, uploadBuktiPembayaran } from '../src/controllers/pelatihan.controller.js';
 
 const restorers = [];
 
@@ -102,7 +102,6 @@ test('training enrollment creates an installment plan and puts rounding remainde
 
   let invoice;
   let registration;
-  let installmentPlan;
   const installments = [];
   let auditEvent;
   const tx = {
@@ -116,12 +115,6 @@ test('training enrollment creates an installment plan and puts rounding remainde
       create: async ({ data }) => {
         registration = data;
         return { id_pendaftaran: 91, ...data };
-      },
-    },
-    skema_angsuran: {
-      create: async ({ data }) => {
-        installmentPlan = data;
-        return { id_angsuran: 71, ...data };
       },
     },
     cicilan: {
@@ -147,7 +140,6 @@ test('training enrollment creates an installment plan and puts rounding remainde
       id_kelas: '9',
       metode_pembayaran: 'cicilan',
       jumlah_cicilan: '3',
-      alasan_cicilan: 'Pembayaran bertahap',
     },
   }, res);
 
@@ -156,7 +148,8 @@ test('training enrollment creates an installment plan and puts rounding remainde
   assert.equal(invoice.total_tagihan, 100000);
   assert.equal(invoice.batas_bayar.toISOString(), firstMeeting.toISOString());
   assert.equal(registration.id_tagihan, 81);
-  assert.equal(installmentPlan.jumlah_cicilan, 3);
+  assert.equal(installments.length, 3);
+  assert.ok(installments.every(({ id_tagihan }) => id_tagihan === 81));
   assert.deepEqual(installments.map(({ nominal }) => nominal), [33333, 33333, 33334]);
   assert.deepEqual(installments.map(({ jatuh_tempo }) => jatuh_tempo), [
     firstMeeting,
@@ -202,4 +195,44 @@ test('training enrollment rejects an existing active enrollment without opening 
   assert.equal(res.statusCode, 409);
   assert.match(res.body.message, /Kelas Aktif/);
   assert.equal(transaction.mock.callCount(), 0);
+});
+
+test('upload bukti cicilan menolak id_cicilan yang bukan milik tagihan tersebut', async () => {
+  let transaksiDipanggil = false;
+  replaceMethod(prisma.tagihan, 'findFirst', async () => ({
+    id_tagihan: 7,
+    total_tagihan: '300000',
+    cicilan: [{ id_cicilan: 11 }, { id_cicilan: 12 }],
+  }));
+  replaceMethod(prisma, '$transaction', async () => {
+    transaksiDipanggil = true;
+  });
+
+  const res = createResponse();
+  await uploadBuktiPembayaran({
+    user: { id: 5 },
+    file: { path: 'private_uploads/bukti.jpg' },
+    body: { id_tagihan: '7', id_cicilan: '99' },
+  }, res);
+
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.message, /Cicilan tidak termasuk/);
+  assert.equal(transaksiDipanggil, false);
+});
+
+test('upload bukti cicilan menolak tagihan lunas yang tidak punya cicilan', async () => {
+  replaceMethod(prisma.tagihan, 'findFirst', async () => ({
+    id_tagihan: 8,
+    total_tagihan: '300000',
+    cicilan: [],
+  }));
+
+  const res = createResponse();
+  await uploadBuktiPembayaran({
+    user: { id: 5 },
+    file: { path: 'private_uploads/bukti.jpg' },
+    body: { id_tagihan: '8', id_cicilan: '11' },
+  }, res);
+
+  assert.equal(res.statusCode, 400);
 });

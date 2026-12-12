@@ -5,11 +5,11 @@
 //     diperbarui_oleh, riwayat.id_pengguna) dihapus -> pelaku aksi dicatat di audit_log.
 //  2. Pendaftaran dipisah: pendaftaran_toefl & pendaftaran_pelatihan.
 //     Nilai disimpan di baris pendaftaran (1 pendaftaran = 1 nilai akhir),
-//     sertifikat 1:1 dengan pendaftaran (maksimal satu).
+//     sertifikat 1:1 dengan pendaftaran TOEFL (maksimal satu); pelatihan tidak menerbitkan sertifikat.
 //  3. Cicilan 1:1 pembayaran (pembayaran.id_cicilan UNIQUE).
 //  4. Penerjemahan: pesanan 1:1 job_order; hasil & revisi disimpan di job_order
 //     (versi sederhana). Bahasa/jenis dokumen cukup di tabel tarif.
-//  5. id_pengajar hanya di pertemuan_kelas; sesi presensi dilebur ke pertemuan_kelas
+//  5. dosen (kolom id_dosen) hanya di pertemuan_kelas, bukan di kelas; sesi presensi dilebur ke pertemuan_kelas
 //     (1 pertemuan = 1 sesi presensi); materi hanya melekat ke kelas.
 
 generator client {
@@ -123,7 +123,6 @@ enum jenis_layanan {
 enum status_tagihan {
   menunggu_pembayaran
   menunggu_verifikasi
-  menunggu_persetujuan_angsuran
   sebagian
   lunas
   kedaluwarsa
@@ -155,7 +154,6 @@ enum status_sertifikat {
 model otp_reset {
   id         Int      @id @default(autoincrement())
   email      String   @db.VarChar(100)
-  kode       String   @default("") @db.VarChar(6)
   kode_hash  String?  @db.VarChar(64)
   tujuan     String   @default("reset_password") @db.VarChar(30)
   percobaan  Int      @default(0)
@@ -257,17 +255,9 @@ model notifikasi {
   sudah_dibaca  Boolean  @default(false)
   waktu         DateTime @default(now())
 
-  pengguna pengguna @relation(fields: [id_pengguna], references: [id_pengguna])
+  pengguna pengguna @relation(fields: [id_pengguna], references: [id_pengguna], onDelete: Cascade)
 
   @@index([id_pengguna, sudah_dibaca])
-}
-
-model dokumen_sop {
-  id_dokumen_sop  Int      @id @default(autoincrement())
-  judul           String   @db.VarChar(150)
-  konten          String
-  aktif           Boolean  @default(true)
-  diperbarui_pada DateTime @default(now()) @updatedAt
 }
 
 // ============================================================================
@@ -307,7 +297,7 @@ model pendaftaran_toefl {
   id_pendaftaran   Int                @id @default(autoincrement())
   id_pengguna      Int
   id_sesi          Int
-  id_tagihan       Int?               @unique
+  id_tagihan       Int                @unique
   id_sertifikat    Int?               @unique
   tanggal_daftar   DateTime           @default(now())
   status           status_pendaftaran @default(menunggu_pembayaran)
@@ -324,8 +314,8 @@ model pendaftaran_toefl {
 
   pengguna   pengguna    @relation(fields: [id_pengguna], references: [id_pengguna])
   sesi_toefl sesi_toefl  @relation(fields: [id_sesi], references: [id_sesi])
-  tagihan    tagihan?    @relation(fields: [id_tagihan], references: [id_tagihan])
-  sertifikat sertifikat? @relation(fields: [id_sertifikat], references: [id_sertifikat])
+  tagihan    tagihan     @relation(fields: [id_tagihan], references: [id_tagihan])
+  sertifikat sertifikat? @relation(fields: [id_sertifikat], references: [id_sertifikat], onDelete: Restrict)
   pengajuan_pindah_jadwal pengajuan_pindah_jadwal_toefl[]
 
   @@index([id_pengguna])
@@ -376,7 +366,7 @@ model override_kuota {
 // LAYANAN PELATIHAN
 // ============================================================================
 
-// Tanpa id_pengajar: pengajar ditentukan per pertemuan.
+// Tanpa kolom dosen: dosen pengajar ditentukan per pertemuan.
 model kelas_pelatihan {
   id_kelas          Int             @id @default(autoincrement())
   nama_kelas        String          @db.VarChar(100)
@@ -394,13 +384,12 @@ model kelas_pelatihan {
   pengumuman_kelas      pengumuman_kelas[]
 }
 
-// Satu pendaftaran = satu nilai akhir (nilai_akhir/post-test) dan maksimal satu sertifikat.
+// Satu pendaftaran = satu nilai akhir (nilai_akhir/post-test). Pelatihan tidak menerbitkan sertifikat.
 model pendaftaran_pelatihan {
   id_pendaftaran   Int                @id @default(autoincrement())
   id_pengguna      Int
   id_kelas         Int
-  id_tagihan       Int?               @unique
-  id_sertifikat    Int?               @unique
+  id_tagihan       Int                @unique
   tanggal_daftar   DateTime           @default(now())
   status           status_pendaftaran @default(menunggu_pembayaran)
   nilai_pretest      Decimal?           @db.Decimal(5, 2)
@@ -415,8 +404,7 @@ model pendaftaran_pelatihan {
 
   pengguna           pengguna             @relation(fields: [id_pengguna], references: [id_pengguna])
   kelas_pelatihan    kelas_pelatihan      @relation(fields: [id_kelas], references: [id_kelas])
-  tagihan            tagihan?             @relation(fields: [id_tagihan], references: [id_tagihan])
-  sertifikat         sertifikat?          @relation(fields: [id_sertifikat], references: [id_sertifikat])
+  tagihan            tagihan              @relation(fields: [id_tagihan], references: [id_tagihan])
   presensi           presensi[]
   kuesioner_pengajar kuesioner_pengajar[]
 
@@ -428,7 +416,7 @@ model pendaftaran_pelatihan {
 model pertemuan_kelas {
   id_pertemuan         Int                        @id @default(autoincrement())
   id_kelas             Int
-  id_pengajar          Int
+  id_pengajar          Int                        @map("id_dosen")
   pertemuan_ke         Int                        @db.SmallInt
   tanggal              DateTime                   @db.Date
   jam_mulai            DateTime                   @db.Time(0)
@@ -480,7 +468,7 @@ model materi {
 model pengumuman_kelas {
   id_pengumuman   Int      @id @default(autoincrement())
   id_kelas        Int
-  id_pengajar     Int
+  id_pengajar     Int      @map("id_dosen")
   isi             String
   dibuat_pada     DateTime @default(now())
   diperbarui_pada DateTime @default(now()) @updatedAt
@@ -510,7 +498,7 @@ model komentar_pengumuman {
 // Kegiatan sekali -> tanggal_mulai = tanggal_selesai. Di luar kegiatan, dosen dianggap tersedia.
 model kegiatan_dosen {
   id_kegiatan     Int      @id @default(autoincrement())
-  id_pengajar     Int
+  id_pengajar     Int      @map("id_dosen")
   judul           String   @db.VarChar(100)
   hari            Int      @db.SmallInt // 0 = Minggu ... 6 = Sabtu
   jam_mulai       DateTime @db.Time(0)
@@ -536,7 +524,7 @@ model pertanyaan_kuesioner {
 model kuesioner_pengajar {
   id_kuesioner   Int      @id @default(autoincrement())
   id_pendaftaran Int
-  id_pengajar    Int
+  id_pengajar    Int      @map("id_dosen")
   komentar       String?
   tanggal_isi    DateTime @default(now())
 
@@ -545,6 +533,7 @@ model kuesioner_pengajar {
   jawaban_kuesioner     jawaban_kuesioner[]
 
   @@unique([id_pendaftaran, id_pengajar])
+  @@map("kuesioner_dosen")
 }
 
 model jawaban_kuesioner {
@@ -593,7 +582,7 @@ model pesanan_terjemahan {
 
   pemohon                   pengguna                    @relation(fields: [id_pemohon], references: [id_pengguna])
   tarif_penerjemahan        tarif_penerjemahan          @relation(fields: [id_tarif], references: [id_tarif])
-  tagihan                   tagihan?                    @relation(fields: [id_tagihan], references: [id_tagihan])
+  tagihan                   tagihan?                    @relation(fields: [id_tagihan], references: [id_tagihan], onDelete: Restrict)
   job_order                 job_order?
   riwayat_status_terjemahan riwayat_status_terjemahan[]
 
@@ -618,7 +607,7 @@ model riwayat_status_terjemahan {
 model job_order {
   id_job               Int        @id @default(autoincrement())
   id_pesanan           Int        @unique
-  id_penerjemah        Int
+  id_penerjemah        Int        @map("id_dosen")
   tanggal_alokasi      DateTime   @default(now())
   tenggat              DateTime   @db.Date
   status               status_job @default(ditugaskan)
@@ -651,42 +640,27 @@ model tagihan {
   pendaftaran_toefl     pendaftaran_toefl?
   pendaftaran_pelatihan pendaftaran_pelatihan?
   pesanan_terjemahan    pesanan_terjemahan?
-  skema_angsuran        skema_angsuran[]
+  cicilan               cicilan[]
   pembayaran            pembayaran[]
 
   @@index([status])
 }
 
-// Hanya untuk tagihan pelatihan (divalidasi di aplikasi).
-model skema_angsuran {
-  id_angsuran     Int                @id @default(autoincrement())
-  id_tagihan      Int
-  jumlah_cicilan  Int                @db.SmallInt
-  alasan          String?
-  status          status_persetujuan @default(diajukan)
-  catatan_putusan String?
-  tanggal_ajuan   DateTime           @default(now())
-  tanggal_putusan DateTime?
-
-  tagihan tagihan   @relation(fields: [id_tagihan], references: [id_tagihan])
-  cicilan cicilan[]
-
-  @@index([id_tagihan])
-}
-
+// Cicilan (termin) melekat langsung ke tagihan; hanya untuk tagihan pelatihan (divalidasi di aplikasi).
+// Jumlah cicilan = banyaknya baris cicilan milik tagihan tsb (tidak disimpan ulang).
 model cicilan {
   id_cicilan          Int            @id @default(autoincrement())
-  id_angsuran         Int
+  id_tagihan          Int
   cicilan_ke          Int            @db.SmallInt
   nominal             Decimal        @db.Decimal(12, 2)
   jatuh_tempo         DateTime       @db.Date
   kode_tagihan_termin String?        @unique @db.VarChar(30)
   status              status_cicilan @default(belum_terbit)
 
-  skema_angsuran skema_angsuran @relation(fields: [id_angsuran], references: [id_angsuran], onDelete: Cascade)
-  pembayaran     pembayaran?
+  tagihan    tagihan     @relation(fields: [id_tagihan], references: [id_tagihan], onDelete: Cascade)
+  pembayaran pembayaran?
 
-  @@unique([id_angsuran, cicilan_ke])
+  @@unique([id_tagihan, cicilan_ke])
 }
 
 // Cicilan 1:1 pembayaran (id_cicilan UNIQUE). Bukti ditolak -> baris yang sama diperbarui.
@@ -702,7 +676,7 @@ model pembayaran {
   catatan            String?
 
   tagihan tagihan  @relation(fields: [id_tagihan], references: [id_tagihan])
-  cicilan cicilan? @relation(fields: [id_cicilan], references: [id_cicilan])
+  cicilan cicilan? @relation(fields: [id_cicilan], references: [id_cicilan], onDelete: Restrict)
 
   @@index([id_tagihan])
   @@index([status, tanggal_verifikasi])
@@ -712,7 +686,7 @@ model pembayaran {
 // SERTIFIKAT
 // ============================================================================
 
-// Dirujuk 1:1 oleh pendaftaran_toefl / pendaftaran_pelatihan (id_sertifikat UNIQUE).
+// Dirujuk 1:1 oleh pendaftaran_toefl (id_sertifikat UNIQUE). Hanya layanan TOEFL yang menerbitkan sertifikat.
 model sertifikat {
   id_sertifikat   Int               @id @default(autoincrement())
   no_sertifikat   String            @unique @db.VarChar(40)
@@ -724,5 +698,4 @@ model sertifikat {
   status          status_sertifikat @default(aktif)
 
   pendaftaran_toefl     pendaftaran_toefl?
-  pendaftaran_pelatihan pendaftaran_pelatihan?
 }

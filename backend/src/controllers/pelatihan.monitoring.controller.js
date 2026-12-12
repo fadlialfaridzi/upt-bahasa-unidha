@@ -35,7 +35,6 @@ export const STATUS_TAGIHAN_VALID = [
   'lunas',
   'sebagian',
   'menunggu_verifikasi',
-  'menunggu_persetujuan_angsuran',
   'menunggu_pembayaran',
   'kedaluwarsa',
   'dibatalkan',
@@ -45,11 +44,6 @@ export const TAHAP_PEMBAYARAN_DEF = [
   { tahap: 'lunas', label: 'Lunas', statuses: ['lunas'] },
   { tahap: 'sebagian', label: 'Cicilan Berjalan', statuses: ['sebagian'] },
   { tahap: 'menunggu_verifikasi', label: 'Menunggu Verifikasi', statuses: ['menunggu_verifikasi'] },
-  {
-    tahap: 'menunggu_persetujuan_angsuran',
-    label: 'Menunggu Persetujuan Angsuran',
-    statuses: ['menunggu_persetujuan_angsuran'],
-  },
   { tahap: 'menunggu_pembayaran', label: 'Menunggu Pembayaran', statuses: ['menunggu_pembayaran'] },
   { tahap: 'kedaluwarsa_atau_batal', label: 'Kedaluwarsa / Dibatalkan', statuses: ['kedaluwarsa', 'dibatalkan'] },
 ];
@@ -401,7 +395,6 @@ export function bangunAgregasiMonitoringPelatihan({
       lunas: 0,
       sebagian: 0,
       menunggu_verifikasi: 0,
-      menunggu_persetujuan_angsuran: 0,
       menunggu_pembayaran: 0,
       kedaluwarsa_atau_batal: 0,
     };
@@ -418,7 +411,6 @@ export function bangunAgregasiMonitoringPelatihan({
       if (stTagihan === 'lunas') tagihanKelas.lunas += 1;
       else if (stTagihan === 'sebagian') tagihanKelas.sebagian += 1;
       else if (stTagihan === 'menunggu_verifikasi') tagihanKelas.menunggu_verifikasi += 1;
-      else if (stTagihan === 'menunggu_persetujuan_angsuran') tagihanKelas.menunggu_persetujuan_angsuran += 1;
       else if (stTagihan === 'menunggu_pembayaran') tagihanKelas.menunggu_pembayaran += 1;
       else if (stTagihan === 'kedaluwarsa' || stTagihan === 'dibatalkan') tagihanKelas.kedaluwarsa_atau_batal += 1;
 
@@ -547,8 +539,7 @@ export function bangunAgregasiMonitoringPelatihan({
       : 0;
 
     const totalMenungguTagihanKelas = tagihanKelas.menunggu_pembayaran
-      + tagihanKelas.menunggu_verifikasi
-      + tagihanKelas.menunggu_persetujuan_angsuran;
+      + tagihanKelas.menunggu_verifikasi;
 
     return {
       id_kelas: k.id_kelas,
@@ -575,7 +566,6 @@ export function bangunAgregasiMonitoringPelatihan({
         sebagian: tagihanKelas.sebagian,
         menunggu: totalMenungguTagihanKelas,
         menunggu_verifikasi: tagihanKelas.menunggu_verifikasi,
-        menunggu_persetujuan_angsuran: tagihanKelas.menunggu_persetujuan_angsuran,
         menunggu_pembayaran: tagihanKelas.menunggu_pembayaran,
         kedaluwarsa_atau_batal: tagihanKelas.kedaluwarsa_atau_batal,
       },
@@ -603,7 +593,6 @@ export function bangunAgregasiMonitoringPelatihan({
   const persenDinilaiGlobal = totalTerverifikasi > 0
     ? bulatkan2((pesertaSudahDinilaiGlobal / totalTerverifikasi) * 100)
     : 0;
-  const tagihanMenungguPersetujuanAngsuran = distribusiTagihanMap.get('menunggu_persetujuan_angsuran') ?? 0;
 
   const ringkasan = {
     // KPI 1: Total Kelas
@@ -634,7 +623,6 @@ export function bangunAgregasiMonitoringPelatihan({
     total_respons_kuesioner: totalResponsKuesionerGlobal,
     // Pendukung warning operasional
     kelas_jadwal_belum_lengkap: kelasJadwalBelumLengkap,
-    tagihan_menunggu_persetujuan_angsuran: tagihanMenungguPersetujuanAngsuran,
   };
 
   const peringatan = {
@@ -647,10 +635,6 @@ export function bangunAgregasiMonitoringPelatihan({
     jadwal: {
       aktif: kelasJadwalBelumLengkap > 0,
       kelas_belum_lengkap: kelasJadwalBelumLengkap,
-    },
-    angsuran: {
-      aktif: tagihanMenungguPersetujuanAngsuran > 0,
-      menunggu_persetujuan: tagihanMenungguPersetujuanAngsuran,
     },
   };
 

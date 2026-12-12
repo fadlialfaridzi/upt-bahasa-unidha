@@ -30,7 +30,6 @@ const STATUS_PESANAN = {
 const STATUS_TAGIHAN = {
   menunggu_pembayaran: { label: 'Belum bayar', badge: 'badge-warning' },
   menunggu_verifikasi: { label: 'Verifikasi', badge: 'badge-accent' },
-  menunggu_persetujuan_angsuran: { label: 'Ajuan cicilan', badge: 'badge-warning' },
   sebagian: { label: 'Cicilan berjalan', badge: 'badge-muted' },
   lunas: { label: 'Lunas', badge: 'badge-success' },
   kedaluwarsa: { label: 'Kedaluwarsa', badge: 'badge-danger' },

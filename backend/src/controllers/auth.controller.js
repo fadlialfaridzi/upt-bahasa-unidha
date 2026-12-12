@@ -140,7 +140,6 @@ const createAndSendOtp = async (req, { email, purpose, nama }) => {
   const otp = await prisma.otp_reset.create({
     data: {
       email,
-      kode: '',
       kode_hash: hashOtp(code, process.env.JWT_SECRET),
       tujuan: purpose,
       expired_at: new Date(Date.now() + menitBerlaku * 60 * 1000),

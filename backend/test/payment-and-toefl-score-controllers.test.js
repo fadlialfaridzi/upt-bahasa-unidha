@@ -171,7 +171,7 @@ test('accepting a pending TOEFL payment verifies registration and closes the inv
       total_tagihan: '75000',
       status: invoiceStatus,
       batas_bayar: null,
-      skema_angsuran: [],
+      cicilan: [],
       pendaftaran_pelatihan: null,
       pendaftaran_toefl: {
         id_pendaftaran: 90,

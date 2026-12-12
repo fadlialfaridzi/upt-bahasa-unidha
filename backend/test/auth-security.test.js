@@ -22,7 +22,8 @@ test('OTP hashes verify only the matching code and secret', () => {
   assert.equal(verifyOtp('4281', record, 'test-secret'), false);
 });
 
-test('OTP verification remains compatible with active legacy plaintext codes', () => {
-  assert.equal(verifyOtp('123456', { kode: '123456' }), true);
-  assert.equal(verifyOtp('123455', { kode: '123456' }), false);
+test('OTP verification rejects records without a stored hash', () => {
+  assert.equal(verifyOtp('123456', { kode: '123456' }, 'test-secret'), false);
+  assert.equal(verifyOtp('123456', {}, 'test-secret'), false);
+  assert.equal(verifyOtp('123456', null, 'test-secret'), false);
 });

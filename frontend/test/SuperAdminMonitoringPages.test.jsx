@@ -54,12 +54,10 @@ describe('SuperAdminMonitoringPelatihanPage', () => {
       rerata_kuesioner: 4.55,
       total_respons_kuesioner: 14,
       kelas_jadwal_belum_lengkap: 1,
-      tagihan_menunggu_persetujuan_angsuran: 1,
     },
     peringatan: {
       ews: { aktif: true, peserta_berisiko: 2, kelas_terdampak: 1, ambang_ews: 75 },
       jadwal: { aktif: true, kelas_belum_lengkap: 1 },
-      angsuran: { aktif: true, menunggu_persetujuan: 1 },
     },
     distribusi_status: [
       { status: 'dibuka', jumlah: 1 },
@@ -104,7 +102,7 @@ describe('SuperAdminMonitoringPelatihanPage', () => {
         total_pendaftar: 15,
         kuota_maks: 20,
         okupansi_persen: 75,
-        pembayaran: { lunas: 12, sebagian: 2, menunggu: 1, menunggu_persetujuan_angsuran: 1 },
+        pembayaran: { lunas: 12, sebagian: 2, menunggu: 1 },
         rerata_kehadiran: 70,
         peserta_berisiko_ews: 2,
         sesi_presensi_valid: 2,
@@ -153,7 +151,7 @@ describe('SuperAdminMonitoringPelatihanPage', () => {
     await waitFor(() => expect(screen.getByText('TOEFL Prep A')).toBeInTheDocument());
     expect(screen.getByText(/Early Warning System/i)).toBeInTheDocument();
     expect(screen.getByText(/Jadwal Belum Lengkap/i)).toBeInTheDocument();
-    expect(screen.getByText(/Persetujuan Cicilan Pending/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Persetujuan Cicilan Pending/i)).not.toBeInTheDocument();
 
     // PDF download
     fireEvent.click(screen.getByRole('button', { name: /Unduh PDF/i }));

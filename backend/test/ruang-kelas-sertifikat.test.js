@@ -289,7 +289,6 @@ test('getDetailSertifikatSaya and getPdfSertifikatSaya return participant certif
       pengguna: { id_pengguna: 11, nama_lengkap: 'Ani', nim: '22001', program_studi: 'TI' },
       sesi_toefl: { id_sesi: 1, nama_sesi: 'TOEFL Des 2026', tanggal: new Date('2026-12-08T00:00:00Z'), ruang: 'Aula' },
     },
-    pendaftaran_pelatihan: null,
   };
   replaceMethod(prisma.sertifikat, 'findUnique', async () => sertifikatRow);
 

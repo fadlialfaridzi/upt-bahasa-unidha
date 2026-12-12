@@ -19,7 +19,6 @@ const STATUS_TAGIHAN_LABELS = {
   lunas: 'Lunas',
   sebagian: 'Cicilan Berjalan',
   menunggu_verifikasi: 'Menunggu Verifikasi',
-  menunggu_persetujuan_angsuran: 'Menunggu Persetujuan Angsuran',
   menunggu_pembayaran: 'Menunggu Pembayaran',
   kedaluwarsa: 'Kedaluwarsa',
   dibatalkan: 'Dibatalkan',
@@ -29,7 +28,6 @@ const TAHAP_PEMBAYARAN_META = [
   { key: 'lunas', label: 'Lunas', color: '#008570', ink: '#ffffff' },
   { key: 'sebagian', label: 'Cicilan Berjalan', color: '#2b524b', ink: '#ffffff' },
   { key: 'menunggu_verifikasi', label: 'Menunggu Verifikasi', color: '#cf5f25', ink: '#ffffff' },
-  { key: 'menunggu_persetujuan_angsuran', label: 'Menunggu Persetujuan Angsuran', color: '#d9b400', ink: '#1a2b28' },
   { key: 'menunggu_pembayaran', label: 'Menunggu Pembayaran', color: '#8d9b97', ink: '#ffffff' },
   { key: 'kedaluwarsa_atau_batal', label: 'Kedaluwarsa / Dibatalkan', color: '#c94040', ink: '#ffffff' },
 ];
@@ -63,13 +61,11 @@ const EMPTY_RINGKASAN = {
   rerata_kuesioner: null,
   total_respons_kuesioner: 0,
   kelas_jadwal_belum_lengkap: 0,
-  tagihan_menunggu_persetujuan_angsuran: 0,
 };
 
 const EMPTY_PERINGATAN = {
   ews: { aktif: false, peserta_berisiko: 0, kelas_terdampak: 0, ambang_ews: 75 },
   jadwal: { aktif: false, kelas_belum_lengkap: 0 },
-  angsuran: { aktif: false, menunggu_persetujuan: 0 },
 };
 
 const parseIsoDateUtc = (iso) => {
@@ -437,7 +433,7 @@ function SuperAdminMonitoringPelatihanPage() {
   );
 
   const adaPeringatanAktif = Boolean(
-    peringatan?.ews?.aktif || peringatan?.jadwal?.aktif || peringatan?.angsuran?.aktif,
+    peringatan?.ews?.aktif || peringatan?.jadwal?.aktif,
   );
 
   // Filter pencarian instan khusus tabel (tanpa reload KPI & grafik)
@@ -744,24 +740,12 @@ function SuperAdminMonitoringPelatihanPage() {
                     </p>
                   </div>
                 )}
-
-                {peringatan.angsuran?.aktif && (
-                  <div className="notice notice-warning" role="status">
-                    <Icon name="wallet" size={18} />
-                    <p>
-                      <strong>
-                        Persetujuan Cicilan Pending: {peringatan.angsuran.menunggu_persetujuan} tagihan menunggu persetujuan angsuran.
-                      </strong>{' '}
-                      Koordinasikan dengan Admin UPT untuk menindaklanjuti pengajuan skema cicilan peserta.
-                    </p>
-                  </div>
-                )}
               </>
             ) : (
               <div className="alert alert-success" role="status">
                 <Icon name="checkCircle" size={18} />
                 <p>
-                  <strong>Tidak ada peringatan saat ini.</strong> Tidak terdapat peserta berisiko EWS, kelas aktif dengan jadwal belum lengkap, maupun pengajuan cicilan yang menunggu persetujuan.
+                  <strong>Tidak ada peringatan saat ini.</strong> Tidak terdapat peserta berisiko EWS maupun kelas aktif dengan jadwal belum lengkap.
                 </p>
               </div>
             )}
@@ -1223,11 +1207,6 @@ function SuperAdminMonitoringPelatihanPage() {
                               <p className="cell-sub" style={{ marginTop: 4 }}>
                                 Lunas <strong>{bayar.lunas ?? 0}</strong> · Cicil <strong>{bayar.sebagian ?? 0}</strong> · Tunggu {bayar.menunggu ?? 0}
                               </p>
-                              {(bayar.menunggu_persetujuan_angsuran ?? 0) > 0 && (
-                                <span className="badge badge-warning monitoring-plt-subbadge">
-                                  {bayar.menunggu_persetujuan_angsuran} cicilan pending
-                                </span>
-                              )}
                             </td>
 
                             {/* 4. Kehadiran & EWS */}

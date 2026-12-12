@@ -231,7 +231,7 @@ test('getMyPelatihan returns registration list with tagihan info', async () => {
         status: 'menunggu_pembayaran',
         batas_bayar: null,
         pembayaran: [],
-        skema_angsuran: [],
+        cicilan: [],
       },
     },
   ]);

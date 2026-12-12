@@ -268,11 +268,11 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
             <div style={{ display: 'grid', gap: '8px', fontSize: '0.82rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span className="badge badge-success" style={{ minWidth: '70px', textAlign: 'center' }}>≥ 75%</span>
-                <span><strong>Status Aman:</strong> Berhak mengikuti ujian akhir & memperoleh sertifikat.</span>
+                <span><strong>Status Aman:</strong> Berhak mengikuti ujian akhir & memenuhi syarat kelulusan.</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span className="badge badge-danger" style={{ minWidth: '70px', textAlign: 'center' }}>&lt; 75%</span>
-                <span><strong>Peringatan EWS:</strong> Berisiko tidak lulus dan sertifikat tidak dapat diterbitkan.</span>
+                <span><strong>Peringatan EWS:</strong> Berisiko tidak lulus pelatihan.</span>
               </div>
             </div>
           </div>
@@ -429,7 +429,7 @@ export default function MahasiswaPresensiEwsPage({ embedded = false, refreshKey 
                 >
                   <Icon name="alert" size={20} style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
-                    <strong>Perhatian:</strong> Kehadiran Anda saat ini berada di bawah batas kelulusan 75%. Mohon tidak melewatkan sesi perkuliahan berikutnya agar dapat memenuhi syarat penerbitan sertifikat.
+                    <strong>Perhatian:</strong> Kehadiran Anda saat ini berada di bawah batas kelulusan 75%. Mohon tidak melewatkan sesi perkuliahan berikutnya agar dapat memenuhi syarat kelulusan.
                   </div>
                 </div>
               )}

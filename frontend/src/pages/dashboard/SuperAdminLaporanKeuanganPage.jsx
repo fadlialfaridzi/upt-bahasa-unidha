@@ -19,7 +19,6 @@ const STATUS_META = {
   lunas: { label: 'Lunas', badge: 'badge-success' },
   sebagian: { label: 'Cicilan Berjalan', badge: 'badge-accent' },
   menunggu_verifikasi: { label: 'Menunggu Verifikasi', badge: 'badge-warning' },
-  menunggu_persetujuan_angsuran: { label: 'Menunggu Angsuran', badge: 'badge-warning' },
   menunggu_pembayaran: { label: 'Belum Dibayar', badge: 'badge-muted' },
   kedaluwarsa: { label: 'Kedaluwarsa', badge: 'badge-danger' },
   dibatalkan: { label: 'Dibatalkan', badge: 'badge-danger' },

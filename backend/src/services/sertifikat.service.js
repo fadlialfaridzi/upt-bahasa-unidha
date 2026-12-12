@@ -13,13 +13,6 @@ export const STATUS_VALIDASI = {
   KEDALUWARSA: 'kedaluwarsa',
 };
 
-const LABEL_JENIS_PELATIHAN = {
-  toefl_preparation: 'TOEFL Preparation',
-  toefl: 'TOEFL',
-  ielts: 'IELTS',
-  conversation: 'Conversation',
-};
-
 // Projection ketat: hanya mengambil field publik yang diperlukan.
 // kode_verifikasi, file_path, email, no_hp, password_hash, dan data pribadi lain tidak pernah dipilih.
 const SERTIFIKAT_PUBLIC_SELECT = {
@@ -33,12 +26,6 @@ const SERTIFIKAT_PUBLIC_SELECT = {
     select: {
       pengguna: { select: { nama_lengkap: true } },
       sesi_toefl: { select: { nama_sesi: true, tanggal: true } },
-    },
-  },
-  pendaftaran_pelatihan: {
-    select: {
-      pengguna: { select: { nama_lengkap: true } },
-      kelas_pelatihan: { select: { nama_kelas: true, jenis_pelatihan: true } },
     },
   },
 };
@@ -99,13 +86,6 @@ function bentukInfoPublik(sertifikat) {
     namaPemilik = sertifikat.pendaftaran_toefl.pengguna?.nama_lengkap ?? null;
     jenisLayanan = 'TOEFL';
     program = sertifikat.pendaftaran_toefl.sesi_toefl?.nama_sesi ?? 'Tes TOEFL';
-  } else if (sertifikat.pendaftaran_pelatihan) {
-    namaPemilik = sertifikat.pendaftaran_pelatihan.pengguna?.nama_lengkap ?? null;
-    jenisLayanan = 'Pelatihan';
-    const kelas = sertifikat.pendaftaran_pelatihan.kelas_pelatihan;
-    program = kelas?.nama_kelas
-      ?? LABEL_JENIS_PELATIHAN[kelas?.jenis_pelatihan]
-      ?? 'Pelatihan Bahasa';
   }
 
   const berlakuSampaiDate = sertifikat.berlaku_sampai ? new Date(sertifikat.berlaku_sampai) : null;
@@ -263,24 +243,6 @@ const SERTIFIKAT_PESERTA_SELECT = {
       sesi_toefl: { select: { id_sesi: true, nama_sesi: true, tanggal: true } },
     },
   },
-  pendaftaran_pelatihan: {
-    select: {
-      id_pendaftaran: true,
-      id_pengguna: true,
-      nilai_akhir: true,
-      status_kelulusan: true,
-      pengguna: { select: { nama_lengkap: true, nim: true, program_studi: true } },
-      kelas_pelatihan: {
-        select: {
-          id_kelas: true,
-          nama_kelas: true,
-          jenis_pelatihan: true,
-          tipe_kelas: true,
-          tanggal_mulai: true,
-        },
-      },
-    },
-  },
 };
 
 const SERTIFIKAT_CETAK_SELECT = {
@@ -354,15 +316,6 @@ function bentukSertifikatPeserta(sertifikat, { includeQr = false, nowWib = sekar
     statusKelulusan = p.status_kelulusan ?? null;
     const tglSesi = p.sesi_toefl?.tanggal ? new Date(p.sesi_toefl.tanggal) : null;
     tanggalKegiatan = tglSesi && !Number.isNaN(tglSesi.getTime()) ? fmtTanggal(tglSesi) : null;
-  } else if (sertifikat.pendaftaran_pelatihan) {
-    const p = sertifikat.pendaftaran_pelatihan;
-    idPendaftaran = p.id_pendaftaran ?? null;
-    nim = p.pengguna?.nim ?? null;
-    programStudi = p.pengguna?.program_studi ?? null;
-    skorAtauNilai = p.nilai_akhir != null ? Number(p.nilai_akhir) : null;
-    statusKelulusan = p.status_kelulusan ?? null;
-    const tglMulai = p.kelas_pelatihan?.tanggal_mulai ? new Date(p.kelas_pelatihan.tanggal_mulai) : null;
-    tanggalKegiatan = tglMulai && !Number.isNaN(tglMulai.getTime()) ? fmtTanggal(tglMulai) : null;
   }
 
   const hasil = {
@@ -403,15 +356,12 @@ function bentukSertifikatPeserta(sertifikat, { includeQr = false, nowWib = sekar
 }
 
 /**
- * Ambil seluruh sertifikat yang dimiliki peserta tertentu (TOEFL & Pelatihan).
+ * Ambil seluruh sertifikat yang dimiliki peserta tertentu (sertifikat hanya diterbitkan untuk TOEFL).
  */
 export async function getDaftarSertifikatPeserta(idPengguna, options = {}) {
   const rows = await prisma.sertifikat.findMany({
     where: {
-      OR: [
-        { pendaftaran_toefl: { is: { id_pengguna: idPengguna } } },
-        { pendaftaran_pelatihan: { is: { id_pengguna: idPengguna } } },
-      ],
+      pendaftaran_toefl: { is: { id_pengguna: idPengguna } },
     },
     select: SERTIFIKAT_PESERTA_SELECT,
     orderBy: [{ tanggal_terbit: 'desc' }, { id_sertifikat: 'desc' }],
@@ -441,7 +391,6 @@ export async function getDetailSertifikatPeserta(idSertifikat, idPengguna, optio
 
   const pemilikIds = [
     sertifikat.pendaftaran_toefl?.id_pengguna,
-    sertifikat.pendaftaran_pelatihan?.id_pengguna,
   ].filter((id) => id !== undefined && id !== null);
 
   if (!pemilikIds.includes(idPengguna)) {
@@ -494,7 +443,6 @@ export async function getDataPdfSertifikatToeflPeserta(idSertifikat, idPengguna,
 
   const pemilikIds = [
     sertifikat.pendaftaran_toefl?.id_pengguna,
-    sertifikat.pendaftaran_pelatihan?.id_pengguna,
   ].filter((id) => id !== undefined && id !== null);
 
   if (!pemilikIds.includes(idPengguna)) {

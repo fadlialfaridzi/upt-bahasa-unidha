@@ -8,7 +8,6 @@ import { JENIS_PELATIHAN, TIPE_KELAS, formatRupiah } from '../../../config/pelat
 function DaftarPelatihanModal({ kelas, onClose, onSuccess }) {
   const [metode, setMetode] = useState('cicilan'); // 'lunas' | 'cicilan'
   const [jumlahCicilan, setJumlahCicilan] = useState(3); // 2 | 3
-  const [alasan, setAlasan] = useState('');
   const [busy, setBusy] = useState(false);
 
   const totalTarif = Number(kelas.tarif || 0);
@@ -28,7 +27,6 @@ function DaftarPelatihanModal({ kelas, onClose, onSuccess }) {
         id_kelas: kelas.id_kelas,
         metode_pembayaran: metode,
         jumlah_cicilan: metode === 'cicilan' ? Number(jumlahCicilan) : undefined,
-        alasan_cicilan: metode === 'cicilan' ? alasan : undefined,
       };
 
       const res = await api.post('/pelatihan/daftar', payload);
@@ -176,7 +174,7 @@ function DaftarPelatihanModal({ kelas, onClose, onSuccess }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: '#f8fafc', borderRadius: '6px', fontSize: '0.82rem' }}>
                 <div>
                   <strong>Termin {jumlahCicilan} (Diakhir - Pertemuan {totalPertemuan})</strong>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>Sebelum kelas selesai / sertifikat terbit</div>
+                  <div style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>Sebelum kelas selesai</div>
                 </div>
                 <strong style={{ color: 'var(--brand-800)' }}>{formatRupiah(nominalPerTermin + sisaPembulatan)}</strong>
               </div>

@@ -130,18 +130,14 @@ test('unified billing endpoint summarizes owned service invoices and approved in
       },
       pendaftaran_toefl: null,
       pesanan_terjemahan: null,
-      skema_angsuran: [{
-        status: 'disetujui',
-        jumlah_cicilan: 2,
-        cicilan: [{
-          id_cicilan: 41,
-          cicilan_ke: 1,
-          nominal: '50000',
-          jatuh_tempo: new Date('2026-12-15T00:00:00.000Z'),
-          kode_tagihan_termin: 'INV-TEST-0008-T1',
-          status: 'menunggu_pembayaran',
-          pembayaran: null,
-        }],
+      cicilan: [{
+        id_cicilan: 41,
+        cicilan_ke: 1,
+        nominal: '50000',
+        jatuh_tempo: new Date('2026-12-15T00:00:00.000Z'),
+        kode_tagihan_termin: 'INV-TEST-0008-T1',
+        status: 'menunggu_pembayaran',
+        pembayaran: null,
       }],
       pembayaran: [{
         id_pembayaran: 30,

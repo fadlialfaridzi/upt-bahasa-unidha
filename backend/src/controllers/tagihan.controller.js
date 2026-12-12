@@ -63,7 +63,8 @@ function layananDari(t) {
 }
 
 function bentukTagihan(t) {
-  const skema = t.skema_angsuran.find((s) => s.status === 'disetujui') ?? null;
+  const daftarCicilan = t.cicilan ?? [];
+  const isCicilan = daftarCicilan.length > 0;
   const terbayar = t.pembayaran.filter((p) => p.status === 'terverifikasi').reduce((n, p) => n + Number(p.nominal), 0);
   const total = Number(t.total_tagihan);
   const jenis = t.jenis_layanan;
@@ -72,7 +73,7 @@ function bentukTagihan(t) {
 
   // Aturan unggah mengikuti endpoint tiap layanan
   let unggah = { bisa: false, label: null, alasan: null };
-  if (!selesai && !skema) {
+  if (!selesai && !isCicilan) {
     if (jenis === 'toefl' || jenis === 'penerjemahan') {
       const terkunci = pembayaranLunas && pembayaranLunas.status !== 'ditolak';
       unggah = { bisa: !terkunci, label: pembayaranLunas?.status === 'ditolak' ? 'Unggah ulang bukti' : 'Unggah bukti bayar', alasan: terkunci ? 'Bukti sedang/telah diverifikasi' : null };
@@ -81,8 +82,8 @@ function bentukTagihan(t) {
     }
   }
 
-  const cicilan = skema
-    ? skema.cicilan.map((c) => ({
+  const cicilan = isCicilan
+    ? daftarCicilan.map((c) => ({
       id_cicilan: c.id_cicilan,
       cicilan_ke: c.cicilan_ke,
       nominal: Number(c.nominal),
@@ -112,7 +113,7 @@ function bentukTagihan(t) {
     tanggal_terbit: t.tanggal_terbit,
     batas_bayar: t.batas_bayar,
     layanan: layananDari(t),
-    skema: skema ? { jumlah_cicilan: skema.jumlah_cicilan } : null,
+    skema: isCicilan ? { jumlah_cicilan: daftarCicilan.length } : null,
     cicilan,
     pembayaran: pembayaranLunas,
     unggah,
@@ -129,7 +130,7 @@ export const getTagihanSaya = async (req, res, next) => {
           pendaftaran_pelatihan: { include: { kelas_pelatihan: { select: { id_kelas: true, nama_kelas: true, jumlah_pertemuan: true } } } },
           pendaftaran_toefl: { include: { sesi_toefl: { select: { nama_sesi: true, tanggal: true, jam_mulai: true, ruang: true } } } },
           pesanan_terjemahan: { include: { tarif_penerjemahan: { select: { jenis_dokumen: true, bahasa_asal: true, bahasa_tujuan: true } } } },
-          skema_angsuran: { include: { cicilan: { orderBy: { cicilan_ke: 'asc' }, include: { pembayaran: true } } } },
+          cicilan: { orderBy: { cicilan_ke: 'asc' }, include: { pembayaran: true } },
           pembayaran: { orderBy: { tanggal_unggah: 'desc' } },
         },
         orderBy: { tanggal_terbit: 'desc' },
