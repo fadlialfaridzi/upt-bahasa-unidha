@@ -137,7 +137,7 @@ export const daftarPelatihan = async (req, res) => {
         message: `Lengkapi Info Akun terlebih dahulu sebelum mendaftar pelatihan: ${Object.values(cekProfil.errors)[0]}`,
       });
     }
-    const { id_kelas, metode_pembayaran = 'lunas', jumlah_cicilan = 3, alasan_cicilan = '' } = req.body;
+    const { id_kelas, metode_pembayaran = 'lunas', jumlah_cicilan = 3 } = req.body;
 
     const kelasId = Number(id_kelas);
     if (!Number.isInteger(kelasId) || kelasId <= 0) {
@@ -241,17 +241,6 @@ export const daftarPelatihan = async (req, res) => {
 
       // Jika skema cicilan dipilih
       if (metode_pembayaran === 'cicilan') {
-        skema = await tx.skema_angsuran.create({
-          data: {
-            id_tagihan: tagihanBaru.id_tagihan,
-            jumlah_cicilan: cicilanJml,
-            alasan: alasan_cicilan || 'Pengajuan cicilan pembayaran pelatihan',
-            status: 'disetujui', // Otomatis disetujui sesuai aturan sistem
-            catatan_putusan: `Skema angsuran ${cicilanJml}x disetujui otomatis`,
-            tanggal_putusan: new Date(),
-          },
-        });
-
         // Hitung nominal per cicilan (sisa pembulatan ditaruh di cicilan terakhir)
         const nominalRata = Math.floor(totalTarif / cicilanJml);
         const sisaPembulatan = totalTarif - nominalRata * cicilanJml;
@@ -280,7 +269,7 @@ export const daftarPelatihan = async (req, res) => {
 
           const cicilanRow = await tx.cicilan.create({
             data: {
-              id_angsuran: skema.id_angsuran,
+              id_tagihan: tagihanBaru.id_tagihan,
               cicilan_ke: i,
               nominal,
               jatuh_tempo: jatuhTempo,
@@ -290,6 +279,7 @@ export const daftarPelatihan = async (req, res) => {
           });
           daftarCicilan.push(cicilanRow);
         }
+        skema = { jumlah_cicilan: daftarCicilan.length };
       }
 
       await catatAudit(tx, req, {
@@ -354,14 +344,10 @@ export const getMyPelatihan = async (req, res) => {
             pembayaran: {
               orderBy: { tanggal_unggah: 'desc' },
             },
-            skema_angsuran: {
+            cicilan: {
+              orderBy: { cicilan_ke: 'asc' },
               include: {
-                cicilan: {
-                  orderBy: { cicilan_ke: 'asc' },
-                  include: {
-                    pembayaran: true,
-                  },
-                },
+                pembayaran: true,
               },
             },
           },
@@ -372,8 +358,8 @@ export const getMyPelatihan = async (req, res) => {
 
     const data = list.map((item) => {
       const tagihan = item.tagihan;
-      const skema = tagihan?.skema_angsuran?.[0] ?? null;
-      const isCicilan = Boolean(skema);
+      const daftarCicilan = tagihan?.cicilan ?? [];
+      const isCicilan = daftarCicilan.length > 0;
       const pengajarIds = [...new Set(item.kelas_pelatihan.pertemuan_kelas.map((pt) => pt.id_pengajar).filter(Boolean))];
       const terisiSet = new Set((item.kuesioner_pengajar || []).map((q) => q.id_pengajar));
       const kuesionerLengkap = pengajarIds.length === 0 || pengajarIds.every((pid) => terisiSet.has(pid));
@@ -407,12 +393,10 @@ export const getMyPelatihan = async (req, res) => {
               status: tagihan.status,
               batas_bayar: tagihan.batas_bayar,
               is_cicilan: isCicilan,
-              skema_angsuran: skema
+              skema_angsuran: isCicilan
                 ? {
-                    id_angsuran: skema.id_angsuran,
-                    jumlah_cicilan: skema.jumlah_cicilan,
-                    status: skema.status,
-                    cicilan: skema.cicilan.map((c) => ({
+                    jumlah_cicilan: daftarCicilan.length,
+                    cicilan: daftarCicilan.map((c) => ({
                       id_cicilan: c.id_cicilan,
                       cicilan_ke: c.cicilan_ke,
                       nominal: Number(c.nominal),
@@ -473,14 +457,17 @@ export const uploadBuktiPembayaran = async (req, res) => {
         pendaftaran_pelatihan: { id_pengguna: idPengguna },
       },
       include: {
-        skema_angsuran: {
-          include: { cicilan: true },
-        },
+        cicilan: { select: { id_cicilan: true } },
       },
     });
 
     if (!tagihan) {
       return res.status(404).json({ message: 'Data tagihan tidak ditemukan atau bukan milik Anda' });
+    }
+
+    // Cicilan yang dibayar wajib milik tagihan yang sama (pembayaran.id_tagihan & id_cicilan harus konsisten).
+    if (id_cicilan && !tagihan.cicilan?.some((c) => c.id_cicilan === id_cicilan)) {
+      return res.status(400).json({ message: 'Cicilan tidak termasuk dalam tagihan ini' });
     }
 
     const buktiPath = req.file.path.replace(/\\/g, '/');
@@ -858,7 +845,7 @@ export const getMyPresensiEws = async (req, res) => {
           status_ews: statusEws,
           pesan_ews:
             statusEws === 'peringatan'
-              ? `Peringatan Dini (EWS): Kehadiran Anda saat ini ${persentase}% (di bawah batas minimum ${AMBANG_EWS}%). Tingkatkan kehadiran Anda agar memenuhi syarat kelulusan sertifikat!`
+              ? `Peringatan Dini (EWS): Kehadiran Anda saat ini ${persentase}% (di bawah batas minimum ${AMBANG_EWS}%). Tingkatkan kehadiran Anda agar memenuhi syarat kelulusan!`
               : `Kehadiran Anda memenuhi standar minimum (${persentase}% >= ${AMBANG_EWS}%). Pertahankan!`,
         },
         detail_pertemuan: detailPertemuan,

@@ -95,7 +95,6 @@ test('registration OTP verification consumes a valid OTP and issues a purpose-bo
     id: 8,
     email: 'user@example.test',
     tujuan: 'registration',
-    kode: '',
     kode_hash: hashOtp('004281', process.env.JWT_SECRET),
     percobaan: 0,
     expired_at: new Date(Date.now() + 60_000),
@@ -131,7 +130,6 @@ test('invalid OTP increments its attempt counter and records a failed verificati
     id: 9,
     email: 'user@example.test',
     tujuan: 'registration',
-    kode: '',
     kode_hash: hashOtp('654321', process.env.JWT_SECRET),
     percobaan: 1,
     expired_at: new Date(Date.now() + 60_000),
@@ -660,7 +658,7 @@ test('registration OTP stores only a hash and sends through the mocked HTTPS pro
 
   assert.equal(res.statusCode, 200);
   assert.equal(savedOtp.email, 'newuser@example.test');
-  assert.equal(savedOtp.kode, '');
+  assert.equal('kode' in savedOtp, false);
   assert.match(savedOtp.kode_hash, /^[a-f0-9]{64}$/);
   assert.ok(savedOtp.expired_at instanceof Date);
   assert.equal(sentMessage.url, process.env.MAILTRAP_API_URL);

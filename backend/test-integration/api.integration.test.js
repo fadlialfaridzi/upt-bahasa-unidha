@@ -22,9 +22,9 @@ const createdIds = {
   idPertemuan: null,
   idPendaftaranPelatihan: null,
   idTagihan: null,
-  idAngsuran: null,
   idSesiToefl: null,
   idPendaftaranToefl: null,
+  idTagihanToefl: null,
   idSertifikat: null,
   idSesiOverride: null,
   idOverride: null,
@@ -134,10 +134,8 @@ after(async () => {
         where: { id_pendaftaran: createdIds.idPendaftaranPelatihan },
       });
     }
-    if (createdIds.idAngsuran) {
-      await prisma.skema_angsuran.deleteMany({ where: { id_angsuran: createdIds.idAngsuran } });
-    }
     if (createdIds.idTagihan) {
+      await prisma.cicilan.deleteMany({ where: { id_tagihan: createdIds.idTagihan } });
       await prisma.tagihan.deleteMany({ where: { id_tagihan: createdIds.idTagihan } });
     }
     if (createdIds.idPertemuan) {
@@ -149,6 +147,9 @@ after(async () => {
     // Cleanup TOEFL & Sertifikat
     if (createdIds.idPendaftaranToefl) {
       await prisma.pendaftaran_toefl.deleteMany({ where: { id_pendaftaran: createdIds.idPendaftaranToefl } });
+    }
+    if (createdIds.idTagihanToefl) {
+      await prisma.tagihan.deleteMany({ where: { id_tagihan: createdIds.idTagihanToefl } });
     }
     if (createdIds.idSertifikat) {
       await prisma.sertifikat.deleteMany({ where: { id_sertifikat: createdIds.idSertifikat } });
@@ -321,32 +322,26 @@ test('2. Pelatihan, cicilan/angsuran notification, QR presensi terpadu, & evalua
   });
   createdIds.idTagihan = tagihan.id_tagihan;
 
-  const skema = await prisma.skema_angsuran.create({
-    data: {
-      id_tagihan: tagihan.id_tagihan,
-      jumlah_cicilan: 2,
-      status: 'disetujui',
-      cicilan: {
-        create: [
-          {
-            cicilan_ke: 1,
-            nominal: 150000,
-            jatuh_tempo: todayIso,
-            kode_tagihan_termin: `INT-${Date.now()}-T1`,
-            status: 'lunas',
-          },
-          {
-            cicilan_ke: 2,
-            nominal: 150000,
-            jatuh_tempo: tomorrow,
-            kode_tagihan_termin: `INT-${Date.now()}-T2`,
-            status: 'menunggu_pembayaran',
-          },
-        ],
+  await prisma.cicilan.createMany({
+    data: [
+      {
+        id_tagihan: tagihan.id_tagihan,
+        cicilan_ke: 1,
+        nominal: 150000,
+        jatuh_tempo: todayIso,
+        kode_tagihan_termin: `INT-${Date.now()}-T1`,
+        status: 'lunas',
       },
-    },
+      {
+        id_tagihan: tagihan.id_tagihan,
+        cicilan_ke: 2,
+        nominal: 150000,
+        jatuh_tempo: tomorrow,
+        kode_tagihan_termin: `INT-${Date.now()}-T2`,
+        status: 'menunggu_pembayaran',
+      },
+    ],
   });
-  createdIds.idAngsuran = skema.id_angsuran;
 
   const pendaftaran = await prisma.pendaftaran_pelatihan.create({
     data: {
@@ -457,10 +452,21 @@ test('3. TOEFL QR unified scan detection via POST /api/presensi/scan', async () 
   });
   createdIds.idSesiToefl = sesi.id_sesi;
 
+  const tagihanToefl = await prisma.tagihan.create({
+    data: {
+      kode_tagihan: `INT-ABS-${Date.now()}`,
+      jenis_layanan: 'toefl',
+      total_tagihan: 50000,
+      status: 'lunas',
+    },
+  });
+  createdIds.idTagihanToefl = tagihanToefl.id_tagihan;
+
   const pendToefl = await prisma.pendaftaran_toefl.create({
     data: {
       id_pengguna: users.mahasiswa.id_pengguna,
       id_sesi: sesi.id_sesi,
+      id_tagihan: tagihanToefl.id_tagihan,
       status: 'terverifikasi',
     },
   });

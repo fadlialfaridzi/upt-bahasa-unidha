@@ -253,7 +253,7 @@ export default function MahasiswaPresensiTerpaduPage() {
           </div>
 
           <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px', marginTop: '14px', fontSize: '0.76rem', color: 'var(--muted)' }}>
-            Ketentuan Pelatihan: minimal kehadiran <strong>75%</strong> (EWS) untuk kelayakan sertifikat.
+            Ketentuan Pelatihan: minimal kehadiran <strong>75%</strong> (EWS) untuk syarat kelulusan.
           </div>
         </section>
       </div>

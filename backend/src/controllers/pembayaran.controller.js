@@ -24,7 +24,7 @@ const includePembayaran = {
   cicilan: true,
   tagihan: {
     include: {
-      skema_angsuran: { where: { status: 'disetujui' }, include: { cicilan: { orderBy: { cicilan_ke: 'asc' } } } },
+      cicilan: { orderBy: { cicilan_ke: 'asc' } },
       pendaftaran_pelatihan: {
         include: {
           pengguna: { select: { id_pengguna: true, nama_lengkap: true, email: true, nim: true, no_hp: true } },
@@ -64,7 +64,7 @@ const sumberTagihan = (t) => {
 
 const toResponse = (p) => {
   const t = p.tagihan;
-  const skema = t.skema_angsuran[0] ?? null;
+  const daftarCicilan = t.cicilan ?? [];
   const sumber = sumberTagihan(t);
   return {
     id_pembayaran: p.id_pembayaran,
@@ -85,13 +85,13 @@ const toResponse = (p) => {
     cicilan: p.cicilan
       ? {
           cicilan_ke: p.cicilan.cicilan_ke,
-          jumlah_cicilan: skema?.jumlah_cicilan ?? null,
+          jumlah_cicilan: daftarCicilan.length || null,
           nominal: p.cicilan.nominal,
           jatuh_tempo: fmtTanggal(p.cicilan.jatuh_tempo),
           kode_tagihan_termin: p.cicilan.kode_tagihan_termin,
         }
       : null,
-    daftar_cicilan: skema?.cicilan.map((c) => ({ cicilan_ke: c.cicilan_ke, nominal: c.nominal, status: c.status, jatuh_tempo: fmtTanggal(c.jatuh_tempo) })) ?? [],
+    daftar_cicilan: daftarCicilan.map((c) => ({ cicilan_ke: c.cicilan_ke, nominal: c.nominal, status: c.status, jatuh_tempo: fmtTanggal(c.jatuh_tempo) })),
     pendaftar: sumber.pengguna && {
       nama_lengkap: sumber.pengguna.nama_lengkap,
       email: sumber.pengguna.email,
@@ -268,8 +268,7 @@ export const verifikasiPembayaran = async (req, res) => {
 
       const p = await tx.pembayaran.findUnique({ where: { id_pembayaran: id }, include: includePembayaran });
       const t = p.tagihan;
-      const skema = t.skema_angsuran[0] ?? null;
-      const cicilanLain = skema?.cicilan.filter((c) => c.id_cicilan !== p.id_cicilan) ?? [];
+      const cicilanLain = (t.cicilan ?? []).filter((c) => c.id_cicilan !== p.id_cicilan);
       let statusTagihan;
 
       if (keputusan === 'terima') {
@@ -397,7 +396,6 @@ export const getLaporanKeuangan = async (req, res) => {
 
     if (status && [
       'menunggu_pembayaran',
-      'menunggu_persetujuan_angsuran',
       'menunggu_verifikasi',
       'sebagian',
       'lunas',

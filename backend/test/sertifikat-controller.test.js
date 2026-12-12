@@ -79,7 +79,6 @@ test('validasiSertifikat returns 200 with valid:true for active certificate', as
       pengguna: { nama_lengkap: 'Mahasiswa Test' },
       sesi_toefl: { nama_sesi: 'TOEFL Desember 2026', tanggal: new Date('2026-12-01T00:00:00Z') },
     },
-    pendaftaran_pelatihan: null,
   };
   replaceMethod(prisma.sertifikat, 'findFirst', async () => stubSertifikat);
 
@@ -104,7 +103,6 @@ test('validasiSertifikat returns 200 with valid:false for revoked certificate', 
       pengguna: { nama_lengkap: 'Peserta Dicabut' },
       sesi_toefl: { nama_sesi: 'TOEFL Jan 2025', tanggal: new Date('2025-01-15T00:00:00Z') },
     },
-    pendaftaran_pelatihan: null,
   };
   replaceMethod(prisma.sertifikat, 'findFirst', async () => stubSertifikat);
 
@@ -168,7 +166,6 @@ test('getDetailSertifikatSaya returns 403 when certificate belongs to another us
       pengguna: { nama_lengkap: 'Orang Lain', nim: null, program_studi: null },
       sesi_toefl: { id_sesi: 1, nama_sesi: 'TOEFL Des', tanggal: new Date('2026-12-01T00:00:00Z') },
     },
-    pendaftaran_pelatihan: null,
   };
   replaceMethod(prisma.sertifikat, 'findUnique', async () => stub);
 
